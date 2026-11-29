@@ -6,6 +6,7 @@ import asyncio
 import logging
 import os
 from contextlib import suppress
+from types import SimpleNamespace
 from typing import Any, List, Optional
 from uuid import UUID
 
@@ -37,6 +38,10 @@ from app.core.security.rbac import (
 from app.domain.services.audit_logger import AuditEvent, AuditLogger
 from app.domain.services import media_privacy
 from app.domain.services.notice_placement import own_sentence_for_display, placement_choice_enabled
+from app.domain.services.recording_policy_service import (
+    contains_unsupported_dtmf_opt_out,
+    spoken_disclosure_text,
+)
 from app.domain.services.recording_service import S3Client
 
 router = APIRouter(prefix="/recordings", tags=["recordings"])
@@ -152,12 +157,12 @@ async def _safe_audit(audit_logger: AuditLogger, **kwargs: Any) -> None:
 # two endpoints are that missing surface.
 
 _CONSENT_MODES = ("disabled", "one_party", "two_party")
-# Column default on tenant_recording_policy.announcement_text (NOT NULL). Used
-# when a two-party policy is saved without custom wording.
-DEFAULT_ANNOUNCEMENT_TEXT = (
-    "This call may be recorded for quality and training purposes. "
-    "Press 9 at any time to opt out of recording."
-)
+# Stored when a two-party policy is saved without custom wording. It offers no
+# opt-out: no call acts on a key press, and the spoken notice never offers one.
+# The column's own database DEFAULT still holds the older sentence with the
+# offer; rows holding it are shown without the offer (_displayed_notice) and are
+# spoken exactly as this text is.
+DEFAULT_ANNOUNCEMENT_TEXT = "This call may be recorded for quality and training purposes."
 _COUNTRY_CODE_RE = r"^[A-Z]{2}(-[A-Z0-9]{1,3})?$"
 
 
@@ -236,6 +241,20 @@ def _policy_effect(mode: Optional[str]) -> str:
     return "No policy saved: calls are recorded, and the agent speaks a recording notice first."
 
 
+def _displayed_notice(stored: Optional[str]) -> Optional[str]:
+    """The stored notice as it is spoken: an unsupported opt-out offer removed.
+
+    Text without an offer is returned unchanged; the row is never rewritten here.
+    """
+    if not stored:
+        return None
+    if not contains_unsupported_dtmf_opt_out(stored):
+        return stored
+    return spoken_disclosure_text(
+        SimpleNamespace(announcement_required=True, announcement_text=stored)
+    )
+
+
 def _policy_response(row: Any) -> RecordingPolicyResponse:
     if not row:
         return RecordingPolicyResponse(configured=False, effect=_policy_effect(None))
@@ -243,7 +262,7 @@ def _policy_response(row: Any) -> RecordingPolicyResponse:
     return RecordingPolicyResponse(
         configured=True,
         default_consent_mode=row.get("default_consent_mode"),
-        announcement_text=(row.get("announcement_text") or None),
+        announcement_text=_displayed_notice(row.get("announcement_text")),
         opt_out_dtmf_digit=row.get("opt_out_dtmf_digit"),
         two_party_country_codes=list(row.get("two_party_country_codes") or []),
         retention_days=row.get("retention_days"),
