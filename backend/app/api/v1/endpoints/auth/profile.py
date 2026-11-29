@@ -10,6 +10,7 @@ from app.core.db_utils import acquire_with_tenant
 from app.core.postgres_adapter import Client
 from app.core.security.rbac import UserRole, normalize_role
 from app.domain.services.audit_logger import AuditEvent, AuditLogger
+from app.domain.services.privacy_notice import dismissed_versions
 from app.domain.services.reporting_time import reporting_zone
 from app.domain.services.subscription_status import SUSPENDED, canonical
 
@@ -131,6 +132,7 @@ async def get_me(
         legal_status = await acceptance_status(
             conn, tenant_id=current_user.tenant_id, user_id=current_user.id,
         )
+        notice_versions = await dismissed_versions(conn, current_user.id)
 
     tenant_id = str(row["tenant_id"]) if row and row["tenant_id"] else None
     partner_id = str(row["partner_id"]) if row and row["partner_id"] else None
@@ -157,6 +159,7 @@ async def get_me(
 
     return MeResponse(
         **legal_status,
+        privacy_notice_dismissed_versions=notice_versions,
         id=current_user.id,
         email=current_user.email,
         name=current_user.name,
