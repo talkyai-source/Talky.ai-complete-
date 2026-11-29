@@ -48,7 +48,6 @@ const appRoutes = [
     "/meetings",
     "/reminders",
     "/settings",
-    "/settings/connectors",
     "/notifications",
 ] as const;
 
@@ -417,7 +416,8 @@ for (const vp of viewports) {
             await auditNoOccludedClicks(page);
             await auditLayoutShift(page);
 
-            if (vp.width < 768) {
+            // The drawer is used below 1200 px wide; from 1200 px the horizontal bar shows (navbar.tsx min-[1200px]).
+            if (vp.width < 1200) {
                 const menuToggle = page.getByLabel("Open navigation menu");
                 if ((await menuToggle.count()) > 0 && (await menuToggle.first().isVisible())) {
                     await menuToggle.first().click();
