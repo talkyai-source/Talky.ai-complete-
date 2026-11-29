@@ -259,7 +259,8 @@ async def purge_number_request_documents(pool: Any, *, dry_run: bool, now: datet
     """
     dry_run = config.retention_dry_run(dry_run)
     totals: dict[str, Any] = {
-        "rules": "none", "dry_run": bool(dry_run), "requests": 0, "files_removed": 0,
+        "rules": "none", "dry_run": bool(dry_run),
+        "dry_run_source": config.retention_dry_run_source(), "requests": 0, "files_removed": 0,
         "already_missing": 0, "remove_failed": 0, "orphans_removed": 0, "account_failures": 0,
         "would_retire": 0, "would_remove_files": 0, "would_remove_orphans": 0,
         "would_remove_temps": 0, "invalid_settings": [], "error": None}
@@ -304,10 +305,11 @@ async def purge_number_request_documents(pool: Any, *, dry_run: bool, now: datet
         "number_request_retention rules=%s dry_run=%s requests=%d files_removed=%d "
         "already_missing=%d remove_failed=%d orphans_removed=%d account_failures=%d "
         "would_retire=%d would_remove_files=%d would_remove_orphans=%d would_remove_temps=%d "
-        "invalid_settings=%s error=%s",
+        "invalid_settings=%s error=%s dry_run_source=%s",
         totals["rules"], totals["dry_run"], totals["requests"], totals["files_removed"],
         totals["already_missing"], totals["remove_failed"], totals["orphans_removed"],
         totals["account_failures"], totals["would_retire"], totals["would_remove_files"],
         totals["would_remove_orphans"], totals["would_remove_temps"],
-        ",".join(totals["invalid_settings"]) or "none", totals["error"] or "none")
+        ",".join(totals["invalid_settings"]) or "none", totals["error"] or "none",
+        totals["dry_run_source"])
     return totals

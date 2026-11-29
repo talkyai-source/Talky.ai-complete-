@@ -494,6 +494,62 @@ async def test_number_request_dry_run_is_independent_of_telemetry(env, monkeypat
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("override", ["off", "OFF", " off ", "", "maybe"])
+@pytest.mark.parametrize("cleanup", ["true", "false"])
+async def test_override_words_other_than_0_false_no_stay_dry_run(env, monkeypatch, cleanup, override):
+    """Same words as cleanup_worker._dry_run_enabled: 'off', blank and typos are NOT 'delete'."""
+    db, store = env
+    keys, orphan, temp = _seed_dry_run_world(db, store, monkeypatch)
+    monkeypatch.setenv("CLEANUP_DRY_RUN", cleanup)
+    monkeypatch.setenv("NUMBER_REQUEST_RETENTION_DRY_RUN", override)
+    result = await run(db, store, dry_run=(cleanup == "true"))
+    assert result["dry_run"] is True
+    assert result["requests"] == 0
+    for key in [*keys, orphan]:
+        assert exists(store, key)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("override", ["0", "no", "FALSE", " false "])
+@pytest.mark.parametrize("cleanup", ["true", "false"])
+async def test_override_words_0_false_no_really_delete(env, monkeypatch, cleanup, override):
+    db, store = env
+    keys, orphan, temp = _seed_dry_run_world(db, store, monkeypatch)
+    monkeypatch.setenv("CLEANUP_DRY_RUN", cleanup)
+    monkeypatch.setenv("NUMBER_REQUEST_RETENTION_DRY_RUN", override)
+    result = await run(db, store, dry_run=(cleanup == "true"))
+    assert result["dry_run"] is False
+    assert result["requests"] == 2
+    assert not any(exists(store, k) for k in keys)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("shared", [True, False])
+async def test_unset_override_follows_the_shared_switch(env, shared):
+    db, store = env
+    result = await run(db, store, dry_run=shared)
+    assert result["dry_run"] is shared
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(("override", "source"), [
+    (None, "CLEANUP_DRY_RUN"),
+    ("false", "NUMBER_REQUEST_RETENTION_DRY_RUN"),
+    ("", "NUMBER_REQUEST_RETENTION_DRY_RUN"),
+])
+async def test_final_line_and_summary_name_the_deciding_switch(env, monkeypatch, caplog, override, source):
+    db, store = env
+    if override is not None:
+        monkeypatch.setenv("NUMBER_REQUEST_RETENTION_DRY_RUN", override)
+    with caplog.at_level(logging.INFO, logger="number_request_retention"):
+        result = await run(db, store, dry_run=True)
+    assert result["dry_run_source"] == source
+    msg = _final(caplog).getMessage()
+    assert msg.endswith(f" dry_run_source={source}")
+    assert f"dry_run={result['dry_run']} " in msg
+
+
+@pytest.mark.asyncio
 async def test_dry_run_changes_nothing_and_counts_what_it_would_do(env, monkeypatch, caplog):
     db, store = env
     keys, orphan, temp = _seed_dry_run_world(db, store, monkeypatch)

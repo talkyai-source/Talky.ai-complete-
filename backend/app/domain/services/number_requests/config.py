@@ -163,10 +163,22 @@ def released_retention_days() -> int | None:
     return _retention_days(_RELEASED_RETENTION_NAME)
 
 
+# Mirrors cleanup_worker._dry_run_enabled: only these three words mean "really delete".
+# Deliberately NOT _FALSE (that set also holds "off", used by other settings).
+_REALLY_DELETE = {"0", "false", "no"}
+
+
 def retention_dry_run(cleanup_dry_run: bool) -> bool:
-    """Inherit the cleanup setting unless an override is present. Only explicit false enables deletion."""
+    """Inherit the cleanup setting unless an override is present. Only 0/false/no enables deletion."""
     default = "true" if cleanup_dry_run else "false"
-    return _env("NUMBER_REQUEST_RETENTION_DRY_RUN", default).lower() not in _FALSE
+    return _env("NUMBER_REQUEST_RETENTION_DRY_RUN", default).lower() not in _REALLY_DELETE
+
+
+def retention_dry_run_source() -> str:
+    """Name of the switch that decides: the override when the variable exists (even blank)."""
+    if "NUMBER_REQUEST_RETENTION_DRY_RUN" in os.environ:
+        return "NUMBER_REQUEST_RETENTION_DRY_RUN"
+    return "CLEANUP_DRY_RUN"
 
 
 def decision_email_enabled() -> bool:
