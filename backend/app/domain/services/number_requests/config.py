@@ -74,8 +74,8 @@ _TRUE = {"1", "true", "yes", "on"}
 _FALSE = {"0", "false", "no", "off"}
 
 
-def _env(name: str) -> str:
-    return os.getenv(name, "").strip()
+def _env(name: str, default: str = "") -> str:
+    return os.getenv(name, default).strip()
 
 
 def max_file_bytes() -> int:
@@ -161,6 +161,12 @@ def rejected_retention_days() -> int | None:
 
 def released_retention_days() -> int | None:
     return _retention_days(_RELEASED_RETENTION_NAME)
+
+
+def retention_dry_run(cleanup_dry_run: bool) -> bool:
+    """Inherit the cleanup setting unless an override is present. Only explicit false enables deletion."""
+    default = "true" if cleanup_dry_run else "false"
+    return _env("NUMBER_REQUEST_RETENTION_DRY_RUN", default).lower() not in _FALSE
 
 
 def decision_email_enabled() -> bool:

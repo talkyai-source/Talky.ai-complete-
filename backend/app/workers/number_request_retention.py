@@ -26,8 +26,8 @@ has no rows either; "no row came back" must never be taken as "no row exists"
 (it would delete customers' documents). A brake stops the sweep when it would
 remove more than ``config.SWEEP_MAX_REMOVALS_PER_RUN`` published files in one run.
 
-``dry_run`` (the clean-up worker's own setting, required) changes nothing at all:
-it only counts what it would do.
+``NUMBER_REQUEST_RETENTION_DRY_RUN`` overrides the clean-up worker's setting for
+this job. A dry run only counts what the job would do.
 
 Work goes account by account, every statement carrying that account's
 ``tenant_id`` predicate. Logs carry ids, counts and reasons only: never a file
@@ -254,9 +254,10 @@ async def purge_number_request_documents(pool: Any, *, dry_run: bool, now: datet
                                          store: DocumentStore | None = None) -> dict:
     """Never raises: a failure is logged and reported in the returned summary.
 
-    ``dry_run`` has no default on purpose: a caller that forgets it fails loudly.
-    When true nothing is changed; the ``would_*`` counts say what would happen.
+    The caller supplies the clean-up worker's dry-run setting. The number-request
+    override, if set, applies to both the retention pass and the leftover sweep.
     """
+    dry_run = config.retention_dry_run(dry_run)
     totals: dict[str, Any] = {
         "rules": "none", "dry_run": bool(dry_run), "requests": 0, "files_removed": 0,
         "already_missing": 0, "remove_failed": 0, "orphans_removed": 0, "account_failures": 0,
