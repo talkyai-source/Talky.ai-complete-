@@ -7,7 +7,7 @@ from __future__ import annotations
 import re
 from typing import Any
 
-from app.domain.services.number_requests.config import KIND_LABELS, max_file_bytes
+from app.domain.services.number_requests.config import KIND_LABELS, accepted_type_description, max_file_bytes
 
 REUSED_KEY_MESSAGE = "Your files have changed since your last try. Please press Submit again."
 INVALID_KEY_MESSAGE = "Your request could not be sent. Please try again."
@@ -104,5 +104,6 @@ def file_too_large(kind: str, limit: int | None = None) -> NumberRequestRefused:
 
 
 def unsupported_file_type(kind: str, accepted_types: list[str]) -> NumberRequestRefused:
-    return NumberRequestRefused(415, "unsupported_file_type", f"{label(kind)} must be a PDF, JPG or PNG file.",
-                                field=kind, extra={"accepted_types": list(accepted_types)})
+    return NumberRequestRefused(
+        415, "unsupported_file_type", f"{label(kind)} must be a {accepted_type_description()} file.",
+        field=kind, extra={"accepted_types": list(accepted_types)})

@@ -22,6 +22,10 @@ class AcceptedType:
     magic: tuple[bytes, ...]
     offset: int = 0
 
+    @property
+    def display_name(self) -> str:
+        return self.download_ext.removeprefix(".").upper()
+
 
 # Decision 2 (A): PDF, JPG, PNG. HEIC (B) would be one more entry with offset 4
 # and magic (b"ftypheic", b"ftypheix", b"ftypmif1").
@@ -102,6 +106,13 @@ def submit_body_limit_bytes() -> int:
 
 def accepted_content_types() -> list[str]:
     return [t.content_type for t in ACCEPTED_TYPES]
+
+
+def accepted_type_description() -> str:
+    names = [t.display_name for t in ACCEPTED_TYPES]
+    if len(names) > 1:
+        return f"{', '.join(names[:-1])} or {names[-1]}"
+    return names[0] if names else "supported"
 
 
 def accepted_extensions() -> list[str]:
