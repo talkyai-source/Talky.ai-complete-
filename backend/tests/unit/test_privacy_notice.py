@@ -3,6 +3,7 @@ from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 import logging
 from types import SimpleNamespace
+from unittest.mock import AsyncMock
 from uuid import uuid4
 
 import httpx
@@ -124,6 +125,55 @@ async def test_me_recovers_only_the_notice_query_failure(notice, caplog):
     warnings = [r.getMessage() for r in caplog.records if r.levelno >= logging.WARNING]
     assert len(warnings) == 1 and "RuntimeError" in warnings[0]
     assert "private read detail" not in caplog.text
+
+
+async def test_me_recovers_if_connection_drops_during_notice_read_and_release(notice, monkeypatch, caplog):
+    notice.db.rows[USER, VERSION] = {}
+    expected = (await call(notice, "GET", ME)).json()
+    assert expected[FIELD] == [VERSION]
+    expected[FIELD] = []
+    events = []
+    original_read = notice.db.fetchrow
+
+    async def read(query, *args):
+        if "privacy_notice_dismissals" in query:
+            events.append("read")
+            raise ConnectionResetError("private read detail")
+        return await original_read(query, *args)
+
+    @asynccontextmanager
+    async def acquire():
+        try:
+            yield notice.db
+        finally:
+            if events:
+                events.append("release")
+                raise ConnectionResetError("private release detail")
+
+    monkeypatch.setattr(notice.db, "fetchrow", read)
+    monkeypatch.setattr(notice.db, "acquire", acquire)
+    response = await call(notice, "GET", ME)
+    assert events == ["read", "release"]
+    assert response.status_code == 200, response.text
+    assert response.json() == expected
+    warnings = [r.getMessage() for r in caplog.records if r.levelno >= logging.WARNING]
+    assert len(warnings) == 1 and "ConnectionResetError" in warnings[0]
+    assert "private read detail" not in caplog.text and "private release detail" not in caplog.text
+
+
+@pytest.mark.parametrize("operation", ["profile", "legal"])
+async def test_me_preserves_required_read_failures(notice, monkeypatch, operation):
+    from app.domain.services import legal_acceptance
+
+    failed = AsyncMock(side_effect=ConnectionResetError("synthetic required read unavailable"))
+    if operation == "profile":
+        monkeypatch.setattr(notice.db, "fetchrow", failed)
+    else:
+        monkeypatch.setattr(legal_acceptance, "acceptance_status", failed)
+    response = await call(notice, "GET", ME)
+    assert response.status_code == 503, response.text
+    assert response.json()["error"]["code"] == "service_unavailable"
+    failed.assert_awaited_once()
 
 
 async def test_first_dismissal_returns_server_timestamp_and_logs_only_person_and_version(notice, caplog):

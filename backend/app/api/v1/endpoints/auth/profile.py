@@ -1,6 +1,7 @@
 """GET /auth/me + PATCH /auth/me — profile read/update."""
 from __future__ import annotations
 
+import logging
 from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
@@ -24,6 +25,7 @@ from .schemas import (
 )
 
 router = APIRouter(tags=["auth"])
+logger = logging.getLogger(__name__)
 
 
 def _derive_suspension_scope(
@@ -105,9 +107,11 @@ async def get_me(
     AuthContext.user without firing a parallel /auth/me query. The fields
     are nullable for users without a tenant or without a partner link.
     """
-    async with acquire_with_tenant(db_client.pool, current_user.tenant_id) as conn:
-        row = await conn.fetchrow(
-            """
+    required_reads_done = False
+    try:
+        async with acquire_with_tenant(db_client.pool, current_user.tenant_id) as conn:
+            row = await conn.fetchrow(
+                """
             SELECT t.id                       AS tenant_id,
                    up.mfa_enabled             AS mfa_enabled,
                    t.white_label_partner_id   AS partner_id,
@@ -125,14 +129,21 @@ async def get_me(
             LEFT   JOIN white_label_partners p   ON p.id = t.white_label_partner_id
             WHERE  up.id = $1 AND up.tenant_id IS NOT DISTINCT FROM $2::uuid
             """,
-            current_user.id,
-            current_user.tenant_id,
-        )
-        from app.domain.services.legal_acceptance import acceptance_status
-        legal_status = await acceptance_status(
-            conn, tenant_id=current_user.tenant_id, user_id=current_user.id,
-        )
-        notice_versions = await dismissed_versions(conn, current_user.id)
+                current_user.id,
+                current_user.tenant_id,
+            )
+            from app.domain.services.legal_acceptance import acceptance_status
+            legal_status = await acceptance_status(
+                conn, tenant_id=current_user.tenant_id, user_id=current_user.id,
+            )
+            required_reads_done = True
+            notice_versions = await dismissed_versions(conn, current_user.id)
+    except Exception as exc:
+        if not required_reads_done:
+            raise
+        # A disconnect can surface on release. Both required reads already completed.
+        logger.warning("privacy_notice_read_failed type=%s", type(exc).__name__)
+        notice_versions = []
 
     tenant_id = str(row["tenant_id"]) if row and row["tenant_id"] else None
     partner_id = str(row["partner_id"]) if row and row["partner_id"] else None

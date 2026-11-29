@@ -1,30 +1,19 @@
 """Read and record policy notice dismissals for a signed-in person."""
-from contextlib import nullcontext
-import logging
-
-logger = logging.getLogger(__name__)
 
 
 async def dismissed_versions(conn, user_id: str) -> list[str]:
-    try:
-        # Isolate this optional read from the profile's outer transaction.
-        # Read-only connection adapters without transactions need no savepoint.
-        async with getattr(conn, "transaction", nullcontext)():
-            row = await conn.fetchrow(
-                """
-                SELECT COALESCE(array_agg(policy_version ORDER BY policy_version), ARRAY[]::text[]) AS versions
-                FROM (
-                    SELECT policy_version FROM privacy_notice_dismissals
-                    WHERE user_id = $1::uuid
-                    ORDER BY policy_version DESC LIMIT 20
-                ) AS recent
-                """,
-                user_id,
-            )
-        return (row.get("versions") or []) if row else []
-    except Exception as exc:
-        logger.warning("privacy_notice_read_failed type=%s", type(exc).__name__)
-        return []
+    row = await conn.fetchrow(
+        """
+        SELECT COALESCE(array_agg(policy_version ORDER BY policy_version), ARRAY[]::text[]) AS versions
+        FROM (
+            SELECT policy_version FROM privacy_notice_dismissals
+            WHERE user_id = $1::uuid
+            ORDER BY policy_version DESC LIMIT 20
+        ) AS recent
+        """,
+        user_id,
+    )
+    return (row.get("versions") or []) if row else []
 
 
 async def record_dismissal(conn, user_id: str, policy_version: str):
