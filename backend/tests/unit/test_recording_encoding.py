@@ -157,7 +157,8 @@ def test_policy_response_explains_the_absent_state():
 
 
 def test_two_party_without_wording_gets_the_platform_default_notice():
-    assert "recorded" in rec_ep.DEFAULT_ANNOUNCEMENT_TEXT and "Press 9" in rec_ep.DEFAULT_ANNOUNCEMENT_TEXT
+    # Current rule: the default offers no opt-out (no call acts on a key press).
+    assert "recorded" in rec_ep.DEFAULT_ANNOUNCEMENT_TEXT and "Press 9" not in rec_ep.DEFAULT_ANNOUNCEMENT_TEXT
     import inspect
     src = inspect.getsource(rec_ep.put_recording_policy)
     assert "announcement = DEFAULT_ANNOUNCEMENT_TEXT" in src and "body.announcement_text or \"\"" in src
