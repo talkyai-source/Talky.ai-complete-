@@ -803,3 +803,50 @@ async def test_document_field_without_a_file_name(env):
     r = await post(make_app(), parts)
     assert_refusal(r, 422, "invalid_form", "Please choose a file for Business registration.",
                    "business_registration")
+
+
+# --- the count shown before an upload has its own short time limit -------------------
+
+
+async def test_open_count_normal_path_returns_the_number(monkeypatch):
+    class Conn:
+        async def fetchval(self, sql, *args):
+            return 2
+
+    @contextlib.asynccontextmanager
+    async def acquire(_pool, _tenant, **_kw):
+        yield Conn()
+
+    monkeypatch.setattr(service, "acquire_with_tenant", acquire)
+    assert await service.count_open_requests(object(), TENANT) == 2
+
+
+async def test_open_count_is_none_promptly_when_the_connection_never_arrives(monkeypatch):
+    @contextlib.asynccontextmanager
+    async def acquire(_pool, _tenant, **_kw):
+        await asyncio.sleep(30)
+        yield None
+
+    monkeypatch.setattr(service, "acquire_with_tenant", acquire)
+    monkeypatch.setattr(service, "_OPEN_COUNT_TIMEOUT", 0.01)
+    started = time.monotonic()
+    assert await service.count_open_requests(object(), TENANT) is None
+    assert time.monotonic() - started < 1.0
+
+
+async def test_open_count_is_none_promptly_when_the_query_never_returns(monkeypatch, caplog):
+    class Conn:
+        async def fetchval(self, sql, *args):
+            await asyncio.sleep(30)
+
+    @contextlib.asynccontextmanager
+    async def acquire(_pool, _tenant, **_kw):
+        yield Conn()
+
+    monkeypatch.setattr(service, "acquire_with_tenant", acquire)
+    monkeypatch.setattr(service, "_OPEN_COUNT_TIMEOUT", 0.01)
+    started = time.monotonic()
+    with caplog.at_level(logging.WARNING):
+        assert await service.count_open_requests(object(), TENANT) is None
+    assert time.monotonic() - started < 1.0
+    assert any("number_request_count_unavailable error=" in r.getMessage() for r in caplog.records)
