@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { Button } from "@/components/ui/button";
+import { sharedHttpClient } from "@/lib/api";
 import { useSignedInUser } from "@/lib/auth-context";
 import { notificationsStore } from "@/lib/notifications";
 import { useNotificationsState } from "@/lib/notifications-client";
@@ -54,7 +55,8 @@ export function PrivacyPolicyNotice({ now, scopeWaitMs = SCOPE_WAIT_MS }: {
     // Bumped by Dismiss so this render reads the marker it just wrote.
     const [, setDismissals] = useState(0);
 
-    if (!user) return null;
+    // The login response seeds the user before /auth/me loads their dismissal history.
+    if (!user?.privacy_notice_dismissed_versions || user.privacy_notice_dismissed_versions.includes(PRIVACY_POLICY_VERSION)) return null;
     if (!privacyNoticeInWindow(now ?? clock)) return null;
 
     // The seen markers belong to an account scope (tenant + person), which arrives a moment after
@@ -71,6 +73,11 @@ export function PrivacyPolicyNotice({ now, scopeWaitMs = SCOPE_WAIT_MS }: {
         notificationsStore.markSeen(PRIVACY_NOTICE_SEEN_SOURCE, [PRIVACY_POLICY_VERSION]);
         dismissedInMemory.add(memoryKey);
         setDismissals((count) => count + 1);
+        void sharedHttpClient().request({
+            path: "/auth/privacy-notice/dismiss",
+            method: "POST",
+            body: { policy_version: PRIVACY_POLICY_VERSION },
+        }).catch(() => { /* The local marker still applies if the server is unavailable. */ });
     }
 
     return (

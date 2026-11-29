@@ -3,8 +3,9 @@ import assert from "node:assert/strict";
 import { useLayoutEffect } from "react";
 import { act, cleanup, render, waitFor } from "@testing-library/react";
 import { AuthProvider, useAuth } from "@/lib/auth-context";
-import { api } from "@/lib/api";
+import { api, sharedHttpClient } from "@/lib/api";
 import { clearFreshLoginGrace } from "@/lib/http-client";
+import { PRIVACY_POLICY_VERSION } from "@/lib/privacy-policy-dates";
 
 // QA F1-32 (QA-UI-119): right after signing in, times were shown in the
 // browser's zone: the login answer carries no account time zone, and the
@@ -50,6 +51,41 @@ async function signedOut(reads: Array<ReturnType<typeof deferred<Me>>>) {
 function signIn(id: string, tenant: string) {
     act(() => { auth.applyLoginResult({ user_id: id, tenant_id: tenant, email: `${id}@example.test`, role: "tenant_admin" }); });
 }
+
+test("a completed older /auth/me response allows the local privacy notice, but a malformed version list is refused", async (t) => {
+    const older = profile("user-a", "tenant-a", "Europe/London");
+    let body: unknown = older;
+    t.mock.method(sharedHttpClient(), "request", async () => body);
+    assert.deepEqual((await api.getMe()).privacy_notice_dismissed_versions, []);
+    body = { ...older, privacy_notice_dismissed_versions: [17] };
+    await assert.rejects(api.getMe());
+});
+
+test("the notice's versions follow the current sign-in and refresh, including a late response for the previous person", async () => {
+    const first = deferred<Me>();
+    const second = deferred<Me>();
+    const refresh = deferred<Me>();
+    await signedOut([first, second, refresh]);
+    signIn("user-a", "tenant-a");
+    signIn("user-b", "tenant-b");
+    await act(async () => {
+        first.resolve({ ...profile("user-a", "tenant-a", "UTC"), privacy_notice_dismissed_versions: [PRIVACY_POLICY_VERSION] });
+        await first.promise;
+    });
+    assert.equal(auth.user?.id, "user-b");
+    assert.equal(auth.user?.privacy_notice_dismissed_versions, undefined);
+    await act(async () => {
+        second.resolve({ ...profile("user-b", "tenant-b", "UTC"), privacy_notice_dismissed_versions: [] });
+        await second.promise;
+    });
+    assert.deepEqual(auth.user?.privacy_notice_dismissed_versions, []);
+    await act(async () => {
+        const pending = auth.refreshUser({ silent: true });
+        refresh.resolve({ ...profile("user-b", "tenant-b", "UTC"), privacy_notice_dismissed_versions: [PRIVACY_POLICY_VERSION] });
+        await pending;
+    });
+    assert.deepEqual(auth.user?.privacy_notice_dismissed_versions, [PRIVACY_POLICY_VERSION]);
+});
 
 test("a sign-in reads the profile once, so the account time zone is known without a reload", async () => {
     const read = deferred<Me>();

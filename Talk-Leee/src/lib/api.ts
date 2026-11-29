@@ -77,6 +77,7 @@ export const MeResponseSchema = z
         name: z.string().optional().nullable(),
         business_name: z.string().optional().nullable(),
         account_timezone: z.string().nullable().transform(value => value ?? undefined).optional(),
+        privacy_notice_dismissed_versions: z.array(z.string()).optional(),
         role: z.string(),
         minutes_remaining: z.number().int().nonnegative().nullable().optional(),
         minutes_state: z.enum(["known", "unlimited", "unavailable"]).optional(),
@@ -508,7 +509,9 @@ class ApiClient {
             path, method, timeoutMs: 12_000, suppressAuthRedirect: true,
             ...(accessToken ? { headers: { Authorization: `Bearer ${accessToken}` }, skipAuthRefresh: true } : {}),
         });
-        return this.parseOrThrow(MeResponseSchema, data, { url: `${apiBaseUrl()}${path}`, method });
+        const me = this.parseOrThrow(MeResponseSchema, data, { url: `${apiBaseUrl()}${path}`, method });
+        // Older backends omit this list. Once the profile arrives, the local dismissal applies.
+        return { ...me, privacy_notice_dismissed_versions: me.privacy_notice_dismissed_versions ?? [] };
     }
 
     async updateMe(input: { name?: string; business_name?: string }): Promise<MeResponse> {

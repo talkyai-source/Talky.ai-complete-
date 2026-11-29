@@ -4,13 +4,14 @@
  */
 import assert from "node:assert/strict";
 import Module from "node:module";
-import { afterEach, test } from "node:test";
+import { afterEach, beforeEach, mock, test } from "node:test";
 import React from "react";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { sharedHttpClient } from "@/lib/api";
 import { notificationSeenKey, notificationsStore } from "@/lib/notifications";
 import { PRIVACY_NOTICE_DAYS, PRIVACY_POLICY_DATES, PRIVACY_POLICY_START_DATE, PRIVACY_POLICY_VERSION, addDaysToIsoDate, formatPolicyDate, privacyNoticeInWindow } from "@/lib/privacy-policy-dates";
 
-type Person = { id: string; email: string; role: string; tenant_id?: string | null };
+type Person = { id: string; email: string; role: string; tenant_id?: string | null; privacy_notice_dismissed_versions?: string[] };
 let signedIn: Person | null = null;
 
 const loader = Module as unknown as { _load: (id: string, ...args: unknown[]) => unknown };
@@ -28,8 +29,19 @@ try {
     loader._load = originalLoad;
 }
 
+let requests: Array<Record<string, unknown>>;
+let response: () => Promise<unknown>;
+beforeEach(() => {
+    requests = [];
+    response = async () => ({ policy_version: PRIVACY_POLICY_VERSION, dismissed_at: "2026-11-26T12:00:00Z" });
+    mock.method(sharedHttpClient(), "request", (options: Record<string, unknown>) => {
+        requests.push(options);
+        return response();
+    });
+});
 afterEach(() => {
     cleanup();
+    mock.restoreAll();
     notificationsStore.setIdentity(null);
     window.localStorage.clear();
     signedIn = null;
@@ -48,13 +60,69 @@ let people = 0;
 /** A new person each time: dismissals kept in memory are per person. */
 function signIn(role = "user", tenant: string | null = "tenant-1"): Person {
     people += 1;
-    signedIn = { id: `person-${people}`, email: `person-${people}@example.test`, role, tenant_id: tenant };
+    signedIn = { id: `person-${people}`, email: `person-${people}@example.test`, role, tenant_id: tenant, privacy_notice_dismissed_versions: [] };
     notificationsStore.setIdentity(tenant ? { tenantId: tenant, userId: signedIn.id } : null);
     return signedIn;
 }
 const notice = () => document.querySelector<HTMLElement>("[data-privacy-policy-notice]");
 const shown = () => notice() !== null;
 const mount = (now = INSIDE) => render(<PrivacyPolicyNotice now={now} />);
+
+test("a fresh browser hides a server-dismissed version and shows the current version to a person who dismissed only an older one", () => {
+    const person = signIn();
+    person.privacy_notice_dismissed_versions = ["2026-01-01", PRIVACY_POLICY_VERSION];
+    const view = mount();
+    assert.equal(shown(), false);
+    assert.equal(notificationsStore.readSeen(SOURCE)?.size ?? 0, 0);
+    const next = signIn();
+    next.privacy_notice_dismissed_versions = ["2026-01-01"];
+    view.rerender(<PrivacyPolicyNotice now={INSIDE} />);
+    assert.equal(shown(), true);
+    assert.equal(requests.length, 0);
+});
+
+test("Dismiss hides immediately, sets the local marker and posts exactly once while the response is pending", async () => {
+    signIn();
+    let finish!: () => void;
+    response = () => new Promise<void>((resolve) => { finish = resolve; });
+    const view = mount();
+    fireEvent.click(screen.getByRole("button", { name: "Dismiss" }));
+    assert.equal(shown(), false);
+    assert.deepEqual([...(notificationsStore.readSeen(SOURCE) ?? [])], [PRIVACY_POLICY_VERSION]);
+    assert.deepEqual(requests.map(({ path, method, body }) => ({ path, method, body })), [
+        { path: "/auth/privacy-notice/dismiss", method: "POST", body: { policy_version: PRIVACY_POLICY_VERSION } },
+    ]);
+    await act(async () => { finish(); });
+    view.rerender(<PrivacyPolicyNotice now={INSIDE} />);
+    assert.equal(requests.length, 1);
+    assert.equal(shown(), false);
+});
+
+test("a rejected dismissal POST leaves this browser's notice hidden on the next page", async () => {
+    signIn();
+    response = async () => { throw new Error("service unavailable"); };
+    const view = mount();
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Dismiss" })); });
+    assert.equal(requests.length, 1);
+    assert.equal(shown(), false);
+    view.unmount();
+    mount();
+    assert.equal(shown(), false);
+    assert.equal(requests.length, 1);
+});
+
+test("a login seed stays hidden until the profile arrives, including when it reports a dismissal on another device", async () => {
+    const person = signIn();
+    delete person.privacy_notice_dismissed_versions;
+    const view = render(<PrivacyPolicyNotice now={INSIDE} scopeWaitMs={1} />);
+    assert.equal(shown(), false);
+    await act(async () => { await new Promise(resolve => setTimeout(resolve, 20)); });
+    assert.equal(shown(), false);
+    signedIn = { ...person, privacy_notice_dismissed_versions: [PRIVACY_POLICY_VERSION] };
+    view.rerender(<PrivacyPolicyNotice now={INSIDE} scopeWaitMs={1} />);
+    assert.equal(shown(), false);
+    assert.equal(requests.length, 0);
+});
 
 test("the notice start and the last update are the one start date", () => {
     assert.match(PRIVACY_POLICY_START_DATE, /^\d{4}-\d{2}-\d{2}$/);
@@ -177,7 +245,7 @@ test("nothing shows to someone who is not signed in", () => {
 
 test("the notice waits for the person's account scope instead of flashing at someone who dismissed it", () => {
     people += 1;
-    signedIn = { id: `person-${people}`, email: "late@example.test", role: "user", tenant_id: "tenant-1" };
+    signedIn = { id: `person-${people}`, email: "late@example.test", role: "user", tenant_id: "tenant-1", privacy_notice_dismissed_versions: [] };
     // Signed in, but the notification identity has not arrived yet.
     notificationsStore.setIdentity(null);
     mount();
@@ -186,7 +254,7 @@ test("the notice waits for the person's account scope instead of flashing at som
 
 test("if the account scope never arrives, the notice shows after the wait and Dismiss still hides it", async () => {
     people += 1;
-    signedIn = { id: `person-${people}`, email: "closed-storage@example.test", role: "user", tenant_id: "tenant-1" };
+    signedIn = { id: `person-${people}`, email: "closed-storage@example.test", role: "user", tenant_id: "tenant-1", privacy_notice_dismissed_versions: [] };
     notificationsStore.setIdentity(null);
     render(<PrivacyPolicyNotice now={INSIDE} scopeWaitMs={20} />);
     assert.equal(shown(), false);

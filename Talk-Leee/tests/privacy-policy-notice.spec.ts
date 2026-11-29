@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { E2E_AUTH_TOKEN, E2E_USER, mockApi, mockDashboardApi, mockPageApis, signInAsE2eUser } from "./support/session";
-import { PRIVACY_POLICY_DATES } from "../src/lib/privacy-policy-dates";
+import { PRIVACY_POLICY_DATES, PRIVACY_POLICY_VERSION } from "../src/lib/privacy-policy-dates";
 
 /*
  * The Privacy Policy change notice (src/components/legal/privacy-policy-notice.tsx):
@@ -70,7 +70,7 @@ async function openApp(page: Page, options: Options = {}) {
     await page.context().addCookies([{ name: "talklee_auth_token", value: E2E_AUTH_TOKEN, url: ORIGIN }]);
     await mockDashboardApi(page);
     await mockPageApis(page);
-    const me = { ...E2E_USER, ...(options.me ?? {}) };
+    const me = { ...E2E_USER, privacy_notice_dismissed_versions: [], ...(options.me ?? {}) };
     await mockApi(page, [
         { path: "/auth/me", body: me },
         { path: "/events", body: { items: [], next_cursor: null, tenant_id: me.tenant_id ?? null, user_id: me.id } },
@@ -158,6 +158,20 @@ async function openRoute(page: Page, route: string, timeout = 30_000) {
 // ───────────────────────── every signed-in page, every width / theme / sidebar ─────────────────────────
 
 for (const [width, height] of SIZES) {
+    test(`server dismissal on a fresh browser at ${width}x${height}`, async ({ page }) => {
+        await page.setViewportSize({ width, height });
+        await openApp(page, { me: { privacy_notice_dismissed_versions: [PRIVACY_POLICY_VERSION] } });
+        // The signed-in layout and its notification scope must load before checking absence.
+        const alertsLoaded = page.waitForResponse(
+            response => new URL(response.url()).pathname.replace(/\/$/, "").endsWith("/api/v1/alerts") && response.ok(),
+            { timeout: 30_000 },
+        );
+        await page.goto("/dashboard", { waitUntil: "domcontentloaded" });
+        await alertsLoaded;
+        await expect(page.getByTestId("dashboard-kpi-row")).toBeVisible();
+        await expect(page.locator(NOTICE)).toHaveCount(0);
+    });
+
     for (const theme of THEMES) {
         for (const sidebar of sidebarsFor(width)) {
             test(`notice ${width}x${height} ${theme} sidebar ${sidebar}: on every signed-in page`, async ({ page }) => {
@@ -268,9 +282,16 @@ test.describe("behaviour", () => {
 
     test("Dismiss hides it on every page and after a reload, for that person only", async ({ page }) => {
         await openApp(page);
+        const submissions: unknown[] = [];
+        await page.route(url => url.pathname.replace(/\/$/, "").endsWith("/api/v1/auth/privacy-notice/dismiss"), route => {
+            if (route.request().method() !== "POST") return route.fallback();
+            submissions.push(route.request().postDataJSON());
+            return route.fulfill({ status: 503, json: { detail: "Service unavailable" } });
+        });
         await openRoute(page, "/dashboard");
         await page.locator(NOTICE).getByRole("button", { name: "Dismiss" }).click();
         await expect(page.locator(NOTICE)).toHaveCount(0);
+        await expect.poll(() => submissions).toEqual([{ policy_version: PRIVACY_POLICY_VERSION }]);
         for (const route of ["/dashboard", "/settings", "/calls"]) {
             await page.goto(route, { waitUntil: "domcontentloaded" });
             await page.getByRole("button", { name: /Collapse sidebar|Expand sidebar/ }).first().waitFor();
@@ -278,7 +299,7 @@ test.describe("behaviour", () => {
             await expect(page.locator(NOTICE), `${route} after Dismiss`).toHaveCount(0);
         }
         // Someone else signs in on the same browser: they have not dismissed it.
-        const other = { ...E2E_USER, id: "0c5a6b1e-7d2f-4a3b-9c8d-2e1f0a9b8c7d", email: "other@example.com" };
+        const other = { ...E2E_USER, privacy_notice_dismissed_versions: [], id: "0c5a6b1e-7d2f-4a3b-9c8d-2e1f0a9b8c7d", email: "other@example.com" };
         await mockApi(page, [
             { path: "/auth/me", body: other },
             { path: "/events", body: { items: [], next_cursor: null, tenant_id: other.tenant_id, user_id: other.id } },
@@ -286,6 +307,7 @@ test.describe("behaviour", () => {
         ]);
         await openRoute(page, "/dashboard");
         await expect(page.locator(`${NOTICE} p`)).toHaveText(TEXT);
+        expect(submissions).toHaveLength(1);
     });
 
     test("the link opens the Privacy Policy, which shows the same date", async ({ page }) => {
