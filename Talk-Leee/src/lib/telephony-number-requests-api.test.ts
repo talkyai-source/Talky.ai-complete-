@@ -1,5 +1,8 @@
 import assert from "node:assert/strict";
+import { existsSync, readFileSync } from "node:fs";
+import path from "node:path";
 import { afterEach, beforeEach, test } from "node:test";
+import { fileURLToPath } from "node:url";
 import { ApiClientError, setSessionExpiredHandler } from "@/lib/http-client";
 import {
     DEFAULT_NUMBER_REQUEST_CONFIG,
@@ -8,6 +11,7 @@ import {
     NUMBER_REQUEST_REJECTED_MESSAGE,
     NUMBER_REQUEST_SESSION_ENDED_MESSAGE,
     NUMBER_REQUEST_UNCONFIRMED_MESSAGE,
+    NUMBER_REQUEST_WAITING_LIMIT_MESSAGE,
     getNumberRequestConfig,
     hashNumberRequestFiles,
     isNumberRequestKeyReused,
@@ -303,4 +307,19 @@ test("F6: blocked storage reads as nothing kept, stores as false, and never thro
         proto.setItem = real.setItem;
         proto.removeItem = real.removeItem;
     }
+});
+
+test("the waiting-limit sentence is the same words as the backend's TOO_MANY_OPEN_MESSAGE", () => {
+    const here = path.dirname(fileURLToPath(import.meta.url));
+    const file = path.resolve(here, "..", "..", "..", "backend", "app", "domain", "services", "number_requests", "errors.py");
+    assert.ok(existsSync(file), "the backend errors.py must be readable from the website tests");
+    const source = readFileSync(file, "utf8");
+    const start = source.match(/^TOO_MANY_OPEN_MESSAGE\s*=\s*(\(?)/m);
+    assert.ok(start, "TOO_MANY_OPEN_MESSAGE must be defined in errors.py");
+    const rest = source.slice((start.index ?? 0) + start[0].length);
+    // The value is one string literal, or several adjacent ones inside parentheses.
+    const body = start[1] ? rest.slice(0, rest.indexOf(")")) : rest.split("\n")[0];
+    const parts = [...body.matchAll(/"((?:[^"\\]|\\.)*)"/g)].map((m) => m[1]);
+    assert.ok(parts.length > 0, "no string literal found for TOO_MANY_OPEN_MESSAGE");
+    assert.equal(parts.join(""), NUMBER_REQUEST_WAITING_LIMIT_MESSAGE);
 });
