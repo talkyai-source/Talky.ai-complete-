@@ -158,6 +158,17 @@ async def test_other_account_reusing_a_key_gets_its_own_row(nr_db):
     assert replayed is False and a["id"] != b["id"]
 
 
+async def test_open_request_count_is_scoped_to_the_account(nr_db):
+    first, second = nr_db.tenants[:2]
+    await _submit(nr_db, first, "count-first")
+    await _submit(nr_db, second, "count-second-1")
+    await _submit(nr_db, second, "count-second-2")
+    # The privileged fixture connection proves the predicate independently of RLS.
+    for pool in (nr_db.service_pool, nr_db.pool):
+        assert await service.count_open_requests(pool, str(first)) == 1
+        assert await service.count_open_requests(pool, str(second)) == 2
+
+
 async def test_forced_row_security_hides_other_accounts(nr_db):
     await _submit(nr_db, nr_db.tenants[0], "pgkey-aaaaaaaa-6")
     await _submit(nr_db, nr_db.tenants[1], "pgkey-aaaaaaaa-6")

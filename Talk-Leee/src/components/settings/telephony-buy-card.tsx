@@ -12,6 +12,7 @@ import {
     NUMBER_REQUEST_APPROVED_MESSAGE,
     NUMBER_REQUEST_FIELDS,
     NUMBER_REQUEST_REJECTED_MESSAGE,
+    NUMBER_REQUEST_WAITING_LIMIT_MESSAGE,
     getNumberRequestConfig,
     hashNumberRequestFiles,
     isNumberRequestKeyReused,
@@ -138,10 +139,11 @@ function UploadBox({ itemId, file, accept, locked, onChange }: { itemId: string;
 }
 
 /** One inner card: its two documents, each with its own upload box, then its own Submit. */
-function DocumentCard({ group, config, locked, onSubmit }: {
+function DocumentCard({ group, config, locked, submitBlocked, onSubmit }: {
     group: DocumentGroup;
     config: NumberRequestConfig;
     locked: boolean;
+    submitBlocked: boolean;
     onSubmit: (useType: NumberRequestUseType, files: Pair) => Promise<Notice | null>;
 }) {
     const baseId = useId();
@@ -172,7 +174,7 @@ function DocumentCard({ group, config, locked, onSubmit }: {
 
     async function send() {
         const [first, second] = files;
-        if (!first || !second) return;
+        if (locked || submitBlocked || !first || !second) return;
         setNotice(null);
         setPending(true);
         // The pressed Submit is about to be disabled: keep keyboard focus inside the window, on its panel.
@@ -204,7 +206,7 @@ function DocumentCard({ group, config, locked, onSubmit }: {
             {notice?.tone === "error" ? <p ref={errorRef} tabIndex={-1} role="alert" data-submit-error className="mt-4 text-sm text-destructive">{notice.text}</p> : null}
             {notice?.tone === "status" ? <p ref={errorRef} tabIndex={-1} role="status" data-submit-status className="mt-4 text-sm text-foreground">{notice.text}</p> : null}
             <div className="mt-4 flex flex-1 items-end justify-end">
-                <Button type="button" aria-describedby={titleId} disabled={locked || !files[0] || !files[1]} onClick={() => void send()}>
+                <Button type="button" aria-describedby={titleId} disabled={locked || submitBlocked || !files[0] || !files[1]} onClick={() => void send()}>
                     {/* The spinner of the app's other buttons (components/auth/logout-button.tsx), on the pressed Submit only. */}
                     {pending ? <Loader2 data-submit-spinner className="h-4 w-4 animate-spin" aria-hidden /> : null}
                     Submit
@@ -219,7 +221,12 @@ export function TelephonyBuyCard() {
     // The signed-in person and account (the scope the notifications use). Null until it is known, or when browser storage is closed.
     const { scopeKey } = useNotificationsState();
     const [open, setOpen] = useState(false);
-    const [config, setConfig] = useState<NumberRequestConfig>(DEFAULT_NUMBER_REQUEST_CONFIG);
+    const [loaded, setLoaded] = useState<{ scope: string | null; config: NumberRequestConfig } | null>(null);
+    const currentConfig = loaded && loaded.scope === scopeKey ? loaded.config : null;
+    const config = currentConfig ?? DEFAULT_NUMBER_REQUEST_CONFIG;
+    const atWaitingLimit = config.open_requests != null && config.max_open_requests != null
+        && config.open_requests >= config.max_open_requests;
+    const submitBlocked = !currentConfig || atWaitingLimit;
     const [sending, setSending] = useState(false);
     // One remembered attempt per card, in memory only: the same two files (name, size, date, type) re-use its key,
     // a changed file makes a new one, and only a success or a decided request for that card clears it. Closing the window keeps it.
@@ -227,16 +234,20 @@ export function TelephonyBuyCard() {
     const [attempts, setAttempts] = useState<Partial<Record<NumberRequestUseType, Attempt>>>({});
     const sendingRef = useRef(false);
 
-    // The server's limits are read when the window opens; the built-in ones stand until then, or if the call fails.
+    // Files can be chosen while the count loads. A failed config request uses the existing file limits.
     useEffect(() => {
         if (!open) return;
         const controller = new AbortController();
-        getNumberRequestConfig(controller.signal).then(setConfig, () => undefined);
+        const acceptConfig = (response: NumberRequestConfig) => {
+            if (!controller.signal.aborted) setLoaded({ scope: scopeKey, config: response });
+        };
+        getNumberRequestConfig(controller.signal).then(acceptConfig, () => acceptConfig(DEFAULT_NUMBER_REQUEST_CONFIG));
         return () => controller.abort();
-    }, [open]);
+    }, [open, scopeKey]);
 
     function handleOpenChange(next: boolean) {
         if (!next && sendingRef.current) return;
+        if (next) setLoaded(null);
         setOpen(next);
     }
 
@@ -305,7 +316,7 @@ export function TelephonyBuyCard() {
                 <p className="rounded-md border border-border bg-muted/30 p-3 text-xs text-muted-foreground">
                     Info: Each destination has its own regulations, which may vary from region to region.
                 </p>
-                <Button type="button" onClick={() => setOpen(true)}>Buy Now</Button>
+                <Button type="button" onClick={() => handleOpenChange(true)}>Buy Now</Button>
             </CardContent>
             {/* The window's content is mounted only while it is open, so closing it drops the chosen files. */}
             <Modal
@@ -322,9 +333,10 @@ export function TelephonyBuyCard() {
                     </div>
                 }
             >
+                {atWaitingLimit && <p role="alert" className="mb-4 text-sm text-destructive">{NUMBER_REQUEST_WAITING_LIMIT_MESSAGE}</p>}
                 <div data-document-grid aria-busy={sending} className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                    <DocumentCard group={BUSINESS} config={config} locked={sending} onSubmit={handleSubmit} />
-                    <DocumentCard group={PERSONAL} config={config} locked={sending} onSubmit={handleSubmit} />
+                    <DocumentCard group={BUSINESS} config={config} locked={sending} submitBlocked={submitBlocked} onSubmit={handleSubmit} />
+                    <DocumentCard group={PERSONAL} config={config} locked={sending} submitBlocked={submitBlocked} onSubmit={handleSubmit} />
                 </div>
             </Modal>
         </Card>

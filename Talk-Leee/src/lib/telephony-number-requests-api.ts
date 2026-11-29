@@ -26,6 +26,8 @@ const configSchema = z.object({
     accepted_types: z.array(z.string()),
     accepted_extensions: z.array(z.string()),
     max_file_bytes: z.number().positive(),
+    max_open_requests: z.number().int().nonnegative().optional(),
+    open_requests: z.number().int().nonnegative().nullable().optional(),
 });
 export type NumberRequestConfig = z.infer<typeof configSchema>;
 
@@ -60,6 +62,8 @@ export const NUMBER_REQUEST_SESSION_ENDED_MESSAGE = "Your login session has ende
 /** The sentences of the two decision emails (backend notify.py), shown when a retry finds a request staff already decided. */
 export const NUMBER_REQUEST_APPROVED_MESSAGE = "Your request was approved. Our team will contact you about the next steps.";
 export const NUMBER_REQUEST_REJECTED_MESSAGE = "Your request was not approved.";
+/** errors.py uses the same refusal if another submit reaches the waiting limit first. */
+export const NUMBER_REQUEST_WAITING_LIMIT_MESSAGE = "Your earlier requests are still waiting for review. Please wait for a decision before sending more documents.";
 /** The shared client's own word for a 401 that carried no message (http-client.ts defaultMessageForStatus). */
 const CLIENT_DEFAULT_401_MESSAGE = "Unauthorized";
 
@@ -98,7 +102,7 @@ export function numberRequestFailureMessage(err: unknown): string {
 }
 
 export async function getNumberRequestConfig(signal?: AbortSignal): Promise<NumberRequestConfig> {
-    const data = await sharedHttpClient().request({ path: "/telephony/number-requests/config", method: "GET", signal });
+    const data = await sharedHttpClient().request({ path: "/telephony/number-requests/config", method: "GET", timeoutMs: 12_000, signal });
     return configSchema.parse(data);
 }
 

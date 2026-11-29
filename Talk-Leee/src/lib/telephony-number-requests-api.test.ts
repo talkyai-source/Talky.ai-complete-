@@ -101,6 +101,17 @@ test("getNumberRequestConfig reads the three fields", async () => {
     assert.match(seen[0].url, /\/telephony\/number-requests\/config$/);
 });
 
+for (const openRequests of [null, 1, 2, 3]) {
+    test(`Buy Now waiting limit: config preserves a count of ${openRequests} and the configured maximum`, async () => {
+        const data = {
+            accepted_types: ["application/pdf"], accepted_extensions: [".pdf"], max_file_bytes: 2048,
+            max_open_requests: 2, open_requests: openRequests,
+        };
+        answer = () => json(data);
+        assert.deepEqual(await getNumberRequestConfig(), data);
+    });
+}
+
 test("the browser refuses with the server's sentences", () => {
     const config = DEFAULT_NUMBER_REQUEST_CONFIG;
     assert.equal(refuseNumberRequestFile(pdf("a.pdf"), "business_registration", config), null);

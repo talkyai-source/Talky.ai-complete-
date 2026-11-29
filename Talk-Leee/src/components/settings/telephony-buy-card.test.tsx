@@ -28,6 +28,7 @@ const ITEMS: Record<string, [string, string]> = {
 };
 const EMPTY = "Click to upload or drag and drop";
 const MESSAGE = "Thank you. Your documents have been submitted.";
+const WAITING_LIMIT = "Your earlier requests are still waiting for review. Please wait for a decision before sending more documents.";
 
 const request = api.request;
 const realFetch = globalThis.fetch;
@@ -37,9 +38,10 @@ let seen: Seen[] = [];
 const writes = () => seen.filter((call) => call.method !== "GET");
 const CREATED = { id: "11111111-1111-1111-1111-111111111111", use_type: "business", status: "submitted", submitted_at: "2026-11-25T10:00:00Z", documents: [] };
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
-const defaultConfig = async () => json({ accepted_types: ["application/pdf", "image/jpeg", "image/png"], accepted_extensions: [".pdf", ".jpg", ".jpeg", ".png"], max_file_bytes: 10485760 });
+const fileLimits = { accepted_types: ["application/pdf", "image/jpeg", "image/png"], accepted_extensions: [".pdf", ".jpg", ".jpeg", ".png"], max_file_bytes: 10485760 };
+const defaultConfig = async () => json(fileLimits);
 const created = async () => json(CREATED, 201);
-let configAnswer: () => Promise<Response> = defaultConfig;
+let configAnswer: (signal?: AbortSignal | null) => Promise<Response> = defaultConfig;
 let postAnswer: () => Promise<Response> = created;
 
 beforeEach(() => {
@@ -51,7 +53,7 @@ beforeEach(() => {
     globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
         const call = { url: String(input), method: init?.method ?? "GET", headers: new Headers(init?.headers), body: init?.body };
         seen.push(call);
-        return call.method === "GET" ? configAnswer() : postAnswer();
+        return call.method === "GET" ? configAnswer(init?.signal) : postAnswer();
     }) as typeof fetch;
     notificationsStore.setIdentity({ tenantId: "buy-card", userId: "someone" });
     // A key kept for this browser tab by one test must not reach the next.
@@ -183,6 +185,86 @@ for (const index of [0, 1, 2, 3]) {
         allBoxes().forEach((other, at) => { if (at !== index) assert.equal(shownName(other), null); });
     });
 }
+
+for (const openRequests of [2, 3]) {
+    test(`Buy Now waiting limit: ${openRequests} waiting with a maximum of 2 prevents either upload`, async () => {
+        configAnswer = async () => json({ ...fileLimits, max_open_requests: 2, open_requests: openRequests });
+        mount();
+        await openWindow();
+        assert.equal(within(dialog()).queryAllByText(WAITING_LIMIT).length, 1);
+        for (const name of [BUSINESS, PERSONAL]) {
+            choose(boxes(name)[0], file("first.pdf"));
+            choose(boxes(name)[1], file("second.pdf"));
+            assert.equal(submit(name).disabled, true);
+            fireEvent.click(submit(name));
+        }
+        await settle();
+        assert.equal(writes().length, 0);
+    });
+}
+
+for (const openRequests of [null, 1, undefined]) {
+    test(`Buy Now waiting limit: count ${openRequests} allows a complete request`, async () => {
+        if (openRequests !== undefined) {
+            configAnswer = async () => json({ ...fileLimits, max_open_requests: 2, open_requests: openRequests });
+        }
+        mount();
+        await openWindow();
+        assert.equal(within(dialog()).queryAllByText(WAITING_LIMIT).length, 0);
+        choose(boxes(PERSONAL)[0], file("first.pdf"));
+        choose(boxes(PERSONAL)[1], file("second.pdf"));
+        assert.equal(submit(PERSONAL).disabled, false);
+        fireEvent.click(submit(PERSONAL));
+        await settle();
+        assert.equal(writes().length, 1);
+    });
+}
+
+test("Buy Now waiting limit: a fresh count is checked before sending quickly selected files", async () => {
+    let resolveConfig!: (response: Response) => void;
+    configAnswer = () => new Promise<Response>((resolve) => { resolveConfig = resolve; });
+    mount();
+    await openWindow();
+    choose(boxes(BUSINESS)[0], file("first.pdf"));
+    choose(boxes(BUSINESS)[1], file("second.pdf"));
+    const disabledWhileLoading = submit(BUSINESS).disabled;
+    fireEvent.click(submit(BUSINESS));
+    resolveConfig(json({ ...fileLimits, max_open_requests: 2, open_requests: 2 }));
+    await settle();
+    assert.equal(disabledWhileLoading, true);
+    assert.equal(within(dialog()).queryAllByText(WAITING_LIMIT).length, 1);
+    assert.equal(submit(BUSINESS).disabled, true);
+    assert.equal(writes().length, 0);
+});
+
+test("Buy Now waiting limit: a stalled config GET cancels on close and falls back at the read deadline", async (context) => {
+    const signals: AbortSignal[] = [];
+    configAnswer = (signal) => new Promise<Response>((_resolve, reject) => {
+        assert.ok(signal);
+        signals.push(signal);
+        signal.addEventListener("abort", () => reject(signal.reason), { once: true });
+    });
+    context.mock.timers.enable({ apis: ["setTimeout"] });
+    mount();
+    await act(async () => { fireEvent.click(buyNow()); });
+    assert.equal(signals.length, 1);
+    await act(async () => { fireEvent.click(within(dialog()).getByRole("button", { name: "Cancel" })); });
+    assert.equal(signals[0].aborted, true);
+
+    await act(async () => { fireEvent.click(buyNow()); });
+    assert.equal(signals.length, 2);
+    fill(BUSINESS);
+    await act(async () => { context.mock.timers.tick(11_999); });
+    assert.equal(signals[1].aborted, false);
+    assert.equal(submit(BUSINESS).disabled, true);
+
+    await act(async () => { context.mock.timers.tick(1); });
+    assert.equal(signals[1].aborted, true, "the config read has a 12-second deadline");
+    assert.equal(submit(BUSINESS).disabled, false, "the default config accepts both selected files");
+    assert.equal(writes().length, 0);
+    await act(async () => { fireEvent.click(submit(BUSINESS)); });
+    assert.equal(writes().length, 1);
+});
 
 test("each Submit works only when both boxes of its own card have a file", async () => {
     mount();
@@ -502,6 +584,38 @@ const keysSent = () => writes().map((call) => call.headers.get("Idempotency-Key"
 const UNSURE = "We could not confirm that your documents were saved. Please send the same files again.";
 const NOT_SAVED = "Your documents could not be saved. Nothing was kept. Please try again.";
 const cancelWindow = async () => { fireEvent.click(within(dialog()).getByRole("button", { name: "Cancel" })); await settle(); };
+
+test("Buy Now waiting limit: an uncertain attempt survives a full account and replays after a slot opens", async () => {
+    postAnswer = failWith(503, UNSURE);
+    mount();
+    await openWindow();
+    fillStable(BUSINESS);
+    fireEvent.click(submit(BUSINESS));
+    await settle();
+    const [originalKey] = keysSent();
+    assert.ok(originalKey);
+    cleanup();
+
+    configAnswer = async () => json({ ...fileLimits, max_open_requests: 2, open_requests: 2 });
+    postAnswer = created;
+    mount();
+    await openWindow();
+    fillStable(BUSINESS);
+    assert.equal(submit(BUSINESS).disabled, true);
+    fireEvent.click(submit(BUSINESS));
+    await settle();
+    assert.deepEqual(keysSent(), [originalKey]);
+
+    await cancelWindow();
+    configAnswer = async () => json({ ...fileLimits, max_open_requests: 2, open_requests: 1 });
+    await openWindow();
+    fillStable(BUSINESS);
+    assert.equal(submit(BUSINESS).disabled, false);
+    fireEvent.click(submit(BUSINESS));
+    await settle();
+    assert.deepEqual(keysSent(), [originalKey, originalKey]);
+    assert.equal(isOpen(), false);
+});
 
 test("a chosen file's name is the visible text only: Sentry's label is set and no attribute carries the name", async () => {
     mount();

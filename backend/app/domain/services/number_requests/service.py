@@ -52,6 +52,18 @@ S8_TXID_STATUS = "SELECT txid_status($1)"
 _CONFIRM_TIMEOUT = 5.0
 
 
+async def count_open_requests(pool: asyncpg.Pool | None, tenant_id: str | None) -> int | None:
+    """Read the customer's current count for display before an upload."""
+    if pool is None or not tenant_id:
+        return None
+    try:
+        async with acquire_with_tenant(pool, tenant_id) as conn:
+            return await conn.fetchval(S6_COUNT_OPEN, tenant_id)
+    except Exception as exc:
+        logger.warning("number_request_count_unavailable error=%s", type(exc).__name__)
+        return None
+
+
 def _reused() -> errors.NumberRequestRefused:
     return errors.NumberRequestRefused(
         400, "idempotency_key_reused",
