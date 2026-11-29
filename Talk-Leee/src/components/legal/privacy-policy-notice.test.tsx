@@ -71,13 +71,53 @@ const mount = (now = INSIDE) => render(<PrivacyPolicyNotice now={now} />);
 test("a fresh browser hides a server-dismissed version and shows the current version to a person who dismissed only an older one", () => {
     const person = signIn();
     person.privacy_notice_dismissed_versions = ["2026-01-01", PRIVACY_POLICY_VERSION];
+    assert.equal(notificationsStore.readSeen(SOURCE)?.size ?? 0, 0);
     const view = mount();
     assert.equal(shown(), false);
-    assert.equal(notificationsStore.readSeen(SOURCE)?.size ?? 0, 0);
-    const next = signIn();
-    next.privacy_notice_dismissed_versions = ["2026-01-01"];
+    act(() => { signIn().privacy_notice_dismissed_versions = ["2026-01-01"]; });
     view.rerender(<PrivacyPolicyNotice now={INSIDE} />);
     assert.equal(shown(), true);
+    assert.equal(requests.length, 0);
+});
+
+test("a confirmed dismissal survives a later empty profile and remount, and is stored exactly once for this person", (t) => {
+    const person = signIn();
+    person.privacy_notice_dismissed_versions = [PRIVACY_POLICY_VERSION];
+    const marker = notificationSeenKey(notificationsStore.getSnapshot().scopeKey as string, SOURCE);
+    assert.equal(window.localStorage.getItem(marker), null);
+    const writes = t.mock.method(notificationsStore, "markSeen");
+    const view = mount();
+    signedIn = { ...person, privacy_notice_dismissed_versions: [] };
+    view.rerender(<PrivacyPolicyNotice now={INSIDE} />);
+    assert.equal(shown(), false, "an empty fallback cannot undo a confirmed dismissal");
+    assert.deepEqual(JSON.parse(window.localStorage.getItem(marker) as string), [PRIVACY_POLICY_VERSION]);
+    view.unmount();
+    const nextPage = mount();
+    assert.equal(shown(), false);
+    signedIn = person;
+    nextPage.rerender(<PrivacyPolicyNotice now={INSIDE} />);
+    assert.equal(writes.mock.callCount(), 1);
+    act(() => { signIn(); });
+    nextPage.rerender(<PrivacyPolicyNotice now={INSIDE} />);
+    assert.equal(shown(), true);
+    assert.equal(notificationsStore.readSeen(SOURCE), null);
+    assert.equal(requests.length, 0);
+});
+
+test("a confirmed dismissal waits for the matching person's notification scope before writing its local marker", () => {
+    const previousPerson = signIn();
+    const previousMarker = notificationSeenKey(notificationsStore.getSnapshot().scopeKey as string, SOURCE);
+    const person = { ...previousPerson, id: `later-${previousPerson.id}`, privacy_notice_dismissed_versions: [PRIVACY_POLICY_VERSION] };
+    signedIn = person;
+    const view = mount();
+    assert.equal(shown(), false);
+    assert.equal(window.localStorage.getItem(previousMarker), null);
+    signedIn = { ...person, privacy_notice_dismissed_versions: [] };
+    view.rerender(<PrivacyPolicyNotice now={INSIDE} />);
+    act(() => { notificationsStore.setIdentity({ tenantId: person.tenant_id as string, userId: person.id }); });
+    assert.equal(shown(), false);
+    assert.deepEqual([...(notificationsStore.readSeen(SOURCE) ?? [])], [PRIVACY_POLICY_VERSION]);
+    assert.equal(window.localStorage.getItem(previousMarker), null);
     assert.equal(requests.length, 0);
 });
 
@@ -89,8 +129,8 @@ test("Dismiss hides immediately, sets the local marker and posts exactly once wh
     fireEvent.click(screen.getByRole("button", { name: "Dismiss" }));
     assert.equal(shown(), false);
     assert.deepEqual([...(notificationsStore.readSeen(SOURCE) ?? [])], [PRIVACY_POLICY_VERSION]);
-    assert.deepEqual(requests.map(({ path, method, body }) => ({ path, method, body })), [
-        { path: "/auth/privacy-notice/dismiss", method: "POST", body: { policy_version: PRIVACY_POLICY_VERSION } },
+    assert.deepEqual(requests, [
+        { path: "/auth/privacy-notice/dismiss", method: "POST", body: { policy_version: PRIVACY_POLICY_VERSION }, suppressAuthRedirect: true },
     ]);
     await act(async () => { finish(); });
     view.rerender(<PrivacyPolicyNotice now={INSIDE} />);
