@@ -5,6 +5,7 @@ not evidence that a real provider catalog or Ubuntu timer was exercised.
 """
 from __future__ import annotations
 
+import asyncio
 from contextlib import asynccontextmanager
 from copy import deepcopy
 import importlib
@@ -13,6 +14,7 @@ import json
 from pathlib import Path
 import re
 import sys
+import time
 from types import SimpleNamespace as NS
 from unittest.mock import AsyncMock
 from uuid import UUID
@@ -46,6 +48,17 @@ def script(availability):
     sys.modules[spec.name] = module
     spec.loader.exec_module(module)
     return module
+
+
+@pytest.fixture(autouse=True)
+def _generous_cache_budgets(monkeypatch):
+    # Tests of WHAT the audit decides must not depend on the event loop never
+    # pausing (a GC pause of ~1 s in a long CI process cancelled a 1 s cache
+    # write and flipped `complete`). The budgets themselves are tested further
+    # down in this file, each with its own explicit value.
+    service = importlib.import_module("app.domain.services.model_availability")
+    monkeypatch.setattr(service, "_SNAPSHOT_WRITE_TIMEOUT_S", 30.0)
+    monkeypatch.setattr(service, "_SNAPSHOT_READ_TIMEOUT_S", 30.0)
 
 
 @pytest.fixture
@@ -421,6 +434,59 @@ async def test_platform_pool_one_failed_key_is_unknown_without_overwriting_other
             credential=ResolvedCredential(key, source="platform", tenant_id=TENANT), cache=cache, now=NOW,
         )
         assert selected.model == DEFAULTS["deepseek"] and selected.reason == expected_reason
+
+
+async def test_platform_pool_audit_stays_complete_when_the_loop_stalls_during_a_cache_write(script, cache, monkeypatch):
+    # CI regression: a ~1 s event-loop pause (full GC in a 26,000-test process)
+    # cancelled the snapshot write and reported complete=False. A blocking sleep
+    # stands in for that pause, deterministically.
+    keys = [SECRET + suffix for suffix in ("-a", "-b", "-c")]
+    monkeypatch.setenv("DEEPSEEK_API_KEY", keys[0])
+    monkeypatch.setenv("DEEPSEEK_API_KEYS", f" {keys[1]}, {keys[0]}, {keys[2]} ")
+    real_set = cache.set
+    pauses = iter([1.05])  # one pause, in the first write: longer than the production write budget
+
+    async def stalled_set(*args, **kwargs):
+        time.sleep(next(pauses, 0))  # blocks the whole loop, like a collection pause
+        return await real_set(*args, **kwargs)
+
+    monkeypatch.setattr(cache, "set", stalled_set)
+    resolver = NS(resolve_with_metadata=AsyncMock(return_value=ResolvedCredential(keys[0], source="platform", tenant_id=TENANT)))
+    http = HTTP([(200, {"data": [{"id": DEFAULTS["deepseek"]}]}) for _ in range(3)])
+    result = await script.audit_saved_models(ProfilePool([profile(provider="deepseek", model=DEFAULTS["deepseek"])]),
+                                             resolver=resolver, cache=cache, client=http, now=NOW)
+    assert result["complete"] and result["credentials_checked"] == 3
+
+
+async def test_snapshot_write_slower_than_its_budget_is_reported_incomplete(script, availability, cache, monkeypatch):
+    monkeypatch.setattr(availability, "_SNAPSHOT_WRITE_TIMEOUT_S", 0.01)
+
+    async def never_returns(*_args, **_kwargs):
+        await asyncio.sleep(3600)
+
+    monkeypatch.setattr(cache, "set", never_returns)
+    result = await script.audit_saved_models(
+        ProfilePool([profile()]), resolver=NS(resolve_with_metadata=AsyncMock(return_value=credential())),
+        cache=cache, client=HTTP([(200, {"data": [{"id": DEFAULTS["groq"]}, {"id": "openai/gpt-oss-120b"}]})]), now=NOW,
+    )
+    assert result["complete"] is False
+    assert result["unknown"][0]["reason"] == "snapshot_write_failed"
+    assert script.report_exit_code(result) != 0
+
+
+async def test_snapshot_read_slower_than_its_budget_keeps_the_saved_model(availability, cache, monkeypatch):
+    await snapshot(availability, cache)  # would mark the model retired if it were read
+    monkeypatch.setattr(availability, "_SNAPSHOT_READ_TIMEOUT_S", 0.01)
+
+    async def never_returns(*_args, **_kwargs):
+        await asyncio.sleep(3600)
+
+    monkeypatch.setattr(cache, "get", never_returns)
+    selected = await availability.resolve_call_model(
+        provider="groq", model="openai/gpt-oss-120b", tenant_id=TENANT,
+        credential=credential(), cache=cache, now=NOW,
+    )
+    assert selected.model == "openai/gpt-oss-120b" and selected.reason is None
 
 
 def test_nightly_timer_runs_the_hardened_report_not_a_profile_rewriter():

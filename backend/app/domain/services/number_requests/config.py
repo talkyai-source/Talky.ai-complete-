@@ -22,6 +22,10 @@ class AcceptedType:
     magic: tuple[bytes, ...]
     offset: int = 0
 
+    @property
+    def display_name(self) -> str:
+        return self.download_ext.removeprefix(".").upper()
+
 
 # Decision 2 (A): PDF, JPG, PNG. HEIC (B) would be one more entry with offset 4
 # and magic (b"ftypheic", b"ftypheix", b"ftypmif1").
@@ -70,8 +74,8 @@ _TRUE = {"1", "true", "yes", "on"}
 _FALSE = {"0", "false", "no", "off"}
 
 
-def _env(name: str) -> str:
-    return os.getenv(name, "").strip()
+def _env(name: str, default: str = "") -> str:
+    return os.getenv(name, default).strip()
 
 
 def max_file_bytes() -> int:
@@ -102,6 +106,13 @@ def submit_body_limit_bytes() -> int:
 
 def accepted_content_types() -> list[str]:
     return [t.content_type for t in ACCEPTED_TYPES]
+
+
+def accepted_type_description() -> str:
+    names = [t.display_name for t in ACCEPTED_TYPES]
+    if len(names) > 1:
+        return f"{', '.join(names[:-1])} or {names[-1]}"
+    return names[0] if names else "supported"
 
 
 def accepted_extensions() -> list[str]:
@@ -150,6 +161,24 @@ def rejected_retention_days() -> int | None:
 
 def released_retention_days() -> int | None:
     return _retention_days(_RELEASED_RETENTION_NAME)
+
+
+# Mirrors cleanup_worker._dry_run_enabled: only these three words mean "really delete".
+# Deliberately NOT _FALSE (that set also holds "off", used by other settings).
+_REALLY_DELETE = {"0", "false", "no"}
+
+
+def retention_dry_run(cleanup_dry_run: bool) -> bool:
+    """Inherit the cleanup setting unless an override is present. Only 0/false/no enables deletion."""
+    default = "true" if cleanup_dry_run else "false"
+    return _env("NUMBER_REQUEST_RETENTION_DRY_RUN", default).lower() not in _REALLY_DELETE
+
+
+def retention_dry_run_source() -> str:
+    """Name of the switch that decides: the override when the variable exists (even blank)."""
+    if "NUMBER_REQUEST_RETENTION_DRY_RUN" in os.environ:
+        return "NUMBER_REQUEST_RETENTION_DRY_RUN"
+    return "CLEANUP_DRY_RUN"
 
 
 def decision_email_enabled() -> bool:

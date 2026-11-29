@@ -97,6 +97,23 @@ def test_short_unknown_file_is_415(store):
     assert e.status == 415
 
 
+@pytest.mark.parametrize("fourth_type", [False, True], ids=["current-types", "fourth-type"])
+def test_unsupported_document_names_the_configured_types(store, monkeypatch, fourth_type):
+    expected_names = "PDF, JPG or PNG"
+    expected_types = ["application/pdf", "image/jpeg", "image/png"]
+    if fourth_type:
+        bmp = config.AcceptedType("image/bmp", (".bmp",), ".bmp", (b"BM",))
+        monkeypatch.setattr(config, "ACCEPTED_TYPES", (*config.ACCEPTED_TYPES, bmp))
+        expected_names = "PDF, JPG, PNG or BMP"
+        expected_types.append("image/bmp")
+
+    error = refused(store, build([BIZ[0], ("business_registration", "example.bin", b"unknown"), BIZ[2]]))
+
+    assert (error.status, error.code, error.field) == (415, "unsupported_file_type", "business_registration")
+    assert error.message == f"Business registration must be a {expected_names} file."
+    assert error.extra["accepted_types"] == expected_types
+
+
 def test_png_named_pdf_is_accepted_as_png_with_png_name(store):
     sealed = run(store, build([BIZ[0], ("business_registration", "scan.pdf", PNG), BIZ[2]]))
     assert sealed.files[0].content_type == "image/png"

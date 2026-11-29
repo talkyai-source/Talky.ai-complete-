@@ -26,8 +26,8 @@ has no rows either; "no row came back" must never be taken as "no row exists"
 (it would delete customers' documents). A brake stops the sweep when it would
 remove more than ``config.SWEEP_MAX_REMOVALS_PER_RUN`` published files in one run.
 
-``dry_run`` (the clean-up worker's own setting, required) changes nothing at all:
-it only counts what it would do.
+``NUMBER_REQUEST_RETENTION_DRY_RUN`` overrides the clean-up worker's setting for
+this job. A dry run only counts what the job would do.
 
 Work goes account by account, every statement carrying that account's
 ``tenant_id`` predicate. Logs carry ids, counts and reasons only: never a file
@@ -254,11 +254,13 @@ async def purge_number_request_documents(pool: Any, *, dry_run: bool, now: datet
                                          store: DocumentStore | None = None) -> dict:
     """Never raises: a failure is logged and reported in the returned summary.
 
-    ``dry_run`` has no default on purpose: a caller that forgets it fails loudly.
-    When true nothing is changed; the ``would_*`` counts say what would happen.
+    The caller supplies the clean-up worker's dry-run setting. The number-request
+    override, if set, applies to both the retention pass and the leftover sweep.
     """
+    dry_run = config.retention_dry_run(dry_run)
     totals: dict[str, Any] = {
-        "rules": "none", "dry_run": bool(dry_run), "requests": 0, "files_removed": 0,
+        "rules": "none", "dry_run": bool(dry_run),
+        "dry_run_source": config.retention_dry_run_source(), "requests": 0, "files_removed": 0,
         "already_missing": 0, "remove_failed": 0, "orphans_removed": 0, "account_failures": 0,
         "would_retire": 0, "would_remove_files": 0, "would_remove_orphans": 0,
         "would_remove_temps": 0, "invalid_settings": [], "error": None}
@@ -303,10 +305,11 @@ async def purge_number_request_documents(pool: Any, *, dry_run: bool, now: datet
         "number_request_retention rules=%s dry_run=%s requests=%d files_removed=%d "
         "already_missing=%d remove_failed=%d orphans_removed=%d account_failures=%d "
         "would_retire=%d would_remove_files=%d would_remove_orphans=%d would_remove_temps=%d "
-        "invalid_settings=%s error=%s",
+        "invalid_settings=%s error=%s dry_run_source=%s",
         totals["rules"], totals["dry_run"], totals["requests"], totals["files_removed"],
         totals["already_missing"], totals["remove_failed"], totals["orphans_removed"],
         totals["account_failures"], totals["would_retire"], totals["would_remove_files"],
         totals["would_remove_orphans"], totals["would_remove_temps"],
-        ",".join(totals["invalid_settings"]) or "none", totals["error"] or "none")
+        ",".join(totals["invalid_settings"]) or "none", totals["error"] or "none",
+        totals["dry_run_source"])
     return totals

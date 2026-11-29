@@ -48,6 +48,8 @@ class NumberRequestConfigOut(BaseModel):
     accepted_types: list[str]
     accepted_extensions: list[str]
     max_file_bytes: int
+    max_open_requests: int
+    open_requests: int | None
 
 
 class NumberRequestDocumentOut(BaseModel):
@@ -118,14 +120,26 @@ async def _refuse_if_disk_low() -> None:
         raise _unavailable()
 
 
+def _config_pool() -> asyncpg.Pool | None:
+    # The static upload requirements are available even during database startup.
+    try:
+        return get_db_pool()
+    except RuntimeError as exc:
+        logger.warning("number_request_config_pool_unavailable error=%s", type(exc).__name__)
+        return None
+
+
 @router.get("/config", response_model=NumberRequestConfigOut)
 async def get_number_request_config(
     current_user: CurrentUser = Depends(get_current_user),
+    pool: asyncpg.Pool | None = Depends(_config_pool),
 ) -> NumberRequestConfigOut:
     return NumberRequestConfigOut(
         accepted_types=config.accepted_content_types(),
         accepted_extensions=config.accepted_extensions(),
         max_file_bytes=config.max_file_bytes(),
+        max_open_requests=config.MAX_OPEN_REQUESTS_PER_ACCOUNT,
+        open_requests=await service.count_open_requests(pool, current_user.tenant_id),
     )
 
 

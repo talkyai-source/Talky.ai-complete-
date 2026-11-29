@@ -23,6 +23,8 @@ _FRESH_SECONDS = 30 * 3600
 _CACHE_TTL = 36 * 3600
 _MAX_BYTES = 1024 * 1024
 _MAX_MODELS = 5000
+_SNAPSHOT_WRITE_TIMEOUT_S = 1.0  # bounds one cache write in store_snapshot
+_SNAPSHOT_READ_TIMEOUT_S = 0.15  # bounds one cache read at call setup
 _MODEL_ID = re.compile(r"[A-Za-z0-9_.:/-]{1,128}\Z")
 _URLS = {
     "groq": "https://api.groq.com/openai/v1/models",
@@ -73,7 +75,7 @@ async def store_snapshot(cache, *, tenant_id, provider, credential, models, chec
         raise CatalogUnavailable("catalog_snapshot_invalid_time")
     value = json.dumps({"version": 1, "checked_at": checked_at, "models": sorted(set(models))}, separators=(",", ":"))
     try:
-        async with asyncio.timeout(1):
+        async with asyncio.timeout(_SNAPSHOT_WRITE_TIMEOUT_S):
             await cache.set(key, value, ex=_CACHE_TTL)
     except Exception:
         raise CatalogUnavailable("catalog_snapshot_write_failed") from None
@@ -84,7 +86,7 @@ async def _cached_models(cache, *, tenant_id, provider, credential, now):
     if key is None or cache is None:
         return None
     try:
-        async with asyncio.timeout(0.15):
+        async with asyncio.timeout(_SNAPSHOT_READ_TIMEOUT_S):
             raw = await cache.get(key)
         if not isinstance(raw, (str, bytes)) or len(raw) > _MAX_BYTES:
             return None

@@ -7,13 +7,18 @@ from __future__ import annotations
 import re
 from typing import Any
 
-from app.domain.services.number_requests.config import KIND_LABELS, max_file_bytes
+from app.domain.services.number_requests.config import KIND_LABELS, accepted_type_description, max_file_bytes
 
 REUSED_KEY_MESSAGE = "Your files have changed since your last try. Please press Submit again."
 INVALID_KEY_MESSAGE = "Your request could not be sent. Please try again."
 UNREADABLE_FORM_MESSAGE = "Your documents could not be read. Please choose the files again and press Submit."
 TOO_MANY_PARTS_MESSAGE = "Please send only the two documents for this request."
 NOT_A_FILE_MESSAGE = "Please choose a file for {label}."
+# The website keeps the same words (NUMBER_REQUEST_WAITING_LIMIT_MESSAGE); a website test compares them.
+TOO_MANY_OPEN_MESSAGE = (
+    "Your earlier requests are still waiting for review. "
+    "Please wait for a decision before sending more documents."
+)
 
 
 class NumberRequestRefused(Exception):
@@ -81,7 +86,7 @@ def unexpected_file(kind: str | None, use_type: str | None) -> NumberRequestRefu
 def too_many_open_requests(limit: int) -> NumberRequestRefused:
     return NumberRequestRefused(
         429, "too_many_open_requests",
-        "Your earlier requests are still waiting for review. Please wait for a decision before sending more documents.",
+        TOO_MANY_OPEN_MESSAGE,
         extra={"max_open_requests": limit})
 
 
@@ -104,5 +109,6 @@ def file_too_large(kind: str, limit: int | None = None) -> NumberRequestRefused:
 
 
 def unsupported_file_type(kind: str, accepted_types: list[str]) -> NumberRequestRefused:
-    return NumberRequestRefused(415, "unsupported_file_type", f"{label(kind)} must be a PDF, JPG or PNG file.",
-                                field=kind, extra={"accepted_types": list(accepted_types)})
+    return NumberRequestRefused(
+        415, "unsupported_file_type", f"{label(kind)} must be a {accepted_type_description()} file.",
+        field=kind, extra={"accepted_types": list(accepted_types)})

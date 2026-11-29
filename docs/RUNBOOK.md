@@ -358,6 +358,21 @@ trimming `call_events` / `stream_events` / `call_legs`.
 **It is in dry-run by default** (`CLEANUP_DRY_RUN=true`). Only flip it to
 `false` once the retention windows are signed off.
 
+The same nightly job also cleans up the documents of Buy Now requests, and that
+part has its own switch, `NUMBER_REQUEST_RETENTION_DRY_RUN`:
+
+- Not set: it follows `CLEANUP_DRY_RUN`.
+- Set to `0`, `false` or `no`: the Buy Now documents are really deleted, **even
+  while `CLEANUP_DRY_RUN=true`**.
+- Set to anything else (including `off` and an empty value): a dry run, even
+  while `CLEANUP_DRY_RUN=false`.
+
+So `CLEANUP_DRY_RUN=true` alone does not stop the Buy Now deletion: also remove
+`NUMBER_REQUEST_RETENTION_DRY_RUN` or set it to `true`. The job's final log line
+`number_request_retention ... dry_run=... dry_run_source=...` names the switch
+that decided. (Recordings have their own switch as well,
+`RECORDING_RETENTION_PURGE_ENABLED`.)
+
 ```bash
 systemctl list-timers 'talky-*' --no-pager
 journalctl -u talky-cleanup --since yesterday

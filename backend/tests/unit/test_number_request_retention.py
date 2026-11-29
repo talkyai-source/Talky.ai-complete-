@@ -124,7 +124,8 @@ class Conn:
 
 @pytest.fixture
 def env(monkeypatch, tmp_path):
-    for name in ("NUMBER_REQUEST_REJECTED_RETENTION_DAYS", "NUMBER_REQUEST_RELEASED_RETENTION_DAYS"):
+    for name in ("NUMBER_REQUEST_REJECTED_RETENTION_DAYS", "NUMBER_REQUEST_RELEASED_RETENTION_DAYS",
+                 "NUMBER_REQUEST_RETENTION_DRY_RUN"):
         monkeypatch.delenv(name, raising=False)
     db = FakeDB()
     store = DocumentStore(str(tmp_path / "docs"))
@@ -458,6 +459,94 @@ def _seed_dry_run_world(db, store, monkeypatch):
     open(temp, "wb").write(b"x")
     os.utime(temp, ((NOW - timedelta(hours=2)).timestamp(),) * 2)
     return ka + kb, orphan, temp
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(("cleanup", "override", "expected"), [
+    ("true", None, True),
+    ("false", None, False),
+    ("true", "true", True),
+    ("true", "false", False),
+    ("false", "true", True),
+    ("false", "false", False),
+    ("false", "invalid", True),
+    ("false", "", True),
+])
+async def test_number_request_dry_run_is_independent_of_telemetry(env, monkeypatch, cleanup, override, expected):
+    from app.workers import cleanup_worker
+
+    db, store = env
+    keys, orphan, temp = _seed_dry_run_world(db, store, monkeypatch)
+    monkeypatch.setenv("CLEANUP_DRY_RUN", cleanup)
+    if override is not None:
+        monkeypatch.setenv("NUMBER_REQUEST_RETENTION_DRY_RUN", override)
+
+    telemetry_dry_run = cleanup_worker._dry_run_enabled()
+    assert telemetry_dry_run is (cleanup == "true")
+    result = await run(db, store, dry_run=telemetry_dry_run)
+
+    assert result["dry_run"] is expected
+    assert result["would_retire"] == (2 if expected else 0)
+    assert result["requests"] == (0 if expected else 2)
+    for key in [*keys, orphan]:
+        assert exists(store, key) is expected
+    assert os.path.exists(temp) is expected
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("override", ["off", "OFF", " off ", "", "maybe"])
+@pytest.mark.parametrize("cleanup", ["true", "false"])
+async def test_override_words_other_than_0_false_no_stay_dry_run(env, monkeypatch, cleanup, override):
+    """Same words as cleanup_worker._dry_run_enabled: 'off', blank and typos are NOT 'delete'."""
+    db, store = env
+    keys, orphan, temp = _seed_dry_run_world(db, store, monkeypatch)
+    monkeypatch.setenv("CLEANUP_DRY_RUN", cleanup)
+    monkeypatch.setenv("NUMBER_REQUEST_RETENTION_DRY_RUN", override)
+    result = await run(db, store, dry_run=(cleanup == "true"))
+    assert result["dry_run"] is True
+    assert result["requests"] == 0
+    for key in [*keys, orphan]:
+        assert exists(store, key)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("override", ["0", "no", "FALSE", " false "])
+@pytest.mark.parametrize("cleanup", ["true", "false"])
+async def test_override_words_0_false_no_really_delete(env, monkeypatch, cleanup, override):
+    db, store = env
+    keys, orphan, temp = _seed_dry_run_world(db, store, monkeypatch)
+    monkeypatch.setenv("CLEANUP_DRY_RUN", cleanup)
+    monkeypatch.setenv("NUMBER_REQUEST_RETENTION_DRY_RUN", override)
+    result = await run(db, store, dry_run=(cleanup == "true"))
+    assert result["dry_run"] is False
+    assert result["requests"] == 2
+    assert not any(exists(store, k) for k in keys)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("shared", [True, False])
+async def test_unset_override_follows_the_shared_switch(env, shared):
+    db, store = env
+    result = await run(db, store, dry_run=shared)
+    assert result["dry_run"] is shared
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(("override", "source"), [
+    (None, "CLEANUP_DRY_RUN"),
+    ("false", "NUMBER_REQUEST_RETENTION_DRY_RUN"),
+    ("", "NUMBER_REQUEST_RETENTION_DRY_RUN"),
+])
+async def test_final_line_and_summary_name_the_deciding_switch(env, monkeypatch, caplog, override, source):
+    db, store = env
+    if override is not None:
+        monkeypatch.setenv("NUMBER_REQUEST_RETENTION_DRY_RUN", override)
+    with caplog.at_level(logging.INFO, logger="number_request_retention"):
+        result = await run(db, store, dry_run=True)
+    assert result["dry_run_source"] == source
+    msg = _final(caplog).getMessage()
+    assert msg.endswith(f" dry_run_source={source}")
+    assert f"dry_run={result['dry_run']} " in msg
 
 
 @pytest.mark.asyncio

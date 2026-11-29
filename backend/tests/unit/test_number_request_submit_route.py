@@ -269,14 +269,51 @@ async def test_dangerous_file_name_is_stored_cleaned_with_random_storage_key(env
         assert "pass" not in d["storage_key"]
 
 
-async def test_config_route_returns_types_extensions_and_cap(env):
-    app = make_app()
+async def get_config(app):
     async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://t.invalid") as c:
-        r = await c.get(BASE + "/config")
+        return await c.get(BASE + "/config")
+
+
+@pytest.mark.parametrize("waiting", [0, 2, 3])
+async def test_config_route_returns_types_extensions_and_cap(env, monkeypatch, waiting):
+    monkeypatch.setattr("app.api.v1.dependencies.get_db_pool_from_container", lambda: object())
+    for _ in range(waiting):
+        add_request(env.db)
+    for _ in range(3):
+        add_request(env.db, tenant="22222222-2222-2222-2222-222222222222")
+    add_request(env.db, status="approved")
+    add_request(env.db, status="rejected")
+    r = await get_config(make_app())
     assert r.status_code == 200
     assert r.json() == {"accepted_types": ["application/pdf", "image/jpeg", "image/png"],
                         "accepted_extensions": [".pdf", ".jpg", ".jpeg", ".png"],
-                        "max_file_bytes": CAP}
+                        "max_file_bytes": CAP, "max_open_requests": 3, "open_requests": waiting}
+
+
+@pytest.mark.parametrize("unavailable", ["no_account", "no_pool", "acquire", "query"])
+async def test_config_route_returns_unknown_count_when_unavailable(env, monkeypatch, unavailable):
+    def pool():
+        if unavailable == "no_pool":
+            raise RuntimeError("Pool is unavailable")
+        return object()
+
+    async def query_unavailable(self, sql, *args):
+        raise ConnectionError("Database is unavailable")
+
+    monkeypatch.setattr("app.api.v1.dependencies.get_db_pool_from_container", pool)
+    env.db.fail_acquire = unavailable == "acquire"
+    if unavailable == "query":
+        monkeypatch.setattr(FakeConn, "fetchval", query_unavailable)
+    app = make_app(tenant=None if unavailable == "no_account" else TENANT)
+    # Exercise the normal pool lookup, including failures before a connection is leased.
+    del app.dependency_overrides[get_db_pool]
+    r = await get_config(app)
+    assert r.status_code == 200
+    assert r.json() == {"accepted_types": ["application/pdf", "image/jpeg", "image/png"],
+                        "accepted_extensions": [".pdf", ".jpg", ".jpeg", ".png"],
+                        "max_file_bytes": CAP, "max_open_requests": 3, "open_requests": None}
+    if unavailable in {"no_account", "no_pool"}:
+        assert env.db.calls == 0
 
 
 async def test_config_route_needs_sign_in(env):
@@ -766,3 +803,50 @@ async def test_document_field_without_a_file_name(env):
     r = await post(make_app(), parts)
     assert_refusal(r, 422, "invalid_form", "Please choose a file for Business registration.",
                    "business_registration")
+
+
+# --- the count shown before an upload has its own short time limit -------------------
+
+
+async def test_open_count_normal_path_returns_the_number(monkeypatch):
+    class Conn:
+        async def fetchval(self, sql, *args):
+            return 2
+
+    @contextlib.asynccontextmanager
+    async def acquire(_pool, _tenant, **_kw):
+        yield Conn()
+
+    monkeypatch.setattr(service, "acquire_with_tenant", acquire)
+    assert await service.count_open_requests(object(), TENANT) == 2
+
+
+async def test_open_count_is_none_promptly_when_the_connection_never_arrives(monkeypatch):
+    @contextlib.asynccontextmanager
+    async def acquire(_pool, _tenant, **_kw):
+        await asyncio.sleep(30)
+        yield None
+
+    monkeypatch.setattr(service, "acquire_with_tenant", acquire)
+    monkeypatch.setattr(service, "_OPEN_COUNT_TIMEOUT", 0.01)
+    started = time.monotonic()
+    assert await service.count_open_requests(object(), TENANT) is None
+    assert time.monotonic() - started < 1.0
+
+
+async def test_open_count_is_none_promptly_when_the_query_never_returns(monkeypatch, caplog):
+    class Conn:
+        async def fetchval(self, sql, *args):
+            await asyncio.sleep(30)
+
+    @contextlib.asynccontextmanager
+    async def acquire(_pool, _tenant, **_kw):
+        yield Conn()
+
+    monkeypatch.setattr(service, "acquire_with_tenant", acquire)
+    monkeypatch.setattr(service, "_OPEN_COUNT_TIMEOUT", 0.01)
+    started = time.monotonic()
+    with caplog.at_level(logging.WARNING):
+        assert await service.count_open_requests(object(), TENANT) is None
+    assert time.monotonic() - started < 1.0
+    assert any("number_request_count_unavailable error=" in r.getMessage() for r in caplog.records)

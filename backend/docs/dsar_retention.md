@@ -61,6 +61,8 @@ cd /opt/talky/backend
 CLEANUP_DRY_RUN=true CLEANUP_PERSONAL_RETENTION_ENABLED=false RECORDING_RETENTION_PURGE_ENABLED=false venv/bin/python -m app.workers.cleanup_worker
 ```
 
+The documents of Buy Now requests are cleaned up by the same worker, under their own switch, `NUMBER_REQUEST_RETENTION_DRY_RUN`. Not set: it follows `CLEANUP_DRY_RUN`. Set to `0`, `false` or `no`: the Buy Now documents are really deleted, even while `CLEANUP_DRY_RUN=true`. Set to anything else (including `off` and an empty value): a dry run, even while `CLEANUP_DRY_RUN=false`. So the preview command above deletes no Buy Now document only if that variable is absent from the environment or set to `true`. The job's final log line `number_request_retention ... dry_run=... dry_run_source=...` names the switch that decided.
+
 Only after the owner approves the windows and reviews the preview, an explicit table-only apply can use:
 
 ```bash

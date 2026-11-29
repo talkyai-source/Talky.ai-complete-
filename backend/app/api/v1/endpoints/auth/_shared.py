@@ -59,6 +59,7 @@ def _real_client_ip(request: "Request") -> str:
     return resolve_client_ip(request)
 
 
+# Configure a shared rate-limit store before increasing the API worker count.
 limiter = Limiter(key_func=_real_client_ip)
 
 # `get_remote_address` import retained for backwards compatibility with

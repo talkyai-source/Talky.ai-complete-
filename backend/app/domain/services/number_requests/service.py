@@ -50,6 +50,26 @@ S7_TXID = "SELECT txid_current()"
 S8_TXID_STATUS = "SELECT txid_status($1)"
 
 _CONFIRM_TIMEOUT = 5.0
+# The whole count (connection and query) for display; the website gives up at 12 s.
+_OPEN_COUNT_TIMEOUT = 2.0
+
+
+async def count_open_requests(pool: asyncpg.Pool | None, tenant_id: str | None) -> int | None:
+    """Read the customer's current count for display before an upload."""
+    if pool is None or not tenant_id:
+        return None
+
+    async def _count() -> int | None:
+        async with acquire_with_tenant(pool, tenant_id) as conn:
+            return await conn.fetchval(S6_COUNT_OPEN, tenant_id)
+
+    # The same shape as _confirm_committed below: on a timeout the read is left to end by itself
+    # (nothing is cancelled half-way) and the caller gets None at once.
+    try:
+        return await asyncio.wait_for(asyncio.shield(_count()), timeout=_OPEN_COUNT_TIMEOUT)
+    except Exception as exc:
+        logger.warning("number_request_count_unavailable error=%s", type(exc).__name__)
+        return None
 
 
 def _reused() -> errors.NumberRequestRefused:
