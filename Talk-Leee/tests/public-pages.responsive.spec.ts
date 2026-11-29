@@ -416,10 +416,10 @@ async function expectDocsHeadingsFit(page: Page, longHeading: string | undefined
 /* The cases                                                                  */
 /* ------------------------------------------------------------------------- */
 
-// Every page at every size is 285 page loads, which takes many minutes with one worker.
-// Each pull request therefore runs the CORE part: every page at two phone widths and one
-// tablet width, and the two pages that carry the header checks at the widths around the
-// menu's switch. RESPONSIVE_MATRIX=full runs the whole matrix.
+// Every page at every size is 285 page loads (about 3 minutes with one worker in CI). The
+// browser job sets RESPONSIVE_MATRIX=full and runs them all. Without that setting, for a
+// quick run, only the CORE part runs: every page at two phone widths and one tablet width,
+// and the two pages that carry the header checks at the widths around the menu's switch.
 const FULL_MATRIX = process.env.RESPONSIVE_MATRIX === "full";
 const CORE_SIZES_EVERY_PAGE = new Set<string>(["320x568", "390x844", "768x1024"]);
 const CORE_SIZES_HEADER_PAGES = new Set<string>(["1100x800", "1199x800", "1200x800", "1366x768"]);
