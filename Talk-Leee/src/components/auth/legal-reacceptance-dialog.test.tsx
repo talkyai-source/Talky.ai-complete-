@@ -111,6 +111,49 @@ test("a failed save keeps the dialog open and says so in plain words", async () 
     assert.equal((screen.getByRole("button", { name: BUTTON }) as HTMLButtonElement).disabled, false);
 });
 
+test("a 422 says the terms were updated again and re-reads /auth/me for the new versions", async () => {
+    outcome = async () => { throw new ApiClientError({ status: 422, code: "legal_acceptance_required", message: "Accept the current Terms and Privacy Policy to continue", url: "/auth/legal-acceptance", method: "POST" }); };
+    show();
+    fireEvent.click(screen.getByLabelText(BOX));
+    fireEvent.click(screen.getByRole("button", { name: BUTTON }));
+    const alert = await screen.findByRole("alert");
+    assert.equal(alert.textContent, "The terms were updated again. Please read them and try again.");
+    assert.ok(screen.getByRole("dialog"));
+    assert.equal(refreshUser.mock.callCount(), 1);
+    assert.equal(accepted, 0);
+    assert.equal((screen.getByRole("button", { name: BUTTON }) as HTMLButtonElement).disabled, false);
+});
+
+test("while the save is pending the button reads Saving... and the checkbox is disabled", async () => {
+    let finish: () => void = () => undefined;
+    outcome = () => new Promise((resolve) => { finish = () => resolve({ accepted: true }); });
+    show();
+    fireEvent.click(screen.getByLabelText(BOX));
+    fireEvent.click(screen.getByRole("button", { name: BUTTON }));
+    const saving = (await screen.findByRole("button", { name: "Saving..." })) as HTMLButtonElement;
+    assert.equal(saving.disabled, true);
+    assert.equal(screen.queryByRole("button", { name: BUTTON }) === null, true);
+    assert.equal((screen.getByLabelText(BOX) as HTMLInputElement).disabled, true);
+    finish();
+    await waitFor(() => assert.equal(screen.queryAllByRole("dialog").length === 0, true));
+    assert.equal(accepted, 1);
+});
+
+// A guard on the class names only: this DOM has no layout. tests/legal-reacceptance-dialog.spec.ts measures the result.
+test("the footer row may wrap upwards and the button keeps to the right", () => {
+    show();
+    const button = screen.getByRole("button", { name: BUTTON });
+    const signOut = screen.getByRole("button", { name: /Sign out/ });
+    const row = button.parentElement as HTMLElement;
+    assert.equal(signOut.parentElement === row, true, "both footer controls sit in one row element");
+    const rowClasses = row.className.split(/\s+/);
+    for (const name of ["flex", "flex-wrap-reverse", "items-center", "justify-between", "gap-x-3", "gap-y-2"]) {
+        assert.equal(rowClasses.includes(name), true, `footer row has ${name}`);
+    }
+    assert.equal(rowClasses.includes("gap-3"), false, "footer row no longer has gap-3");
+    assert.equal(button.className.split(/\s+/).includes("ml-auto"), true, "button has ml-auto");
+});
+
 test("Escape and the backdrop do not close it", () => {
     show();
     fireEvent.keyDown(window, { key: "Escape" });

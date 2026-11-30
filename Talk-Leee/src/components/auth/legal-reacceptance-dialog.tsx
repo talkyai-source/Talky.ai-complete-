@@ -83,9 +83,9 @@ export function LegalReacceptanceDialog({ onAccepted = reloadPage }: { onAccepte
             title="Our terms have been updated"
             description="Please read the updated Terms of Service and Privacy Policy and accept them to keep using Talk-Lee."
             footer={
-                <div className="flex items-center justify-between gap-3">
+                <div className="flex flex-wrap-reverse items-center justify-between gap-x-3 gap-y-2">
                     <LogoutButton variant="link" size="sm" />
-                    <Button type="button" onClick={() => void accept()} disabled={!ticked || saving}>
+                    <Button type="button" className="ml-auto" onClick={() => void accept()} disabled={!ticked || saving}>
                         {saving ? "Saving..." : "Accept and continue"}
                     </Button>
                 </div>
