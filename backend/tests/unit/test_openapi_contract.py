@@ -69,7 +69,7 @@ def test_global_security_matches_real_user_credentials_and_uses_or_not_and(contr
     ("get", "/"), ("get", "/health"), ("get", "/api/v1/health"),
     ("get", "/api/v1/healthz/live"), ("get", "/api/v1/healthz/ready"),
     ("get", "/api/v1/healthz/deep"), ("get", "/api/v1/healthz/workers"),
-    ("get", "/api/v1/plans/"), ("get", "/api/v1/plans/payg"),
+    ("get", "/api/v1/plans/"), ("get", "/api/v1/plans/payg"), ("get", "/api/v1/plans/subscriber-bundles"),
     ("get", "/api/v1/connectors/providers"), ("get", "/api/v1/connectors/callback"),
     ("post", "/api/v1/auth/login"), ("post", "/api/v1/auth/register"),
     ("post", "/api/v1/auth/signup/start"), ("post", "/api/v1/auth/signup/verify-code"),

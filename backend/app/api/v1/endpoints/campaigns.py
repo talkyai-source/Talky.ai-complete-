@@ -1359,16 +1359,16 @@ async def start_campaign(
             from app.domain.services.minutes_quota import tenant_minutes_status
             minutes = await tenant_minutes_status(tenant_id)
             if minutes.state == "unavailable":
-                raise HTTPException(status_code=503, detail={"code": "metering_unavailable", "message": "Minute allowance is temporarily unavailable. Retry later."})
+                raise HTTPException(status_code=503, detail={"code": "metering_unavailable", "message": "AI minute allowance is temporarily unavailable. Retry later."})
             if minutes.exhausted:
                 raise HTTPException(
                     status_code=402,
                     detail={
                         "error": "out_of_minutes",
                         "message": (
-                            f"You've used all {minutes.allocated} of your plan "
-                            f"minutes this month ({minutes.used_minutes} used). "
-                            "Add minutes or upgrade your plan to start campaigns."
+                            f"You've used all {minutes.allocated} of your "
+                            f"AI minutes this month ({minutes.used_minutes} used). "
+                            "Add AI minutes or upgrade your plan to start campaigns."
                         ),
                         "allocated": minutes.allocated,
                         "used_minutes": minutes.used_minutes,
@@ -1801,7 +1801,7 @@ async def get_minutes_status(
     tenant_id = current_user.tenant_id
     status = await tenant_minutes_status(tenant_id) if tenant_id else None
     if status is None or status.state == "unavailable":
-        raise HTTPException(status_code=503, detail={"code": "metering_unavailable", "message": "Minute allowance is temporarily unavailable."})
+        raise HTTPException(status_code=503, detail={"code": "metering_unavailable", "message": "AI minute allowance is temporarily unavailable."})
     return status.as_dict()
 
 

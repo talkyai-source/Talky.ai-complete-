@@ -136,8 +136,8 @@ async def record_low_minutes(conn, tenant_id, status: MinutesStatus):
            WHERE tenant_id=$1::uuid""", tenant_id, low, episode,
     )
     if low:
-        await _enqueue(conn, tenant_id, f"minutes:{episode}", "low_minutes", "Your minutes are running low",
-                       f"Your account has {status.remaining_minutes} minutes remaining. Review your allowance in Billing.")
+        await _enqueue(conn, tenant_id, f"minutes:{episode}", "low_minutes", "Your AI minutes are running low",
+                       f"Your account has {status.remaining_minutes} AI minutes remaining. Review your allowance in Billing.")
 
 
 async def record_qualified_lead(conn, tenant_id, lead_id, call_id):

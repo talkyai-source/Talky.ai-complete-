@@ -266,12 +266,12 @@ async def test_self_clearing_code_stays_silent_even_after_the_reemit_interval(em
 @pytest.mark.parametrize(
     "raw,title",
     [
-        ("out_of_minutes", "Out of plan minutes"),
+        ("out_of_minutes", "Out of AI minutes"),
         ("line_not_ready:selected_trunk_not_ready", "Phone line not ready"),
         ("telephony_unavailable", "Calling service not connected"),
         ("max_concurrent_calls_reached_10/10", "Waiting for a free call slot"),
         ("daily_lead_cap_reached_3/3", "Daily call limit reached"),
-        ("metering_unavailable", "Plan minutes could not be checked"),
+        ("metering_unavailable", "AI minutes could not be checked"),
     ],
 )
 async def test_actionable_codes_still_emit_one_event_with_a_proper_title(raw, title, emitted):

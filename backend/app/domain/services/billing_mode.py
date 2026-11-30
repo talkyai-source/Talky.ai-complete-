@@ -92,6 +92,11 @@ def checkout_availability(*, is_platform_admin: bool, email: str | None) -> tupl
     return True, None
 
 
+def live_topups_enabled() -> bool:
+    """The operator's live minute-purchase switch, shared by pricing and checkout."""
+    return os.getenv("BILLING_TOPUPS_LIVE_ENABLED", "false").strip().lower() in _TRUE_VALUES
+
+
 def topup_availability(
     *, is_platform_admin: bool, email: str | None, live_topups_enabled: bool
 ) -> tuple[bool, str | None]:

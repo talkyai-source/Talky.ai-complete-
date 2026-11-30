@@ -13,6 +13,7 @@ import pytest
 from fastapi import HTTPException
 
 _OPTION = {
+    "kind": "stripe",
     "interval": "month",
     "interval_count": 1,
     "currency": "usd",
@@ -21,12 +22,13 @@ _OPTION = {
     "checkout_available": True,
 }
 _CATALOGUE = [
-    {"name": "Basic", "minutes": 1000, "agents": 2,
+    {"name": "Basic", "minutes": 300, "concurrent_calls": 3, "billing_mode": "live",
      "price_options": [{**_OPTION, "amount_minor": 9900}]},
-    {"name": "Business", "minutes": 4000, "agents": 5,
+    {"name": "Business", "minutes": 1000, "concurrent_calls": 10, "billing_mode": "live",
      "price_options": [{**_OPTION, "amount_minor": 29900}]},
 ]
 _PAYG = {
+    "checkout_available": True,
     "plan": {"name": "Pay as you go"},
     "packages": [{"minutes": 250, "price_cents": 10000, "currency": "usd",
                   "currency_exponent": 2, "price_per_minute_cents": 40.0}],
@@ -45,14 +47,27 @@ def test_price_list_is_built_from_the_live_catalogue():
     from app.domain.services.ask_ai_constants import format_price_list
 
     text = format_price_list(_CATALOGUE, _PAYG)
-    assert "Basic $99 a month (1,000 minutes, 2 agents)" in text
-    assert "Business $299 a month (4,000 minutes, 5 agents)" in text
+    assert "Basic $99 a month (300 AI minutes/month, 3 concurrent calls)" in text
+    assert "Business $299 a month (1,000 AI minutes/month, 10 concurrent calls)" in text
     assert "250 minutes for $100" in text
     assert "40 cents" in text
 
 
+def test_price_list_preserves_currency_exponent_and_unlimited_allowance():
+    from app.domain.services.ask_ai_constants import format_price_list
+
+    option = {**_OPTION, "amount_minor": 272750, "currency": "kwd", "currency_exponent": 3, "interval": "year"}
+    plan = {**_CATALOGUE[0], "minutes": 0, "price_options": [option]}
+    assert "272.750 KWD a year (unlimited AI minutes, 3 concurrent calls)" in format_price_list([plan], None)
+
+
 def test_price_list_leaves_out_a_price_checkout_cannot_take():
     from app.domain.services.ask_ai_constants import format_price_list
+
+    assert format_price_list([{**_CATALOGUE[0], "billing_mode": "test"}], {**_PAYG, "checkout_available": False}) is None
+
+    assert format_price_list([{k: v for k, v in _CATALOGUE[0].items() if k != "billing_mode"}],
+                             {k: v for k, v in _PAYG.items() if k != "checkout_available"}) is None
 
     unverified = {**_CATALOGUE[0], "price_options": [{**_OPTION, "amount_minor": 9900,
                                                        "checkout_available": False}]}

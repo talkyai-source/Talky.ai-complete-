@@ -527,14 +527,14 @@ def classify(
     if "metering_unavailable" in low:
         return BlockReason(
             BlockCode.METERING_UNAVAILABLE,
-            "Minute allowance could not be verified. This queued call is deferred; "
+            "AI minute allowance could not be verified. This queued call is deferred; "
             "the same request will be checked again when metering recovers.",
             severity="warning", stage="quota", details=extra,
         )
     if "out_of_minutes" in low or "minutes_quota" in low:
         return BlockReason(
             BlockCode.OUT_OF_MINUTES,
-            "This account has used all of this month's plan minutes, so calls are "
+            "This account has used all of this month's AI minutes, so calls are "
             "paused. Upgrade the plan or wait for the next billing cycle, then "
             "start the campaign again.",
             severity="error", stage="quota", details=extra,

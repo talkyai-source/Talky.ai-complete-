@@ -28,7 +28,6 @@ from app.core.error_handlers import safe_exception_message
 import csv
 import io
 import logging
-import os
 from datetime import datetime, timezone
 from typing import Annotated, Optional
 from uuid import UUID
@@ -49,6 +48,7 @@ from app.core.db_utils import acquire_with_tenant
 from app.utils.csv_safe import csv_safe
 from app.core.security.rbac import Permission, require_permission
 from app.domain.services.billing_catalog import _EXPONENTS
+from app.domain.services.billing_mode import live_topups_enabled as _live_topups_enabled
 from app.domain.services.billing_checkout import CheckoutError, billing_return_urls
 from app.domain.services.audit_logger import AuditEvent, AuditLogger
 from app.domain.services.billing_service import BillingService
@@ -96,20 +96,6 @@ def _service() -> TopupService:
     if not c.is_initialized:
         raise HTTPException(status_code=503, detail="Backend not ready")
     return TopupService(c.db_pool)
-
-
-def _live_topups_enabled() -> bool:
-    """BILLING_TOPUPS_LIVE_ENABLED, default off (same truthy set as the other flags).
-
-    Top-up minutes used to recur every month inside ``minutes_allocated``.
-    Since 2026-10-27 they are used once and carry over until used
-    (``topup_usage``, owner decision), and this stays the operator's switch.
-    Read from the process environment on each request (no cached setting), so
-    the switch is the service environment plus a restart.
-    """
-    return os.getenv("BILLING_TOPUPS_LIVE_ENABLED", "false").strip().lower() in {
-        "1", "true", "yes", "on",
-    }
 
 
 # ── models ──────────────────────────────────────────────────────────────────
@@ -232,7 +218,7 @@ async def get_balance(current_user: CurrentUser = Depends(get_current_user)):
             st = (await compute_minutes_status(conn, tenant_id)).require_available()
             left = 0 if st.unlimited else await topup_minutes_left(conn, tenant_id, st.used_minutes)
     except Exception as exc:
-        raise HTTPException(status_code=503, detail={"code": "usage_unavailable", "message": "Minute allowance is temporarily unavailable."}) from exc
+        raise HTTPException(status_code=503, detail={"code": "usage_unavailable", "message": "AI minute allowance is temporarily unavailable."}) from exc
     return BalanceOut(**st.as_dict(), purchased_minutes=await svc.purchased_total(tenant_id),
                       topup_minutes_left=left)
 

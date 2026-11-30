@@ -437,7 +437,7 @@ async def get_subscription(
     except Exception as e:
         from app.domain.services.minutes_quota import MeteringUnavailable
         if isinstance(e, MeteringUnavailable):
-            raise HTTPException(status_code=503, detail={"code": "usage_unavailable", "message": "Minute allowance is temporarily unavailable."}) from e
+            raise HTTPException(status_code=503, detail={"code": "usage_unavailable", "message": "AI minute allowance is temporarily unavailable."}) from e
         logger.error("Failed to get subscription: %s", type(e).__name__)
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,

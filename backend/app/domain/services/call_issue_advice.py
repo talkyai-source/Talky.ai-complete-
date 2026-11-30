@@ -67,8 +67,8 @@ _SERVER_ERROR = IssueAdvice(
 # the lower-cased reason code.
 _RULES: list[tuple[str, IssueAdvice]] = [
     ("out_of_minutes", IssueAdvice(
-        "Out of plan minutes",
-        "This account has used all its monthly call minutes. Add minutes or upgrade the plan, then start the campaign again.",
+        "Out of AI minutes",
+        "This account has used all its monthly AI minutes. Add AI minutes or upgrade the plan, then start the campaign again.",
         "error", "quota",
     )),
     # Must stay ABOVE ``caller_id_not_verified``: it is a substring match.
@@ -156,8 +156,8 @@ _RULES: list[tuple[str, IssueAdvice]] = [
     )),
     # Account / platform state and held-back checks.
     ("metering_unavailable", IssueAdvice(
-        "Minute allowance can't be checked",
-        "The plan-minutes check was unavailable, so the call was held back rather than risk going over the allowance. It retries automatically; if it persists, contact support.",
+        "AI minute allowance can't be checked",
+        "The AI minute allowance could not be checked, so the call was held back rather than risk going over the allowance. It retries automatically; if it persists, contact support.",
         "warning", "quota",
     )),
     ("rules_unavailable", IssueAdvice(
