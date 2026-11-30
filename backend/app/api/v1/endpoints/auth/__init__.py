@@ -37,6 +37,7 @@ from . import (
     passkey as _passkey_mod,
     password as _password_mod,
     password_reset as _password_reset_mod,
+    privacy_notice as _privacy_notice_mod,
     profile as _profile_mod,
     refresh as _refresh_mod,
     registration as _registration_mod,
@@ -58,6 +59,7 @@ router.include_router(_signup_mod.router)
 router.include_router(_registration_mod.router)
 router.include_router(_login_mod.router)
 router.include_router(_profile_mod.router)
+router.include_router(_privacy_notice_mod.router)
 router.include_router(_sessions_mod.router)
 router.include_router(_refresh_mod.router)
 router.include_router(_passkey_mod.router)

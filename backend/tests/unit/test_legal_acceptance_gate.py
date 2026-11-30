@@ -249,6 +249,7 @@ def _is_gate_refusal(response) -> bool:
 SAMPLE_ID = "0b0b0b0b-1111-4222-8333-444444444444"
 REAL_OPEN_URLS = [
     ("POST", "/api/v1/auth/legal-acceptance"),
+    ("POST", "/api/v1/auth/privacy-notice/dismiss"),
     ("GET", "/api/v1/auth/me"),
     ("POST", f"/api/v1/campaigns/{SAMPLE_ID}/stop"),
     ("GET", "/api/v1/rbac/users/me/permissions"),

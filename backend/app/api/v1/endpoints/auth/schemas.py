@@ -99,6 +99,7 @@ class MeResponse(BaseModel):
     legal_acceptance_required: bool = False
     terms_version: Optional[str] = None
     privacy_version: Optional[str] = None
+    privacy_notice_dismissed_versions: list[str] = Field(default_factory=list)
     minutes_remaining: Optional[int] = None
     minutes_state: Literal["known", "unlimited", "unavailable"] = "unavailable"
 
