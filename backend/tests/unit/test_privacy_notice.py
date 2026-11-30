@@ -1,7 +1,9 @@
 """Privacy notice dismissal through the mounted auth routes."""
 from contextlib import asynccontextmanager
-from datetime import datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 import logging
+from pathlib import Path
+import re
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 from uuid import uuid4
@@ -12,6 +14,7 @@ from fastapi import FastAPI, Request
 
 from app.api.v1.dependencies import get_current_user, get_db_client, get_db_pool
 from app.api.v1.endpoints import auth
+from app.api.v1.endpoints.auth import privacy_notice as notice_route
 from app.core.error_handlers import register_error_handlers
 from tests.unit.test_legal_acceptance_gate import TENANT, USER, gate  # noqa: F401
 
@@ -206,6 +209,32 @@ async def test_only_a_real_iso_date_is_accepted(notice, body):
     assert response.status_code == 422, response.text
     assert response.json()["error"]["code"] == "validation_error"
     assert not notice.db.rows
+
+
+TODAY = date(2026, 12, 1)
+WEBSITE_DATES = Path(__file__).resolve().parents[3] / "Talk-Leee/src/lib/privacy-policy-dates.ts"
+
+
+@pytest.mark.parametrize("version,status", [
+    ("2025-12-31", 422), ("2026-01-01", 200), ((TODAY + timedelta(days=400)).isoformat(), 200),
+    ((TODAY + timedelta(days=401)).isoformat(), 422), ("9999-12-31", 422), ("0001-01-01", 422)])
+async def test_only_a_version_inside_the_window_is_saved(notice, monkeypatch, version, status):
+    monkeypatch.setattr(notice_route, "_today_utc", lambda: TODAY)
+    response = await call(notice, "POST", DISMISS, json={"policy_version": version})
+    assert response.status_code == status, response.text
+    if status == 422:
+        assert response.json()["error"]["code"] == "validation_error"
+        assert not notice.db.rows
+    else:
+        assert list(notice.db.rows) == [(USER, version)]
+
+
+def test_the_websites_current_version_is_inside_the_window():
+    text = open(WEBSITE_DATES, encoding="utf-8").read()
+    start = re.search(r'PRIVACY_POLICY_START_DATE = "(\d{4}-\d{2}-\d{2})"', text).group(1)
+    days = int(re.search(r"PRIVACY_NOTICE_DAYS = (\d+)", text).group(1))
+    current = (date.fromisoformat(start) + timedelta(days=days)).isoformat()
+    assert notice_route.DismissNoticeRequest(policy_version=current).policy_version == current
 
 
 async def test_dismiss_requires_a_signed_in_user(notice):

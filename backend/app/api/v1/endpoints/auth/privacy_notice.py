@@ -1,5 +1,5 @@
 """Remember the signed-in person's dismissal of one privacy notice version."""
-from datetime import date, datetime
+from datetime import date, datetime, timedelta, timezone
 import logging
 
 import asyncpg
@@ -16,6 +16,13 @@ from ._shared import limiter
 logger = logging.getLogger(__name__)
 router = APIRouter(tags=["auth"])
 
+EARLIEST_POLICY_VERSION = date(2026, 1, 1)  # no policy version can be older than this
+FUTURE_POLICY_DAYS = 400  # a policy may be announced up to this many days before it takes effect
+
+
+def _today_utc() -> date:
+    return datetime.now(timezone.utc).date()
+
 
 class DismissNoticeRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
@@ -25,7 +32,9 @@ class DismissNoticeRequest(BaseModel):
     @field_validator("policy_version")
     @classmethod
     def real_date(cls, value: str) -> str:
-        date.fromisoformat(value)
+        day = date.fromisoformat(value)
+        if not EARLIEST_POLICY_VERSION <= day <= _today_utc() + timedelta(days=FUTURE_POLICY_DAYS):
+            raise ValueError("policy_version is outside the accepted dates")
         return value
 
 
