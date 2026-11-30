@@ -9,7 +9,9 @@ EXPECTED = {
     "pytest", "pytest-asyncio", "pytest-cov", "fakeredis", "ruff",
     "bandit", "pip-audit", "coverage", "lupa",
 }
-PIN = re.compile(r"^([A-Za-z0-9_.-]+)(\[[A-Za-z0-9_,.-]+\])?==\d+(\.\d+){1,2}$")
+# No extras: the file is also used as a constraints file (-c), and pip refuses extras there
+# ("Constraints cannot have extras": CI failed on exactly that on 30 Nov 2026).
+PIN = re.compile(r"^([A-Za-z0-9_.-]+)==\d+(\.\d+){1,2}$")
 INSTALL = re.compile(r"(?:python -m )?pip install\s+(.*)")
 
 

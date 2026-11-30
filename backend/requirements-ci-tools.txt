@@ -9,7 +9,9 @@
 pytest==9.2.0
 pytest-asyncio==1.5.0
 pytest-cov==7.1.0
-fakeredis[lua]==2.41.0
+# No extras here: pip refuses a constraints file (-c) that holds one. fakeredis's lua extra
+# only adds lupa, which is pinned on its own line, so installing this file gives the same set.
+fakeredis==2.41.0
 lupa==2.8
 ruff==0.17.6
 bandit==1.9.4
