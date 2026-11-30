@@ -404,9 +404,16 @@ for (const viewport of VIEWPORTS) {
 
         /* ---- T2 Sign Up / Get Started ---- */
 
-        // The header has no sign-up link at all (navbar.tsx:134-141 menu items, :444 Login, :467 Book a Demo): a missing control, reported as a finding.
-        test.fixme("W9a-T2 the header Sign Up / Get Started link reaches the sign-up page", async () => {
-            // Needs a product change: navbar.tsx offers Login and Book a Demo only, so there is nothing to press.
+        test("W9a-T2 header Login then Create an account opens the signup form", async ({ page }) => {
+            await installBackend(page, { signedIn: false });
+            const navigations = recordNavigations(page);
+            await page.goto("/pricing/", { waitUntil: "domcontentloaded" });
+            const header = await openHeader(page);
+            await header.getByRole("link", { name: "Login", exact: true }).click();
+            await expectSignInPage(page, navigations);
+            await page.getByRole("link", { name: "Create an account", exact: true }).click();
+            await expectSignUpPage(page);
+            await expect(page.getByLabel("Work Email")).toBeEditable();
         });
 
         test("W9a-T2 the hero Get Started button reaches the sign-up page", async ({ page }) => {

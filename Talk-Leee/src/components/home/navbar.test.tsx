@@ -4,6 +4,7 @@ import Module from "node:module";
 import path from "node:path";
 import { afterEach, test } from "node:test";
 import React from "react";
+import { renderToString } from "react-dom/server";
 import { act, cleanup, render } from "@testing-library/react";
 
 // Real Navbar; only routing, theme and auth are stubbed so the test exercises
@@ -41,6 +42,38 @@ function openDrawer(container: HTMLElement) {
     assert.equal(details.open, true);
     return { details, summary };
 }
+
+test("a drawer opened before hydration stays open until the pathname changes, including in StrictMode", async () => {
+    const tree = () => <React.StrictMode><Navbar /></React.StrictMode>;
+    const container = document.body.appendChild(document.createElement("div"));
+    const previousOverflow = document.body.style.overflow;
+    try {
+        document.body.style.overflow = "auto";
+        container.innerHTML = renderToString(tree());
+        const details = container.querySelector<HTMLDetailsElement>("details.navbarMobileMenu")!;
+        const summary = details.querySelector<HTMLElement>(":scope > summary")!;
+        const toggled = new Promise<void>((resolve) => details.addEventListener("toggle", () => resolve(), { once: true }));
+        summary.click();
+        await toggled; // The browser has already delivered its event before any React listener exists.
+        assert.equal(details.open, true);
+
+        const view = render(tree(), { container, hydrate: true });
+        assert.equal(details.open, true, "initial hydration must preserve the visitor's open menu");
+        assert.equal(summary.getAttribute("aria-expanded"), "true");
+        assert.equal(document.body.style.overflow, "hidden");
+
+        pathname = "/contact";
+        view.rerender(tree());
+        assert.equal(details.open, false, "a genuine route change must still close the menu");
+        assert.equal(summary.getAttribute("aria-expanded"), "false");
+        assert.equal(document.body.style.overflow, "auto");
+    } finally {
+        cleanup();
+        container.remove();
+        document.body.style.overflow = previousOverflow;
+        pathname = "/pricing";
+    }
+});
 
 test("the X button closes the drawer and hands focus back to the toggle", () => {
     const { container } = render(<Navbar />);

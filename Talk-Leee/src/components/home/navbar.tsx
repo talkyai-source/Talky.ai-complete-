@@ -51,7 +51,13 @@ export function Navbar() {
   const isStandalonePage =
     isUseCasesPage || isIndustriesPage || isProductsPage || isPricingPage || isContactPage || isBookDemoPage || isLegalPage || isDocsPage;
   const mobileMenuRef = useRef<HTMLDetailsElement | null>(null);
+  const previousPathname = useRef(pathname);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const attachMobileMenu = useCallback((details: HTMLDetailsElement | null) => {
+    mobileMenuRef.current = details;
+    // A visitor can open the native drawer before React receives toggle events.
+    if (details) setMobileMenuOpen(details.open);
+  }, []);
   const { theme, toggleTheme } = useTheme();
   const isCompact = true;
   const [isInHeroZone, setIsInHeroZone] = useState(true);
@@ -222,8 +228,8 @@ export function Navbar() {
   }, []);
 
   useEffect(() => {
-    // Close the mobile menu whenever route navigation completes — this
-    // reacts to an external event (pathname change), not to a render input.
+    if (pathname === previousPathname.current) return;
+    previousPathname.current = pathname;
     // eslint-disable-next-line react-hooks/set-state-in-effect -- closes mobile menu on navigation, not derivable during render
     closeMobileMenu();
   }, [closeMobileMenu, pathname]);
@@ -317,7 +323,8 @@ export function Navbar() {
           <div className="navbarInnerGrid grid h-full grid-cols-[1fr_auto] min-[1200px]:grid-cols-[auto_auto_auto] items-center gap-3 md:gap-7">
             <div className="flex items-center gap-3 justify-self-start">
               <details
-                ref={mobileMenuRef}
+                ref={attachMobileMenu}
+                suppressHydrationWarning
                 className="navbarMobileMenu relative min-[1200px]:hidden group"
                 onToggle={(event) => {
                   setMobileMenuOpen(event.currentTarget.open);
