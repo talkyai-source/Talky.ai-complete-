@@ -288,7 +288,7 @@ async function openHeader(page: Page): Promise<Locator> {
 async function expectOkPage(page: Page, url: string) {
     const target = new URL(url);
     target.hash = "";
-    const response = await page.request.get(target.toString(), { maxRedirects: 0 });
+    const response = await page.request.get(target.toString(), { maxRedirects: 0, maxRetries: 1 });
     expect(response.status(), `${target.pathname} answers 200 with no redirect`).toBe(200);
 }
 
