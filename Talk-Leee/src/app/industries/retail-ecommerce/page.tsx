@@ -544,7 +544,7 @@ export default function RetailEcommerceIndustryPage() {
         <section className="mt-14">
           <h2 className={headingClassName}>Turn Customer Conversations Into Action</h2>
           <p className={bodyClassName}>
-            Talk-Lee AI uses approved product data, logs calls to HubSpot or Salesforce once you connect one (Business plan), and sends
+            Talk-Lee AI uses approved product data, logs calls to HubSpot or Salesforce when the CRM is connected and call logging is enabled (Business plan), and sends
             follow-up emails when Gmail is connected.
           </p>
           <div className="mt-8 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">

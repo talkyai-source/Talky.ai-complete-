@@ -123,7 +123,7 @@ export default function AIVoiceAgentPage() {
     {
       title: "Support",
       description:
-        "Answer routine questions using the campaign knowledge base and record requests for help.",
+        "Answer routine questions using the campaign Knowledge Base and record requests for help.",
     },
     {
       title: "Follow-Up",
@@ -142,7 +142,7 @@ export default function AIVoiceAgentPage() {
   const industries = [
     {
       title: "Healthcare",
-      description: "Answer general questions about the practice using its knowledge base.",
+      description: "Answer general questions about the practice using its Knowledge Base.",
     },
     {
       title: "Retail & E-commerce",
@@ -267,7 +267,7 @@ export default function AIVoiceAgentPage() {
     },
     {
       title: "Add knowledge",
-      description: "Add your business information and answers to common questions to the knowledge base.",
+      description: "Add your business information and answers to common questions to the Knowledge Base.",
     },
     {
       title: "Choose actions",
@@ -321,7 +321,7 @@ export default function AIVoiceAgentPage() {
     {
       question: "Can an AI voice agent answer incoming calls?",
       answer:
-        "When inbound calling is enabled for the account, it can answer incoming calls using the campaign knowledge base and record what the caller needs your team to review.",
+        "When inbound calling is enabled for the account, it can answer incoming calls using the campaign Knowledge Base and record what the caller needs your team to review.",
     },
     {
       question: "Can AI voice agents handle sales conversations?",

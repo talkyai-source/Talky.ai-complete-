@@ -85,7 +85,7 @@ test("a later refresh that succeeds replaces the summary error cards with data, 
     mountPage(failing);
     await loaded();
     assert.equal(shown(MESSAGE.summary) >= 1, true, "the first read failed and its cards show the error");
-    for (const name of ["Success Rate", "Minutes Usage", "Real-Time Call Statistics"]) assert.equal(heading(name), false);
+    for (const name of ["Success Rate", "AI minute usage", "Real-Time Call Statistics"]) assert.equal(heading(name), false);
 
     // The server recovers; the 30-second refresh runs. Nothing is clicked.
     failing.clear();
@@ -94,7 +94,7 @@ test("a later refresh that succeeds replaces the summary error cards with data, 
 
     await waitFor(() => assert.equal(shown(MESSAGE.summary), 0), { timeout: SLOW });
     assert.equal(retryButtons(), 0);
-    for (const name of ["Success Rate", "Minutes Usage", "Real-Time Call Statistics"]) assert.equal(heading(name), true, `${name} shows its data`);
+    for (const name of ["Success Rate", "AI minute usage", "Real-Time Call Statistics"]) assert.equal(heading(name), true, `${name} shows its data`);
     assert.equal(screen.getByTestId("dashboard-kpi-row").children.length, 4, "the four KPI cards show");
 });
 

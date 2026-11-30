@@ -39,7 +39,7 @@ const services = [
   {
     icon: Megaphone,
     title: "Outbound Campaigns",
-    description: "Import leads for automated outreach; on the Business plan, log calls to HubSpot or Salesforce.",
+    description: "Import leads for outbound campaigns. The Business plan includes call logging to a connected HubSpot or Salesforce account when logging is enabled.",
   },
 ];
 

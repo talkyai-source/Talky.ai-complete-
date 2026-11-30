@@ -12,11 +12,11 @@ import { CTASection } from "./cta-section";
 import HealthcarePage from "@/app/industries/healthcare/page";
 import PricingPage from "@/app/pricing/page";
 import EducationPage from "@/app/industries/education/page";
+import { PUBLIC_CATALOG_READS } from "../../../tests/support/public-pricing";
 
 const originalApiBase = env.NEXT_PUBLIC_API_BASE_URL;
 const syntheticApiBase = "https://catalog.example.invalid/api/v1";
 const displayCurrencyPath = "/api/display-currency";
-const paygBundle = { code: "payg_125", minutes: 125, price_cents: 5000, currency: "usd", currency_exponent: 2 };
 afterEach(() => { cleanup(); env.NEXT_PUBLIC_API_BASE_URL = originalApiBase; });
 
 // The marketing navbar calls usePathname(), useRouter() and useAuth(); supply
@@ -58,9 +58,8 @@ for (const [pathname, Page, expectedCtas] of cases) {
         env.NEXT_PUBLIC_API_BASE_URL = syntheticApiBase;
         assert.equal(apiBaseUrl(), syntheticApiBase);
         const catalogRequests: Array<Parameters<typeof fetch>> = [];
-        // Pricing's real PAYG child and its display-currency lookup remain
-        // mounted. Admit only those two exact reads; unknown requests fail and
-        // never reach a network.
+        // Real pricing components read the three catalogs and display currency.
+        // Each allowed read has a synthetic response.
         context.mock.method(globalThis, "fetch", async (...args: Parameters<typeof fetch>) => {
             catalogRequests.push(args);
             if (args[0] === displayCurrencyPath) {
@@ -71,17 +70,14 @@ for (const [pathname, Page, expectedCtas] of cases) {
                     headers: { "Content-Type": "application/json" },
                 });
             }
-            assert.deepEqual(args, [`${syntheticApiBase}/plans/payg`]);
             assert.equal(args[1]?.method ?? "GET", "GET");
             assert.equal(args[1]?.body, undefined);
-            // Same valid plan/package shape as pay-as-you-go.test.tsx.
-            return new Response(JSON.stringify({ plan: { id: "payg" }, packages: [paygBundle] }), {
-                status: 200,
-                headers: { "Content-Type": "application/json" },
-            });
+            const fixture = PUBLIC_CATALOG_READS.find(row => `${syntheticApiBase}${row.path}` === String(args[0]).replace(/\/$/, ""));
+            assert.ok(fixture, "Pricing reads only its public catalog endpoints");
+            return Response.json(fixture.body);
         });
         let rendered!: ReturnType<typeof renderPublic>;
-        await act(async () => { rendered = renderPublic(pathname, <Page />); });
+        await act(async () => { rendered = renderPublic(pathname, Page === PricingPage ? await PricingPage() : <Page />); });
         const { container } = rendered;
         assert.equal(container.querySelectorAll("a button").length, 0, "anchor containing a button");
         assert.equal(container.querySelectorAll("button a").length, 0, "button containing an anchor");
@@ -96,9 +92,9 @@ for (const [pathname, Page, expectedCtas] of cases) {
             assert.ok(a.textContent?.trim(), "CTA link has an accessible name");
         }
         assert.deepEqual(
-            catalogRequests.map((args) => args.map(String)).sort((a, b) => a[0].localeCompare(b[0])),
-            pathname === "/pricing/" ? [[displayCurrencyPath], [`${syntheticApiBase}/plans/payg`]] : [],
-            "Only Pricing may make requests: its display-currency lookup and its public catalogue, each exactly once with no options",
+            catalogRequests.map(args => String(args[0]).replace(/\/$/, "")).sort(),
+            pathname === "/pricing/" ? [displayCurrencyPath, ...PUBLIC_CATALOG_READS.map(row => `${syntheticApiBase}${row.path}`)].sort() : [],
+            "Only Pricing reads its display currency, plans and two bundle audiences, once each",
         );
     });
 }

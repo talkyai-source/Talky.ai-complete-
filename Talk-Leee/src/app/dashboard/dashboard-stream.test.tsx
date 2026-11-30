@@ -86,7 +86,7 @@ async function tickIntervals(delay: number) {
     });
 }
 async function ready() {
-    await screen.findByLabelText("Minutes usage: used 37, total 90 min, remaining 53");
+    await screen.findByLabelText("AI minute usage: used 37, total 90 AI minutes, remaining 53");
     await waitFor(() => assert.ok(requests.some(request => request.method === "analytics")));
 }
 beforeEach(() => {
@@ -154,7 +154,7 @@ test("an unconfigured dashboard keeps its REST summary poll and releases schedul
     await tickIntervals(30_000);
     assert.equal(requests.filter(request => request.method === "summary").length, 2);
     assert.deepEqual(requests.filter(request => request.method === "summary").at(-1)?.args, [baseline.timezone]);
-    await screen.findByLabelText("Minutes usage: used 41, total 90 min, remaining 49");
+    await screen.findByLabelText("AI minute usage: used 41, total 90 AI minutes, remaining 49");
     view.unmount();
     assert.equal(intervals.size, 0);
     assert.equal(timeouts.size, 0);
@@ -170,7 +170,7 @@ test("an explicitly configured dashboard stream still connects, consumes summari
     assert.equal(requests.filter(request => request.method === "summary").length, 1, "Connected stream does not also poll the summary");
     act(() => { sockets[0].message({ ts: Date.now(), summary: { ...baseline, minutes_used: 41, minutes_remaining: 49 } }); });
     await tickIntervals(1_000);
-    await screen.findByLabelText("Minutes usage: used 41, total 90 min, remaining 49");
+    await screen.findByLabelText("AI minute usage: used 41, total 90 AI minutes, remaining 49");
     assert.equal(JSON.parse(sockets[0].sent[0]).type, "ping");
     view.unmount();
     assert.equal(sockets[0].closed, true);
@@ -186,7 +186,7 @@ test("a configured stream failure retains the existing REST fallback and cleans 
     assert.equal(timeouts.size, 1, "Configured streams retain their existing bounded reconnect schedule");
     summary = { ...baseline, minutes_used: 41, minutes_remaining: 49 };
     await tickIntervals(30_000);
-    await screen.findByLabelText("Minutes usage: used 41, total 90 min, remaining 49");
+    await screen.findByLabelText("AI minute usage: used 41, total 90 AI minutes, remaining 49");
     assert.equal(requests.filter(request => request.method === "summary").length, 2);
     view.unmount();
     assert.equal(intervals.size, 0);

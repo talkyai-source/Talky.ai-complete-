@@ -284,13 +284,13 @@ test("a start confirmed while another entry point's start is still running sends
 });
 
 test("a refused start shows the server's own message and the campaign keeps its backend status", async () => {
-    wire("draft", { start: async () => { throw Object.assign(new Error("Payment Required"), { details: { message: "You have used all 100 plan minutes." } }); } });
+    wire("draft", { start: async () => { throw Object.assign(new Error("Payment Required"), { details: { message: "You have used all 100 AI minutes." } }); } });
     await mount();
     fireEvent.click(await readyButton("Start"));
     const dialog = startDialog()!;
     await waitFor(() => assert.equal((dialog.getByRole("button", { name: "Start campaign" }) as HTMLButtonElement).disabled, false), { timeout: SLOW });
     fireEvent.click(dialog.getByRole("button", { name: "Start campaign" }));
-    await waitFor(() => assert.equal(screen.queryByText("You have used all 100 plan minutes.") !== null, true), { timeout: SLOW });
+    await waitFor(() => assert.equal(screen.queryByText("You have used all 100 AI minutes.") !== null, true), { timeout: SLOW });
     assert.equal(pill(), "Draft");
     assert.equal(noticeText(), null);
     assert.equal(alerts.length, 0);
@@ -299,7 +299,9 @@ test("a refused start shows the server's own message and the campaign keeps its 
 test("out of plan minutes: Start is held and the dialog never opens", async () => {
     const state = wire("draft", { minutes: { allocated: 100, used_minutes: 100, remaining_minutes: 0, unlimited: false, exhausted: true } });
     await mount();
-    await waitFor(() => assert.equal(screen.queryByText("Out of plan minutes") !== null, true), { timeout: SLOW });
+    await waitFor(() => assert.equal(screen.queryByText("Out of AI minutes") !== null, true), { timeout: SLOW });
+    assert.ok(screen.getByText(/Open Billing to check your balance and available purchase options/));
+    assert.ok(screen.getByText(/Included AI minutes renew monthly on an active subscription/));
     assert.equal(button("Start")!.disabled, true);
     fireEvent.click(button("Start")!);
     assert.equal(startDialog() === null, true);

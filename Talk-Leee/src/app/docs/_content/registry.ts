@@ -11,7 +11,7 @@ export interface DocsPage {
 
 export const DOCS_INDEX_TITLE = "Talk-Lee Documentation";
 export const DOCS_INDEX_DESCRIPTION =
-  "Step-by-step guidance for using the Talk-Lee web application: campaigns, contacts, inbound calls, call history, billing, settings and more.";
+  "Step-by-step guidance for using the Talk-Lee web application: campaigns, contacts, inbound calls, Call History, billing, settings and more.";
 
 export const docsPages: DocsPage[] = [
   {
@@ -25,7 +25,7 @@ export const docsPages: DocsPage[] = [
     slug: "outbound-campaigns",
     title: "Outbound Campaigns",
     description:
-      "Create and manage outbound campaigns, give the agent a knowledge base, and test the agent before launch.",
+      "Create and manage outbound campaigns, add documents to its Knowledge Base, and test the agent before launch.",
     file: "outbound-campaigns.md",
   },
   {
@@ -43,7 +43,7 @@ export const docsPages: DocsPage[] = [
   {
     slug: "calls-and-recordings",
     title: "Call History and Recordings",
-    description: "Review call history, transcripts and summaries, access recordings, and read analytics.",
+    description: "Review transcripts and summaries in Call History, listen to saved audio in Recordings, and explore Analytics.",
     file: "calls-and-recordings.md",
   },
   {

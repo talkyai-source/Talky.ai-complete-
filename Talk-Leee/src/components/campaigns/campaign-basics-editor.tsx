@@ -281,8 +281,8 @@ export function CampaignBasicsEditor({
 
                 <div className="flex items-start gap-2 rounded-lg border border-gray-200 dark:border-white/10 bg-gray-50 dark:bg-white/5 px-3 py-2.5 text-xs text-muted-foreground">
                     <BookOpen className="mt-0.5 h-4 w-4 shrink-0 text-emerald-500" />
-                    This campaign answers from its knowledge base. Edit that content (upload, tree,
-                    spoken answers) in the <span className="font-medium text-gray-900 dark:text-zinc-100">Knowledge base</span> panel on the campaign page.
+                    This campaign answers from its Knowledge Base. Edit that content (upload, tree,
+                    spoken answers) in the <span className="font-medium text-gray-900 dark:text-zinc-100">Knowledge Base</span> panel on the campaign page.
                 </div>
 
                 <div className="flex justify-end gap-2 pt-1">

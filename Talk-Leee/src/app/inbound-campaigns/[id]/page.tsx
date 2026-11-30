@@ -123,9 +123,9 @@ export default function InboundCampaignDetailPage() {
                         <div className="content-card flex items-start gap-3 border-red-500/30 bg-red-500/5">
                             <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-red-500" aria-hidden />
                             <div className="text-sm">
-                                <p className="font-medium text-red-600 dark:text-red-400">Tenant is out of plan minutes</p>
+                                <p className="font-medium text-red-600 dark:text-red-400">Tenant is out of AI minutes</p>
                                 <p className="mt-0.5 text-muted-foreground">
-                                    {minutesQuery.data?.used_minutes} of {minutesQuery.data?.allocated} monthly minutes used across all calling. Inbound calls draw from the same quota until it is topped up or the plan is upgraded.
+                                    {minutesQuery.data?.used_minutes} of {minutesQuery.data?.allocated} monthly AI minutes used across all calling. Inbound calls draw from the same quota until it is topped up or the plan is upgraded.
                                 </p>
                             </div>
                         </div>

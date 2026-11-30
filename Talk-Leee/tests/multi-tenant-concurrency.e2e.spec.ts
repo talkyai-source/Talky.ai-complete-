@@ -111,7 +111,7 @@ test.describe("Multi-tenant concurrency control end-to-end validation", () => {
 
             const tenantName = `E2E Tenant ${Date.now()}`;
             await page.getByLabel("Tenant Name").fill(tenantName);
-            await page.getByLabel("Allocated Minutes").fill("1000");
+            await page.getByLabel("Allocated AI minutes").fill("1000");
             await page.getByLabel("Sub-Concurrency").fill(String(Math.min(2, remainingConc)));
             await page.getByRole("button", { name: "Create Tenant" }).click();
 
@@ -188,7 +188,7 @@ test.describe("Multi-tenant concurrency control end-to-end validation", () => {
 
             const exhaustName = `Exhaust ${Date.now()}`;
             await page.getByLabel("Tenant Name").fill(exhaustName);
-            await page.getByLabel("Allocated Minutes").fill("0");
+            await page.getByLabel("Allocated AI minutes").fill("0");
             await page.getByLabel("Sub-Concurrency").fill(String(remainingConc));
             await page.getByRole("button", { name: "Create Tenant" }).click();
             await expect(page.getByText(exhaustName)).toBeVisible();
@@ -200,7 +200,7 @@ test.describe("Multi-tenant concurrency control end-to-end validation", () => {
 
             const tenantName = `OverLimit ${Date.now()}`;
             await page.getByLabel("Tenant Name").fill(tenantName);
-            await page.getByLabel("Allocated Minutes").fill("0");
+            await page.getByLabel("Allocated AI minutes").fill("0");
             await page.getByLabel("Sub-Concurrency").fill("1");
 
             const createButton = page.getByRole("button", { name: "Create Tenant" });

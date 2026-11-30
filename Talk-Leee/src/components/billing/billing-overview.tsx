@@ -56,7 +56,7 @@ import {
  * Every figure on this page comes from `/billing/subscription` or
  * `/billing/usage`. When one of those requests fails there is no honest number
  * to show, so the page must say the data did not load. It previously showed
- * "0 of 0 minutes used" and "No invoices yet" instead — because the fetch
+ * "0 of 0 AI minutes used" and "No invoices yet" instead — because the fetch
  * helper turned every failure into `null`, and `null` and "you have used
  * nothing" render identically. A customer looking at that had no way to tell
  * a 403 from a clean bill.
@@ -223,7 +223,7 @@ export function BillingOverview({ topupSlot, scope }: { topupSlot?: ReactNode; s
       <div className="space-y-6">
         <EmptyState
           title="Billing is not part of your role"
-          message="Plans, minutes and invoices are shown to account owners, admins and billing users. Ask one of them if you need these figures."
+          message="Plans, AI minutes and invoices are shown to account owners, admins and billing users. Ask one of them if you need these figures."
         />
       </div>
     );
@@ -235,7 +235,7 @@ export function BillingOverview({ topupSlot, scope }: { topupSlot?: ReactNode; s
         <ErrorState
           requestId={failedReadRequestId(coreFailure)}
           title="Billing data did not load"
-          message={`${formatBillingError(coreFailure)} Your plan, minutes and invoices are unchanged — this page just could not read them.`}
+          message={`${formatBillingError(coreFailure)} Your plan, AI minutes and invoices are unchanged — this page just could not read them.`}
           troubleshooting={[
             "Retry below, or reload the page.",
             "If you have just signed in on another tab, sign in again here.",
@@ -344,7 +344,7 @@ function PlanDisplay({ subscription }: { subscription: Subscription | null }) {
       large: false,
     },
     {
-      label: "Included minutes",
+      label: "Included AI minutes",
       value: subscription.minutes_state === "unlimited" ? "Unlimited" : subscription.minutes_state === "known" ? subscription.minutes_allocated.toLocaleString() : "Unavailable",
       icon: Phone,
       large: true,
@@ -424,7 +424,7 @@ function MinutesTracker({ usage }: { usage: UsageSummary | null }) {
   return (
     <Card>
       <CardHeader>
-        <CardTitle className="flex items-center gap-2"><Phone className="h-5 w-5" aria-hidden /> Minutes Usage</CardTitle>
+        <CardTitle className="flex items-center gap-2"><Phone className="h-5 w-5" aria-hidden /> AI minute usage</CardTitle>
         {/* QA F13-13: the month the allowance really uses, and how minutes are counted. */}
         <CardDescription>
           {usage.metering_period === "anchored_month"
@@ -437,19 +437,19 @@ function MinutesTracker({ usage }: { usage: UsageSummary | null }) {
         <div className="flex items-end justify-between gap-2">
           <div>
             <div className="text-3xl font-black tabular-nums text-foreground">{minutesUsed.toLocaleString()}</div>
-            <div className="text-sm text-muted-foreground">{usage.unlimited ? "minutes used · Unlimited allowance" : `of ${minutesIncluded.toLocaleString()} minutes used`}</div>
+            <div className="text-sm text-muted-foreground">{usage.unlimited ? "AI minutes used · Unlimited allowance" : `of ${minutesIncluded.toLocaleString()} AI minutes used`}</div>
           </div>
           <div className="text-right">
               <div className="text-lg font-bold tabular-nums text-foreground">{usage.unlimited ? "Unlimited" : remaining.toLocaleString()}</div>
             <div className="text-xs text-muted-foreground">remaining</div>
           </div>
         </div>
-        {!usage.unlimited && <><div role="progressbar" aria-label="Monthly minutes used" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100} className="mt-4 h-3 w-full overflow-hidden rounded-full bg-muted/40">
+        {!usage.unlimited && <><div role="progressbar" aria-label="Monthly AI minutes used" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100} className="mt-4 h-3 w-full overflow-hidden rounded-full bg-muted/40">
           <div className={`h-full rounded-full transition-all duration-500 ${barColor}`} style={{ width: `${pct}%` }} />
         </div>
         <div className="mt-2 flex justify-between text-xs text-muted-foreground">
           <span>{pct.toFixed(1)}% used</span>
-          {minutesOverage > 0 && <span className="font-semibold text-red-600 dark:text-red-400">{minutesOverage} overage minutes</span>}
+          {minutesOverage > 0 && <span className="font-semibold text-red-600 dark:text-red-400">{minutesOverage} AI minutes over your allowance</span>}
         </div></>}
       </CardContent>
     </Card>
@@ -535,7 +535,7 @@ function UsageSummarySection({
     <Card>
       <CardHeader>
         <CardTitle className="flex items-center gap-2"><TrendingUp className="h-5 w-5" aria-hidden /> Daily Usage</CardTitle>
-        <CardDescription>Last 30 days of minutes used</CardDescription>
+        <CardDescription>Last 30 days of AI minute usage</CardDescription>
       </CardHeader>
       <CardContent>
         {loading ? (
@@ -555,7 +555,7 @@ function UsageSummarySection({
                   data-usage-readout
                   className="pointer-events-none absolute right-3 top-0.5 z-10 text-[11px] tabular-nums text-muted-foreground"
                 >
-                  {formatDate(readoutDay.date)} · {readoutDay.minutesUsed} min
+                  {formatDate(readoutDay.date)} · {readoutDay.minutesUsed} AI minutes
                 </p>
               ) : null}
               <div className="relative flex h-full items-end gap-2">
@@ -568,8 +568,8 @@ function UsageSummarySection({
                       data-usage-bar
                       onClick={() => setSelectedDay(d)}
                       onFocus={() => setSelectedDay(d)}
-                      aria-label={`${formatDate(d.date)}: ${d.minutesUsed} minutes used`}
-                      title={`${d.date}: ${d.minutesUsed} min`}
+                      aria-label={`${formatDate(d.date)}: ${d.minutesUsed} AI minutes used`}
+                      title={`${d.date}: ${d.minutesUsed} AI minutes`}
                       className="group flex h-full flex-1 items-end focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                     >
                       <div
@@ -611,7 +611,7 @@ function OverageAlertsCard({
   alerts.forEach((a) => {
     warnings.push({
       message: a.type === "minutes"
-         ? `You have exceeded your monthly minutes allowance by ${a.exceededBy.toLocaleString()} minutes. ${a.estimatedCharge === null ? "Additional usage pricing is unavailable; this is not a charge." : `Estimated additional usage: ${localAmountText(display, usdFromMinor(a.estimatedCharge, a.currency, a.currency_exponent), formatMinorMoney(a.estimatedCharge, a.currency, a.currency_exponent))}. This is not a charge.`}`
+         ? `You have exceeded your monthly AI minute allowance by ${a.exceededBy.toLocaleString()} AI minutes. ${a.estimatedCharge === null ? "Additional usage pricing is unavailable; this is not a charge." : `Estimated additional usage: ${localAmountText(display, usdFromMinor(a.estimatedCharge, a.currency, a.currency_exponent), formatMinorMoney(a.estimatedCharge, a.currency, a.currency_exponent))}. This is not a charge.`}`
         : `You have exceeded your concurrency limit by ${a.exceededBy}. Additional usage pricing is unavailable; this is not a charge.`,
       severity: a.severity,
     });
@@ -621,7 +621,7 @@ function OverageAlertsCard({
     const pct = (usage.total_used / usage.allocated) * 100;
     if (pct >= 85 && pct < 100) {
       warnings.push({
-        message: `You have used ${pct.toFixed(0)}% of your included minutes. Review your allowance before starting more calls.`,
+        message: `You have used ${pct.toFixed(0)}% of your included AI minutes. Review your allowance before starting more calls.`,
         severity: "warning",
       });
     }
@@ -666,11 +666,11 @@ function AdjustmentsList({ adjustments, loading, failed, error, onRetry }: {
   adjustments: BillingLedgerEntry[]; loading: boolean; failed: boolean; error: unknown; onRetry: () => void;
 }) {
   return <Card><CardHeader><CardTitle>Top-up accounting movements</CardTitle>
-    <CardDescription>Signed minute and monetary ledger entries. A reversal is not proof that funds reached a bank.</CardDescription></CardHeader>
+    <CardDescription>Changes to your AI minute balance and monetary ledger. A reversal is not proof that funds reached a bank.</CardDescription></CardHeader>
     <CardContent>{loading ? <p role="status">Loading accounting movements…</p> : failed ?
       <SectionLoadError what="Accounting movements" error={error} onRetry={onRetry} /> : adjustments.length === 0 ? <p className="text-sm text-muted-foreground">No top-up accounting movements recorded.</p> :
       <div className="overflow-x-auto"><table className="min-w-full text-sm"><caption className="sr-only">Recorded top-up accounting entries</caption>
-        <thead><tr className="border-b text-left"><th scope="col" className="p-3">Movement</th><th scope="col" className="p-3">Minutes</th><th scope="col" className="p-3">Amount</th><th scope="col" className="p-3">Order and provider reference</th><th scope="col" className="p-3">Recorded</th></tr></thead>
+        <thead><tr className="border-b text-left"><th scope="col" className="p-3">Movement</th><th scope="col" className="p-3">AI minutes</th><th scope="col" className="p-3">Amount</th><th scope="col" className="p-3">Order and provider reference</th><th scope="col" className="p-3">Recorded</th></tr></thead>
         <tbody>{adjustments.map((entry) => <tr key={entry.id} className="border-b"><td className="p-3">{entry.kind === "topup" ? "Top-up credit" : entry.kind === "refund" ? "Refund accounting reversal" : entry.kind === "dispute" ? "Dispute accounting reversal" : "Adjustment"}{entry.note && <p className="text-xs text-muted-foreground">{entry.note}</p>}</td>
           <td className="p-3 tabular-nums">{entry.minutes_delta > 0 ? "+" : ""}{entry.minutes_delta.toLocaleString()}</td>
           <td className="p-3 tabular-nums"><LocalMinorAmount minor={entry.amount_cents} currency={entry.currency} exponent={entry.currency_exponent} /></td>

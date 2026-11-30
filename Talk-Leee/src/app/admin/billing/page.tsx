@@ -10,7 +10,7 @@ export default function AdminBillingPage() {
       <div className="space-y-6">
         <FeatureUnavailable
           title="Partner billing"
-          purpose="Revenue, minutes, tenant counts and overage charges aggregated across every white-label partner."
+          purpose="Revenue, AI minutes, tenant counts and overage charges aggregated across every white-label partner."
           reason="There is no cross-partner rollup in the API. The mounted billing router (/api/v1/billing) serves only the signed-in tenant's own subscription, usage and invoices; it has no /billing/partners route, so the totals this page used to show were not aggregates of anything."
         />
         <p className="text-sm text-muted-foreground">

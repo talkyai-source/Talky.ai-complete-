@@ -66,7 +66,7 @@ test("an unrelated aggregate increase cannot confirm this returned purchase; pre
   const result = setup(`topup=success&order_id=${order.id}`, [order]);
   await screen.findByText("Paid order");
   await act(async () => { result.qc.setQueryData(topupKeys.balance(), { ...balance, purchased_minutes: 999 }); });
-  assert.equal(screen.queryByText(/Your minutes have been added/), null);
+  assert.equal(screen.queryByText(/Your AI minutes have been added/), null);
   assert.ok(screen.getByText(`Order reference: ${order.id}`));
   assert.ok(screen.getByText(/Payment: pi_synthetic/));
 });
@@ -91,7 +91,7 @@ test("a partial empty refund capture remains visible on a paid order", async () 
 });
 
 test("failed balance loading does not claim nothing was charged", async () => {
-  setup("", [], "/balance"); await screen.findByText("Your minute balance did not load.");
+  setup("", [], "/balance"); await screen.findByText("Your AI minute balance did not load.");
   assert.equal(screen.queryByText(/Nothing has been charged/i), null);
 });
 
@@ -106,7 +106,7 @@ test("an account without a plan is offered pay as you go, not a top-up to a paid
   setup("", [], undefined, [paygPackage]);
   assert.ok(await screen.findByText("Pay as you go"));
   assert.ok(screen.getByText(/No monthly fee/));
-  assert.equal(screen.queryByText(/Add minutes to your paid plan/), null);
+  assert.equal(screen.queryByText(/Add AI minutes to your paid plan/), null);
   assert.ok(screen.getByText("125"));
   assert.ok(screen.getByText("$50.00"));
 });
@@ -115,7 +115,7 @@ test("an account without a plan is offered pay as you go, not a top-up to a paid
 const pendingOrder: TopupOrder = { ...order, status: "pending", paid_at: null };
 const CAUTIOUS = /This browser return does not confirm a payment/;
 const CANCELLED = "Checkout was cancelled. No payment was taken for this attempt.";
-const PAID = "Paid order: 250 minutes. The saved order below confirms this payment.";
+const PAID = "Paid order: 250 AI minutes. The saved order below confirms this payment.";
 const FAILED = "Payment failed: the newest saved order was not paid. Check the saved order status below.";
 
 test("topup=success polls orders and balance until the newest order is paid, then refreshes every minute figure once", async () => {
@@ -195,10 +195,10 @@ for (const [label, response] of [
   test(`${label} on Buy disables every Buy button and shows the backend's message once`, async () => {
     checkout = response;
     setup("", [], undefined, [paygPackage, secondPackage]);
-    fireEvent.click(await screen.findByRole("button", { name: /^Buy 125 minutes/ }));
+    fireEvent.click(await screen.findByRole("button", { name: /^Buy 125 AI minutes/ }));
     await screen.findByText(TOPUPS_OFF);
     assert.equal(screen.getAllByText(TOPUPS_OFF).length, 1);
-    for (const button of screen.getAllByRole("button", { name: /^Buy \d+ minutes/ })) assert.equal((button as HTMLButtonElement).disabled, true, button.getAttribute("aria-label")!);
+    for (const button of screen.getAllByRole("button", { name: /^Buy \d+ AI minutes/ })) assert.equal((button as HTMLButtonElement).disabled, true, button.getAttribute("aria-label")!);
     assert.equal(count("/topups/checkout"), 1);
   });
 }
@@ -226,7 +226,7 @@ const toasts = () => notificationsStore.getSnapshot().toasts;
 test("a refused Buy shows the backend's message once, inline, with no toast", async () => {
   checkout = () => json({ detail: TOPUPS_OFF }, 503);
   setupWithToasts([paygPackage]);
-  fireEvent.click(await screen.findByRole("button", { name: /^Buy 125 minutes/ }));
+  fireEvent.click(await screen.findByRole("button", { name: /^Buy 125 AI minutes/ }));
   await screen.findByText(TOPUPS_OFF);
   await act(async () => {});
   assert.equal(screen.getAllByText(TOPUPS_OFF).length, 1);
@@ -237,7 +237,7 @@ test("a refused Buy shows the backend's message once, inline, with no toast", as
 test("an unrelated Buy error still raises its toast", async () => {
   checkout = () => json({ detail: "Package not found" }, 400);
   setupWithToasts([paygPackage]);
-  fireEvent.click(await screen.findByRole("button", { name: /^Buy 125 minutes/ }));
+  fireEvent.click(await screen.findByRole("button", { name: /^Buy 125 AI minutes/ }));
   await screen.findByText("Package not found");
   await act(async () => {});
   assert.deepEqual(toasts().map((t) => `${t.title}: ${t.message}`), ["Request failed: Package not found"]);
@@ -247,23 +247,23 @@ test("an unrelated Buy error still raises its toast", async () => {
 test("a 400 on Buy keeps today's behaviour: the message shows and the Buy buttons stay enabled", async () => {
   checkout = () => json({ detail: "Package not found" }, 400);
   setup("", [], undefined, [paygPackage, secondPackage]);
-  fireEvent.click(await screen.findByRole("button", { name: /^Buy 125 minutes/ }));
+  fireEvent.click(await screen.findByRole("button", { name: /^Buy 125 AI minutes/ }));
   await screen.findByText("Package not found");
-  for (const button of screen.getAllByRole("button", { name: /^Buy \d+ minutes/ })) assert.equal((button as HTMLButtonElement).disabled, false);
+  for (const button of screen.getAllByRole("button", { name: /^Buy \d+ AI minutes/ })) assert.equal((button as HTMLButtonElement).disabled, false);
 });
 
 test("a payment address that is not Stripe's shows a notice and re-enables Buy (forms audit B-F10)", async () => {
   checkout = () => json({ checkout_url: "https://evil.example/pay", order_id: "o1", mock_mode: false });
   setup("", [], undefined, [paygPackage, secondPackage]);
-  fireEvent.click(await screen.findByRole("button", { name: /^Buy 125 minutes/ }));
+  fireEvent.click(await screen.findByRole("button", { name: /^Buy 125 AI minutes/ }));
   await screen.findByText(/The payment destination could not be verified/);
   assert.match(screen.getByRole("alert", { name: "" }).textContent ?? "", /Check your saved orders/);
-  for (const button of screen.getAllByRole("button", { name: /^Buy \d+ minutes/ })) assert.equal((button as HTMLButtonElement).disabled, false);
+  for (const button of screen.getAllByRole("button", { name: /^Buy \d+ AI minutes/ })) assert.equal((button as HTMLButtonElement).disabled, false);
 });
 
 test("an answer with no payment address shows a notice (forms audit B-F10)", async () => {
   checkout = () => json({ order_id: "o1", mock_mode: false });
   setup("", [], undefined, [paygPackage, secondPackage]);
-  fireEvent.click(await screen.findByRole("button", { name: /^Buy 125 minutes/ }));
+  fireEvent.click(await screen.findByRole("button", { name: /^Buy 125 AI minutes/ }));
   await screen.findByText(/no payment address came back/);
 });

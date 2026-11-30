@@ -33,7 +33,7 @@ export const PUBLIC_CONNECTORS: readonly PublicConnector[] = [
         name: "HubSpot",
         status: "Available",
         does: "Logs calls on the matching HubSpot contact, and creates the contact when an email is known.",
-        customerMust: "Connect HubSpot under Connectors. Call logging is on the Business plan.",
+        customerMust: "Connect HubSpot under Connectors. The Business plan includes CRM call logging when enabled for your account.",
     },
     {
         name: "Google Drive",
@@ -45,6 +45,6 @@ export const PUBLIC_CONNECTORS: readonly PublicConnector[] = [
         name: "Salesforce",
         status: "Limited",
         does: "Logs calls as Salesforce Tasks, creates Leads for new callees, and lets Salesforce request a call on an outgoing campaign.",
-        customerMust: "Its card appears under Connectors once Salesforce is switched on for the service. Call logging is on the Business plan.",
+        customerMust: "Its card appears under Connectors once Salesforce is switched on for the service. The Business plan includes call logging. Once connected, Salesforce settings let you turn call logging on or off.",
     },
 ];

@@ -6,28 +6,28 @@ Parts of Talk-Lee are available to anyone visiting the website, without an accou
 
 The Talk-Lee home page carries an **Ask AI** button. Selecting it starts a live voice conversation with a Talk-Lee AI agent in your browser, so you can hear how the product sounds before signing up.
 
-![The Talk-Lee home page with the Ask AI button in the lower left of the hero](/docs/getting-started-01-home-ask-ai.webp)
+![The Ask AI button at the lower left of the homepage hero, labelled Click to talk](/docs/getting-started-01-home-ask-ai.webp)
 
 1. Open the Talk-Lee home page.
 2. Select **Ask AI**.
 3. Allow microphone access when your browser asks for it.
 4. Speak normally. The agent answers in real time.
-5. While a call is active, a call bar appears at the top of the page showing the elapsed time and an **End Call** button.
+5. During the call, scroll below the hero to see the call bar at the top of the page. It shows the elapsed time and an **End Call** button.
 
    ![The active-call bar at the top of the page, showing the elapsed time and an End Call button](/docs/getting-started-02-ask-ai-call-bar.webp)
-6. Select **End Call** to finish. A short notice confirms the call has ended.
+6. Select **End Call** in the bar, or select the active Ask AI control in the hero again to finish.
 
 Notes:
 
 - Moving to another page ends the call.
-- If you are not signed in, Talk-Lee may ask you to sign in or create an account before connecting. After signing in you are returned to the home page.
+- Ask AI is a public demo. You can start it without an account.
 - If the agent cannot connect, an error message appears in the call bar with a dismiss control.
 
 ### Pricing
 
 The public **Pricing** page lists subscription plans and Pay as you go AI minutes. Review the current prices and included features before choosing an option.
 
-![The pricing page with the Annual option selected and the two plan cards below it](/docs/getting-started-03-pricing-annual.webp)
+![The Monthly and Annual billing switch on the Pricing page, with Annual selected](/docs/getting-started-03-pricing-annual.webp)
 
 1. Select **Pricing** from the navigation menu, or open the pricing page directly.
 2. Use the **Annual / Monthly** switch above the plan cards to change which price is shown. Annual is shown by default.
@@ -35,7 +35,7 @@ The public **Pricing** page lists subscription plans and Pay as you go AI minute
 4. Scroll down for the full feature comparison, the top-up bundles of AI minutes, voice provider notes, telephone usage notes, and billing notes.
 5. Select **Select Basic** or **Select Business** on a plan card, or **Buy minutes** under Pay as you go; without an account you create one first. **Talk to Sales** contacts the team.
 
-The pricing page shows plan limits, included AI minutes, concurrent call limits, campaign limits, recording storage and retention, support hours, connector availability, and which voice providers are included.
+The comparison lists included AI minutes, concurrent call limits, the recording retention setting, voice providers and telephone usage. Check the page for current prices and availability.
 
 Telephone (PSTN / SIP) usage is not included in AI minutes. Its cost depends on the phone line you connect, so confirm it with your carrier or provider before calling.
 
@@ -68,18 +68,18 @@ Corporate networks that block real-time audio may prevent in-browser calling. If
    ![The password step, showing the strength requirements](/docs/getting-started-06-register-password.webp)
 5. Complete the registration.
 
-After registration, Talk-Lee signs you in and opens the page you were going to when it is a safe application link, otherwise your dashboard. If you arrived from the Ask AI button, you are returned to the home page instead.
+After registration, Talk-Lee signs you in and opens the page you were going to when it is a safe application link, otherwise your dashboard.
 
 ### Sign in to Talk-Lee
 
 1. Open the Talk-Lee web application.
-2. Enter your registered email address and password.
+2. Enter your registered email address and select **Continue with password**, then enter your password.
 3. Complete MFA if it is enabled for your account.
-4. After a successful sign-in, Talk-Lee returns to the original page you requested when it is a safe application link. Otherwise it opens the **Dashboard**. If you arrived from the Ask AI button, you are returned to the home page instead.
+4. After a successful sign-in, Talk-Lee returns to the original page you requested when it is a safe application link. Otherwise it opens the **Dashboard**.
 
-![The sign-in page, with fields for email and password](/docs/getting-started-07-login.webp)
+![The first sign-in step, with the email field and Continue with password button](/docs/getting-started-07-login.webp)
 
-If your organization uses a configured sign-in provider, follow the provider prompts shown on screen.
+If you have a registered passkey and your browser supports it, select **Sign in with passkey** and follow the browser prompt.
 
 ### Reset a forgotten password
 
@@ -93,7 +93,7 @@ If your organization uses a configured sign-in provider, follow the provider pro
 
 ### Main Navigation
 
-The left sidebar provides access to the main Talk-Lee areas, in this order:
+The left sidebar shows the areas your role can open. A customer account with the relevant permissions sees these entries in order:
 
 ![The expanded sidebar, listing every area from Dashboard to Logout](/docs/getting-started-10-sidebar-expanded.webp)
 
@@ -112,6 +112,8 @@ The left sidebar provides access to the main Talk-Lee areas, in this order:
 - **Settings** — profile, device, telephony, and recording settings
 - **Logout** — sign out of Talk-Lee
 
+When support is enabled for your account, **Support** appears between **Billing & Logs** and **Settings**.
+
 **Security Center** and **Agent Quality** are not shown in a customer account, whatever its plan or role in the account.
 
 Selecting the **Talk-Lee** name at the top of the sidebar returns you to the public home page.
@@ -124,15 +126,15 @@ A control beside the Talk-Lee name collapses the sidebar to icons only, giving m
 
 ### Your account panel
 
-The bottom of the sidebar shows your name and your role in the account, such as Tenant Admin. The panel shows your name and your role in the account.
+The account panel at the bottom of the sidebar shows your name and role.
 
 ### Team
 
 1. Select **Team** from the left sidebar.
 
-![Team](/docs/getting-started-13-team.webp)
+![The Team page, with member roles and invitation controls for an account administrator](/docs/getting-started-13-team.webp)
 
-Administrators also see **Invite teammate**, **Deactivate**, **Remove** and **Invite someone**.
+If you are an account administrator, select **Invite teammate**, enter the email address, choose a role and select **Send invite**. The link works once and expires after seven days. Under **Waiting to join**, use **Resend** or **Withdraw** for an open invitation. A person who already has an account cannot be invited.
 
 ### Light and dark appearance
 
@@ -165,7 +167,7 @@ If a link leads to a page that does not exist, Talk-Lee shows a not-found page. 
 
 The Dashboard gives you a high-level view of your Talk-Lee account and recent calling activity.
 
-![The Talk-Lee dashboard, showing the summary cards and recent activity](/docs/getting-started-09-dashboard.webp)
+![The Dashboard showing total calls, success rate, active calls, average duration and the Call Volume chart](/docs/getting-started-09-dashboard.webp)
 
 ### What you can review
 
@@ -175,7 +177,7 @@ Depending on your account and activity, the Dashboard can show:
 - Live or recent call trends
 - Answered and failed calls
 - Performance indicators
-- Minutes usage
+- AI minute usage
 - Operational alerts
 - Recent campaign activity
 
@@ -185,7 +187,7 @@ Depending on your account and activity, the Dashboard can show:
 2. Review the main KPI cards at the top of the page.
 3. Use the available date or time-range controls to change the period being reviewed.
 4. Review call-volume charts and operational signals.
-5. Check **Minutes Usage** to understand how much of your included usage has been consumed.
+5. Check **AI minute usage** for the AI minutes used and remaining.
 6. Use campaign links or call-related panels to move to more detailed information.
 
 Figures and charts on the Dashboard use your account's reporting timezone. The zone is shown under the page title as **Reporting: {zone}**, and each chart states the zone it uses as **Timezone: {zone}**. An account administrator can change it under **Settings → Profile → Timezone**.

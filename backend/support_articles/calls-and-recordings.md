@@ -6,10 +6,10 @@ Call History provides a detailed record of campaign calls.
 
 1. Select **Call History**.
 2. Use search to find calls by phone number.
-3. Use available filters such as all calls, lead-related calls, or calls with issues.
-4. Expand a call to view additional information.
+3. Filter by direction, **Leads** or **Issues**. You can also filter by phone number and inbound campaign.
+4. Next to the call, select **Show AI summary** or **Show transcript** to expand those details.
 
-![Call history, showing the search and filter controls above a list of calls](/docs/calls-01-history.webp)
+![Call History with the search field, List and Table views, and the Download control above the calls](/docs/calls-01-history.webp)
 
 Depending on the call, Talk-Lee can provide:
 
@@ -28,7 +28,7 @@ Use the transcript to understand what was actually said. Use the AI summary for 
 
 ### Call detail page
 
-Select a call to open its own page, where available, for the full record of that single call.
+Select **Open call details** at the end of the row to review that call on its own page.
 
 The page has a **Notes and follow-up** card. Select **Edit** on it to change the lead type, the notes, the follow-up form, and the email address or phone number the caller gave. A correction you make to the email or number is kept as your own edit, so a later guess by the agent cannot replace it. Emptying the field removes the detail. The date, the numbers, the duration and the result are the record of the call and cannot be changed.
 
@@ -40,7 +40,7 @@ Editing needs a role that may add call details. A read-only role can view and do
 
 Above the list, switch from **List** to **Table** to see the calls as a spreadsheet. White cells can be edited in place: lead type, notes, the three follow-up fields, and the email and number the caller gave. Select a cell and press Enter to edit it. Enter saves and moves down, Tab saves and moves to the next editable cell, and Esc restores the old value. Grey cells are the record of the call and cannot be changed.
 
-### Download the call history
+### Download the Call History
 
 Select **Download** above the list and choose **Excel (.xlsx)** or **PDF (.pdf)**.
 
@@ -65,7 +65,7 @@ The Recordings page provides access to stored voice recordings according to your
 
 ![The recordings page, listing stored call audio](/docs/calls-03-recordings.webp)
 
-Your recording policy is under **Settings → Recording**. **Keep for (days)** there is the retention period: 90 days unless you change it. In this release recordings are not deleted automatically, so download anything you need to keep. The pricing page lists the storage allowance for each plan.
+Your recording policy is under **Settings → Recording**. **Keep for (days)** there is the retention period: 90 days unless you change it. In this release recordings are not deleted automatically, so download anything you need to keep.
 
 ### Recommended usage
 
@@ -84,7 +84,7 @@ Do not share recordings outside authorized users or purposes.
 
 Analytics helps you understand campaign and calling performance.
 
-![The analytics page, showing call trends and campaign performance](/docs/calls-04-analytics.webp)
+![Analytics showing the date range, direction, grouping, totals and Call Volume chart](/docs/calls-04-analytics.webp)
 
 ### Typical metrics
 
@@ -93,14 +93,13 @@ Depending on available data, you can review metrics such as:
 - Total calls
 - Answered calls
 - Failed calls
-- Campaign performance
-- Call trends over time
-- Outcomes
+- Success Rate (answered calls divided by total calls)
+- Call Volume and a breakdown by date
 
 ### Recommended workflow
 
 1. Select **Analytics**.
-2. Choose the relevant period.
-3. Review overall call trends.
-4. Compare campaign performance.
-5. Use Call History to investigate unusual outcomes.
+2. Choose the period and call direction.
+3. Under **Group by**, select **Day**, **Week** or **Month**.
+4. Use **Call Volume** and **Breakdown** to compare periods in the reporting timezone shown.
+5. Open **Call History** to investigate individual calls.

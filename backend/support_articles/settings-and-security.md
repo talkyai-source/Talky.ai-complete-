@@ -115,6 +115,8 @@ The card reads:
 
 Telephone (PSTN / SIP) usage is not included in AI minutes. Its cost depends on the phone line you connect.
 
+![The Telephony card with destination charges, local requirements and the Buy Now button](/docs/settings-04-request-number.webp)
+
 1. Select **Buy Now**. A window titled **Documentation is required:** opens.
 2. The window has two cards, each listing its documents:
    - **1. Business Use**

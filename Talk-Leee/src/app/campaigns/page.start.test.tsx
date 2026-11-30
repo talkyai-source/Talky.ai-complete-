@@ -403,7 +403,7 @@ test("Resume Selected checks plan minutes: out of minutes, every campaign is lis
     await mountPage("Alpha");
     select("Alpha", "Bravo");
     fireEvent.click(screen.getByRole("button", { name: "Resume Selected" }));
-    const reason = "You're out of plan minutes (100/100 used this month). Add minutes or upgrade your plan to start campaigns.";
+    const reason = "You're out of AI minutes. You used 100 AI minutes in the current usage period. Open Billing to check your balance and available purchase options. Included AI minutes renew monthly on an active subscription.";
     await waitFor(() => assert.deepEqual(lines("campaign-start-skipped", startDialog()!), [
         `Alpha: not started — ${reason}`,
         `Bravo: not started — ${reason}`,

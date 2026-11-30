@@ -43,7 +43,7 @@ function modeLook(mode: string | null | undefined): { label: string; desc: strin
         case "retrieve":
             return { label: "AI-selected sources", desc: "On calls, the AI selects source sections from the campaign's knowledge catalog and reads their content.", cls: "bg-violet-100 text-violet-800 dark:bg-violet-950 dark:text-violet-300" };
         default:
-            return { label: "No knowledge", desc: "Upload a document to give this campaign a knowledge base.", cls: "bg-zinc-100 text-zinc-700 dark:bg-zinc-800 dark:text-zinc-300" };
+            return { label: "No knowledge", desc: "Upload a document to give this campaign a Knowledge Base.", cls: "bg-zinc-100 text-zinc-700 dark:bg-zinc-800 dark:text-zinc-300" };
     }
 }
 
@@ -368,7 +368,7 @@ function KnowledgePanelScope({ campaignId, readOnly = false }: KnowledgePanelPro
             <div className="flex flex-col gap-2 px-4 py-3 border-b border-gray-200 dark:border-white/10 sm:flex-row sm:items-center sm:justify-between">
                 <div className="flex items-center gap-2 min-w-0">
                     <BookOpen className="h-4 w-4 text-emerald-500 shrink-0" />
-                    <h3 className="text-sm font-semibold text-gray-900 dark:text-zinc-100">Knowledge base</h3>
+                    <h3 className="text-sm font-semibold text-gray-900 dark:text-zinc-100">Knowledge Base</h3>
                     {data && <span className={`inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-medium ${mode.cls}`} title={mode.desc}>{mode.label}</span>}
                     {nodeCount > 0 && <span className="text-xs text-muted-foreground">{nodeCount} sections</span>}
                 </div>

@@ -19,7 +19,7 @@ ensureDom();
  *
  * It used to collapse error into empty, because `billingFetch` swallowed every
  * failure into `null`. A 403 or a backend outage then rendered as
- * "0 of 0 minutes used" with "No invoices yet" — a confident, wrong statement
+ * "0 of 0 AI minutes used" with "No invoices yet" — a confident, wrong statement
  * about a customer's money.
  */
 
@@ -95,7 +95,7 @@ afterEach(() => {
     globalThis.fetch = originalFetch;
 });
 
-test("a failed billing request renders the error state, never '0 of 0 minutes used'", async () => {
+test("a failed billing request renders the error state, never '0 of 0 AI minutes used'", async () => {
     globalThis.fetch = routeFetch(
         Object.fromEntries(Object.keys(ALL_EMPTY_OK).map((p) => [p, () => json({ detail: "Billing is unavailable" }, 500)])),
     ) as typeof fetch;
@@ -143,7 +143,7 @@ test("a genuinely empty successful response renders the empty state, not an erro
     });
 
     assert.ok(screen.getByText("No call activity in the last 30 days."));
-    assert.ok(screen.getByText("minutes used · Unlimited allowance"));
+    assert.ok(screen.getByText("AI minutes used · Unlimited allowance"));
     assert.equal(screen.queryByText("Billing data did not load"), null);
     assert.equal(screen.queryByRole("alert"), null);
 });
@@ -223,9 +223,9 @@ test("a failed overage-alerts request is surfaced instead of silently showing no
 test("unlimited minutes keep actual usage without a false zero allowance or percentage", async () => {
     globalThis.fetch = routeFetch({ ...ALL_EMPTY_OK, "/billing/usage": () => json({ ...EMPTY_USAGE, total_used: 123, unlimited: true }) }) as typeof fetch;
     renderWithQueryClient(<BillingOverview />);
-    await screen.findByText("minutes used · Unlimited allowance");
+    await screen.findByText("AI minutes used · Unlimited allowance");
     assert.ok(screen.getByText("123"));
-    assert.equal(screen.queryByText("of 0 minutes used"), null);
+    assert.equal(screen.queryByText("of 0 AI minutes used"), null);
     assert.equal(screen.queryByText("0.0% used"), null);
     assert.equal(screen.queryByRole("progressbar"), null);
 });
@@ -250,7 +250,7 @@ test("malformed successful usage is a load failure instead of zero consumption",
     globalThis.fetch = routeFetch({ ...ALL_EMPTY_OK, "/billing/usage": () => json({}) }) as typeof fetch;
     renderWithQueryClient(<BillingOverview />);
     await screen.findByText("Billing data did not load");
-    assert.equal(screen.queryByText("of 0 minutes used"), null);
+    assert.equal(screen.queryByText("of 0 AI minutes used"), null);
 });
 
 test("an unlimited subscription does not duplicate a false zero remaining or percentage meter", async () => {
@@ -258,8 +258,8 @@ test("an unlimited subscription does not duplicate a false zero remaining or per
         "/billing/usage": () => json({ ...EMPTY_USAGE, total_used: 37 }) }) as typeof fetch;
     renderWithQueryClient(<BillingOverview />);
     await screen.findByText("Unlimited plan");
-    assert.ok(within(screen.getByText("Included minutes").parentElement!).queryByText("Unlimited"), "zero-sentinel subscription allowance must say Unlimited");
-    assert.equal(screen.queryByText("Minutes remaining"), null);
+    assert.ok(within(screen.getByText("Included AI minutes").parentElement!).queryByText("Unlimited"), "zero-sentinel subscription allowance must say Unlimited");
+    assert.equal(screen.queryByText("AI minutes remaining"), null);
     assert.equal(screen.queryByText(/0% used|99,999/), null);
     assert.equal(screen.queryByRole("progressbar"), null);
 });
@@ -312,7 +312,7 @@ for (const minutes_state of ["known", undefined]) {
     globalThis.fetch = routeFetch({ ...ALL_EMPTY_OK, "/billing/subscription": () => json({ ...EMPTY_SUBSCRIPTION, status: "active", plan_name: "Finite plan", minutes_state }) }) as typeof fetch;
     renderWithQueryClient(<BillingOverview />);
     await screen.findByText("Finite plan");
-    const row = screen.getByText("Included minutes").parentElement!;
+    const row = screen.getByText("Included AI minutes").parentElement!;
     assert.ok(within(row).getByText(minutes_state === "known" ? "0" : "Unavailable"));
     assert.equal(within(row).queryByText("Unlimited"), null);
   });

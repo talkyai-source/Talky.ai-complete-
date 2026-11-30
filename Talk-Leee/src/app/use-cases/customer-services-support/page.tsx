@@ -143,7 +143,7 @@ export default function CustomerServicesSupportUseCasePage() {
     },
     {
       title: "Call logging",
-      description: "On the Business plan, connect HubSpot or Salesforce and finished calls can be logged there.",
+      description: "With the Business plan, completed calls can be logged to a connected HubSpot or Salesforce account when call logging is enabled.",
     },
     {
       title: "Call History",
@@ -226,7 +226,7 @@ export default function CustomerServicesSupportUseCasePage() {
     {
       question: "Can we see call activity in HubSpot or Salesforce?",
       answer:
-        "On the Business plan, connect HubSpot or Salesforce and finished calls can be logged there.",
+        "With the Business plan, completed calls can be logged to a connected HubSpot or Salesforce account when call logging is enabled.",
     },
     {
       question: "Can customers speak to a human agent?",
@@ -470,7 +470,7 @@ export default function CustomerServicesSupportUseCasePage() {
         <section className="mt-14">
           <h2 className={headingClassName}>Connectors for call records</h2>
           <p className={bodyClassName}>
-            On the Business plan, connect HubSpot or Salesforce and finished calls can be logged there for your team to review.
+            With the Business plan, completed calls can be logged to a connected HubSpot or Salesforce account for your team to review when call logging is enabled.
           </p>
           <div className="mt-8 flex flex-wrap items-center justify-center gap-2 sm:gap-3">
             {connectors.map((connector) => (

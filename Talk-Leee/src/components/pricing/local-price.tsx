@@ -146,7 +146,7 @@ export function LocalEstimateNote({ className }: { className?: string }) {
   const rateDate = readableDate(display.asOf);
   return (
     <p className={className} data-testid="local-estimate-note">
-      Prices are charged in US dollars. The amounts shown in {display.currency} ({currencyName(display.currency)}) are
+      For offers charged in US dollars, the amounts shown in {display.currency} ({currencyName(display.currency)}) are
       estimates{rateDate ? <> at the exchange rate of <span className="whitespace-nowrap">{rateDate}</span></> : null}; the
       amount your bank charges may differ.{" "}
       <a

@@ -4,10 +4,12 @@ import { useSearchParams } from "next/navigation";
 import { DashboardLayout } from "@/components/layout/dashboard-layout";
 import { BillingPlanSelector, parseBillingInterval } from "@/components/billing/billing-plan-selector";
 import { useAuth } from "@/lib/auth-context";
-// The pricing page's plan buttons open this page with `?interval=month` or `?interval=year`.
 function PlanSelectorForAddress({ scope }: { scope: string }) {
   const searchParams = useSearchParams();
-  return <BillingPlanSelector key={scope} scope={scope} initialInterval={parseBillingInterval(searchParams?.get("interval")) ?? undefined} />;
+  const plan = searchParams?.get("plan");
+  const preferredPlan = plan === "basic" || plan === "business" ? plan : undefined;
+  const interval = parseBillingInterval(searchParams?.get("interval")) ?? undefined;
+  return <BillingPlanSelector key={`${scope}:${preferredPlan ?? "all"}:${interval ?? ""}`} scope={scope} preferredPlan={preferredPlan} initialInterval={interval} />;
 }
 export default function PlansPage() {
   const { user, loading } = useAuth();

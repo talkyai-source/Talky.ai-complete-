@@ -132,7 +132,7 @@ export function PackagesSection() {
               className="text-base sm:text-lg font-light text-gray-700 dark:text-muted-foreground"
             >
               <span className="font-semibold">Start Small or Scale Big.</span> Launch one campaign and add more within your plan’s
-              limits. Logs your calls to HubSpot or Salesforce once connected (Business plan).
+              limits. Logs your calls to HubSpot or Salesforce when connected and logging is enabled (Business plan).
             </motion.p>
           </div>
 
@@ -154,7 +154,7 @@ export function PackagesSection() {
                 icon: SlidersHorizontal,
                 title: "Make AI Agents Your Own",
                 points: [
-                  "Personalize every conversation with your own knowledge base.",
+                  "Give the agent your campaign’s approved answers.",
                   "Use your own SIP trunk or request a phone number.",
                   "Design agent behavior with the three-step campaign wizard.",
                   "Refine your script and settings after reviewing calls.",
@@ -185,9 +185,9 @@ export function PackagesSection() {
                 title: "Operates Like Software",
                 points: [
                   "Manage call volume within your configured limits.",
-                  "Customize agents for any use case.",
+                  "Choose a campaign persona and its approved actions.",
                   "Duplicate a campaign to reuse its settings.",
-                  "End‑to‑end AI call automation for the campaigns you set up.",
+                  "Review completed calls in Call History.",
                 ],
               },
             ].map((item) => (
@@ -242,13 +242,13 @@ export function PackagesSection() {
                 icon: PhoneOutgoing,
                 title: "Outbound Calls",
                 description:
-                  "Automate and optimize outbound calling to boost team efficiency and reach more customers faster.",
+                  "Call contacts from an outbound campaign within its calling hours. Review outcomes and captured answers in Call History.",
               },
               {
                 icon: PhoneIncoming,
                 title: "Inbound Calls",
                 description:
-                  "Streamline inbound call management to deliver faster responses and improve customer satisfaction.",
+                  "When inbound calling is enabled, answer calls on an assigned number and record the caller’s request.",
               },
             ].map((item) => (
               <div
@@ -296,8 +296,8 @@ export function PackagesSection() {
                 description: "Configure inbound call handling using approved information and your account and provider limits.",
                 points: [
                   "Configured hours and call limits",
-                  "Log calls to HubSpot or Salesforce once connected (Business plan)",
-                  "Add .md or .txt support documents to the knowledge base",
+                  "Log calls to HubSpot or Salesforce when connected and logging is enabled (Business plan)",
+                  "Add .md or .txt support documents to the Knowledge Base",
                 ],
               },
               {

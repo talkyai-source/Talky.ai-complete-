@@ -14,7 +14,7 @@ test("W10-T4: the plan step names Pay as you go beside a paid plan", () => {
     assert.match(plan, /Pay as you go/);
     assert.match(plan, /paid plan/);
     assert.doesNotMatch(plan, /free trial/i);
-    assert.equal(plan, "Calls need a paid plan or Pay as you go minutes. Choose in Billing, then check your minutes.");
+    assert.equal(plan, "In Billing, choose a paid plan or Pay as you go and check your AI minute balance.");
 });
 
 test("the plan step is no longer than the sentence it replaced", () => {

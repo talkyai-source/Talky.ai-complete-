@@ -67,11 +67,11 @@ function refusedBeforeOrder(err: unknown): string | null {
 }
 
 const PAYPAL_ORDER_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const PAYPAL_PENDING_TEXT = "PayPal is still confirming this payment. Your minutes are added as soon as it is confirmed.";
+const PAYPAL_PENDING_TEXT = "PayPal is still confirming this payment. Your AI minutes are added as soon as it is confirmed.";
 const PAYPAL_NOT_APPROVED_TEXT = "The PayPal payment was not completed. You have not been charged.";
 const PAYPAL_FAILED_TEXT = "PayPal could not take this payment. You have not been charged.";
-const PAYPAL_REVIEW_TEXT = "This payment needs a manual check. Nothing has been added to your minutes yet. Please contact support and give the order reference below.";
-const PAYPAL_UNCONFIRMED_TEXT = "We could not confirm the payment yet. If PayPal took it, your minutes are added shortly.";
+const PAYPAL_REVIEW_TEXT = "This payment needs a manual check. Nothing has been added to your AI minutes yet. Please contact support and give the order reference below.";
+const PAYPAL_UNCONFIRMED_TEXT = "We could not confirm the payment yet. If PayPal took it, your AI minutes are added shortly.";
 /** What the capture call answered: its status, or "error" when the call itself failed. */
 type PaypalCaptureState = "paid" | "pending" | "not_approved" | "failed" | "review" | "error";
 
@@ -137,7 +137,7 @@ export function TopupCard({
 
   // A verified payment changes every minute figure in the app at once: the
   // overview's included minutes (billing plan/usage), the dashboard summary
-  // and the settings "Minutes remaining" (user.minutes_remaining from
+  // and the settings "AI minutes remaining" (user.minutes_remaining from
   // /auth/me). Once per order; the card's own queries were just polled.
   const creditedFor = useRef<string | null>(null);
   const newestId = newest?.id ?? null;
@@ -283,19 +283,19 @@ export function TopupCard({
         <div className="flex flex-wrap items-start justify-between gap-2">
           <div>
             <CardTitle className="flex items-center gap-1.5 text-base">
-              <Zap className="h-4 w-4" aria-hidden /> {payAsYouGo ? "Pay as you go" : "Top up minutes"}
+              <Zap className="h-4 w-4" aria-hidden /> {payAsYouGo ? "Pay as you go" : "Top up AI minutes"}
             </CardTitle>
             <CardDescription className="text-xs">
               {payAsYouGo
-                ? "No monthly fee. Buy minutes when you need them; they carry over until used. Credit follows verified payment."
-                : "Add minutes to your paid plan. They are used after your monthly minutes and carry over until used. Credit follows verified payment."}
+                ? "No monthly fee. Buy AI minutes when you need them; they carry over until used. Credit follows verified payment."
+                : "Add AI minutes to your paid plan. They are used after your monthly AI minutes and carry over until used. Credit follows verified payment."}
             </CardDescription>
           </div>
           {balance && !unlimited ? (
             <div className="text-right">
               <div className="flex items-baseline justify-end gap-1.5 whitespace-nowrap">
                 <span className="text-[11px] font-semibold text-muted-foreground">
-                  Minutes remaining
+                  AI minutes remaining
                 </span>
                 <span
                   className={`text-base font-bold tabular-nums ${
@@ -329,7 +329,7 @@ export function TopupCard({
             <p>{paypalState === "review" ? PAYPAL_REVIEW_TEXT : paypalMalformed || paypalState === "not_approved" ? PAYPAL_NOT_APPROVED_TEXT : PAYPAL_FAILED_TEXT}</p>
           ) : outcome === "paid" && newest ? (
             <p className="font-semibold text-emerald-700 dark:text-emerald-400">
-              {ORDER_STATUS_LABEL.paid}: {newest.minutes.toLocaleString()} minutes. The saved order below confirms this payment.
+              {ORDER_STATUS_LABEL.paid}: {newest.minutes.toLocaleString()} AI minutes. The saved order below confirms this payment.
             </p>
           ) : outcome === "failed" ? (
             <p className="font-semibold text-red-700 dark:text-red-400">
@@ -338,7 +338,7 @@ export function TopupCard({
           ) : outcome === "cancelled" ? (
             <p>Checkout was cancelled. No payment was taken for this attempt.</p>
           ) : (
-            <p>Returned from checkout. This browser return does not confirm a payment, cancellation or minute credit. Check the saved order status below.</p>
+            <p>Returned from checkout. This browser return does not confirm a payment, cancellation or AI minute credit. Check the saved order status below.</p>
           )}
           {paypalState === "pending" ? <p>{PAYPAL_PENDING_TEXT}</p> : null}
           {paypalState === "error" ? <p>{PAYPAL_UNCONFIRMED_TEXT}</p> : null}
@@ -401,7 +401,7 @@ export function TopupCard({
             <div className="flex items-start gap-3">
               <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-red-600 dark:text-red-400" aria-hidden />
               <div className="text-red-800 dark:text-red-300">
-                <div className="font-semibold">Your minute balance did not load.</div>
+                <div className="font-semibold">Your AI minute balance did not load.</div>
                 <div className="text-xs opacity-90">
                   {formatTopupError(catalogueError)} This read cannot confirm payment status, and no
                   bundles are shown until we can read your balance.
@@ -423,7 +423,7 @@ export function TopupCard({
           </div>
         ) : unlimited ? (
           <p className="rounded-lg border border-border bg-muted/40 p-3 text-sm text-muted-foreground">
-            Your plan has unlimited minutes, so there is nothing to top up.
+            Your plan has unlimited AI minutes, so there is nothing to top up.
           </p>
         ) : !offerTopups || packagesQ.isLoading || (packages.length === 0 && configQ.isLoading) ? (
           <div className="flex items-center justify-center py-8 text-muted-foreground">
@@ -460,7 +460,7 @@ export function TopupCard({
                     {pkg.minutes.toLocaleString()}
                   </div>
                   <div className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
-                    minutes
+                    AI minutes
                   </div>
                   <div className="mt-1.5 text-sm font-semibold text-foreground">
                     <LocalMinorAmount minor={pkg.price_cents} currency={pkg.currency} exponent={pkg.currency_exponent} />
@@ -481,7 +481,7 @@ export function TopupCard({
                     className="mt-2 w-full"
                     onClick={() => buy(pkg)}
                     disabled={pending || refusal !== null || topupsClosed || pkg.currency === null || pkg.currency_exponent === null}
-                    aria-label={`Buy ${pkg.minutes} minutes for ${localAmountText(display, usdFromMinor(pkg.price_cents, pkg.currency, pkg.currency_exponent), formatMoney(pkg.price_cents, pkg.currency, pkg.currency_exponent))}`}
+                    aria-label={`Buy ${pkg.minutes} AI minutes for ${localAmountText(display, usdFromMinor(pkg.price_cents, pkg.currency, pkg.currency_exponent), formatMoney(pkg.price_cents, pkg.currency, pkg.currency_exponent))}`}
                   >
                     {busy ? (
                       <>
@@ -501,7 +501,7 @@ export function TopupCard({
                       className="mt-1.5 w-full"
                       onClick={() => buyPaypal(pkg)}
                       disabled={pending || pkg.currency === null || pkg.currency_exponent === null}
-                      aria-label={`Pay with PayPal for ${pkg.minutes} minutes for ${localAmountText(display, usdFromMinor(pkg.price_cents, pkg.currency, pkg.currency_exponent), formatMoney(pkg.price_cents, pkg.currency, pkg.currency_exponent))}`}
+                      aria-label={`Pay with PayPal for ${pkg.minutes} AI minutes for ${localAmountText(display, usdFromMinor(pkg.price_cents, pkg.currency, pkg.currency_exponent), formatMoney(pkg.price_cents, pkg.currency, pkg.currency_exponent))}`}
                     >
                       {paypalBusy ? (
                         <>
@@ -548,7 +548,7 @@ export function TopupCard({
                 <li key={o.id} className="flex items-center justify-between gap-3 p-3 text-sm">
                   <div className="min-w-0">
                     <div className="font-medium text-foreground tabular-nums">
-                      {o.minutes.toLocaleString()} minutes ·{" "}
+                      {o.minutes.toLocaleString()} AI minutes ·{" "}
                       <LocalMinorAmount minor={o.price_cents} currency={o.currency} exponent={o.currency_exponent} />
                     </div>
                     <div className="text-xs text-muted-foreground">

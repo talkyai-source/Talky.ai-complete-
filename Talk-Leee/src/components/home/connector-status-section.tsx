@@ -14,7 +14,7 @@ export function ConnectorStatusSection() {
             These are the connectors the dashboard can show, with the availability of each.
           </p>
           <p className="text-sm sm:text-base font-light text-gray-700 dark:text-muted-foreground">
-            Limited means the connector works only as its card describes.
+            Limited means the connector works only as its card describes. Google must also allow your account to connect Gmail, Google Calendar or Google Drive to Talk-Lee.
           </p>
         </div>
         <ul className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 lg:gap-6" role="list">

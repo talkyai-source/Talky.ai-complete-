@@ -26,12 +26,12 @@ const pkg2 = { ...pkg, code: "payg_250", name: "250 minutes", minutes: 250, pric
 const ME = { id: "user-a", email: "owner@example.test", role: "owner", tenant_id: "tenant-a", minutes_remaining: 20, minutes_state: "known" };
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
 
-const PENDING_TEXT = "PayPal is still confirming this payment. Your minutes are added as soon as it is confirmed.";
+const PENDING_TEXT = "PayPal is still confirming this payment. Your AI minutes are added as soon as it is confirmed.";
 const NOT_APPROVED_TEXT = "The PayPal payment was not completed. You have not been charged.";
 const FAILED_TEXT = "PayPal could not take this payment. You have not been charged.";
-const UNCONFIRMED_TEXT = "We could not confirm the payment yet. If PayPal took it, your minutes are added shortly.";
-const PAID_TEXT = "Paid order: 125 minutes. The saved order below confirms this payment.";
-const REVIEW_TEXT = "This payment needs a manual check. Nothing has been added to your minutes yet. Please contact support and give the order reference below.";
+const UNCONFIRMED_TEXT = "We could not confirm the payment yet. If PayPal took it, your AI minutes are added shortly.";
+const PAID_TEXT = "Paid order: 125 AI minutes. The saved order below confirms this payment.";
+const REVIEW_TEXT = "This payment needs a manual check. Nothing has been added to your AI minutes yet. Please contact support and give the order reference below.";
 const CANCELLED_TEXT = "Checkout was cancelled. No payment was taken for this attempt.";
 
 let reads: Record<string, number> = {};
@@ -94,7 +94,7 @@ for (const [label, config] of [
   test(`the PayPal button is absent when the config says ${label}`, async () => {
     configNow = () => json(config);
     setup("");
-    await screen.findAllByRole("button", { name: /^Buy \d+ minutes/ });
+    await screen.findAllByRole("button", { name: /^Buy \d+ AI minutes/ });
     await sleep(30);
     assert.equal(paypalButtons().length, 0);
     assert.equal(screen.queryByText("Pay with PayPal"), null);
@@ -106,9 +106,9 @@ test("the PayPal button shows on every bundle when open, named for its bundle, b
   setup("");
   const buttons = await screen.findAllByRole("button", { name: /^Pay with PayPal/ });
   assert.equal(buttons.length, 2);
-  assert.match(buttons[0].getAttribute("aria-label") ?? "", /125 minutes/);
-  assert.match(buttons[1].getAttribute("aria-label") ?? "", /250 minutes/);
-  assert.equal(screen.getAllByRole("button", { name: /^Buy \d+ minutes/ }).length, 2);
+  assert.match(buttons[0].getAttribute("aria-label") ?? "", /125 AI minutes/);
+  assert.match(buttons[1].getAttribute("aria-label") ?? "", /250 AI minutes/);
+  assert.equal(screen.getAllByRole("button", { name: /^Buy \d+ AI minutes/ }).length, 2);
 });
 
 test("pressing it posts the bundle code to the PayPal checkout and goes to PayPal's address", async () => {
@@ -130,7 +130,7 @@ test("both buttons of every bundle are disabled while one payment is starting", 
   setup("");
   fireEvent.click((await screen.findAllByRole("button", { name: /^Pay with PayPal/ }))[0]);
   await screen.findByText("Opening PayPal…");
-  for (const button of [...screen.getAllByRole("button", { name: /^Buy \d+ minutes/ }), ...screen.getAllByRole("button", { name: /PayPal/ })]) {
+  for (const button of [...screen.getAllByRole("button", { name: /^Buy \d+ AI minutes/ }), ...screen.getAllByRole("button", { name: /PayPal/ })]) {
     assert.equal((button as HTMLButtonElement).disabled, true, button.getAttribute("aria-label")!);
   }
   await act(async () => { release(json({ detail: "stop" }, 500)); await sleep(20); });
@@ -259,7 +259,7 @@ test("a PayPal return never shows a different paid order as this payment; its ow
   assert.equal(screen.queryAllByText(/confirms this payment/).length, 0, "the other paid order is not this payment");
   ordersNow = () => [otherPaid, returnedPaid];
   await screen.findByText(PAID_TEXT, undefined, { timeout: 2000 });
-  assert.equal(screen.queryAllByText(/60 minutes\. The saved order/).length, 0);
+  assert.equal(screen.queryAllByText(/60 AI minutes\. The saved order/).length, 0);
 });
 
 test("a PayPal return whose order is not in the saved list yet is not confirmed, whatever else is paid", async () => {

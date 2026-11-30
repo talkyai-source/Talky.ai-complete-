@@ -213,7 +213,7 @@ export default function FinancialServicesIndustryPage() {
     {
       title: "CRM Connectors",
       description:
-        "Calls are logged to HubSpot or Salesforce once you connect one (Business plan).",
+        "Calls are logged to HubSpot or Salesforce when the CRM is connected and call logging is enabled (Business plan).",
     },
     {
       title: "Account Systems",
@@ -240,7 +240,7 @@ export default function FinancialServicesIndustryPage() {
 
   const howItWorks = [
     {
-      title: "Answer Every Call",
+      title: "Answer Incoming Calls",
       description:
         "AI handles configured incoming calls using approved information and your account and provider limits.",
     },
@@ -280,7 +280,7 @@ export default function FinancialServicesIndustryPage() {
     {
       question: "Does it connect to our existing systems?",
       answer:
-        "It connects to HubSpot, Salesforce, Gmail, Google Calendar and Google Drive, and to your phone system through a SIP trunk. Calls are logged to HubSpot or Salesforce (Business plan) and follow-up emails go through Gmail; core banking systems are not connected.",
+        "It connects to HubSpot, Salesforce, Gmail, Google Calendar and Google Drive, and to your phone system through a SIP trunk. With call logging enabled, the Business plan can log calls to a connected HubSpot or Salesforce account. Follow-up emails go through Gmail; core banking systems are not connected.",
     },
     {
       question: "Can it support high call volumes?",

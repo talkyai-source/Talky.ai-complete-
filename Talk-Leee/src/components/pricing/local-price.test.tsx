@@ -145,8 +145,8 @@ describe("local price estimates", () => {
     assert.equal(screen.getByTestId("local-estimate").textContent, "≈ £38");
     const lines = screen.getAllByRole("listitem").map((item) => (item.textContent ?? "").replace(/\s+/g, " ").trim());
     assert.deepEqual(lines, [
-      "• 125 minutes: ≈ £38 ($50.00 charged in US dollars)",
-      "• 125 minutes: €50.00",
+      "• 125 AI minutes: ≈ £38 ($50.00 charged in US dollars)",
+      "• 125 AI minutes: €50.00",
     ]);
   });
 });
