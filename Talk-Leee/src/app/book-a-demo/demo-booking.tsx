@@ -252,7 +252,7 @@ export function DemoBooking({ calendarUrl }: DemoBookingProps) {
             <Button
               type="submit"
               size="lg"
-              className="w-full md:w-auto bg-indigo-600 text-white hover:bg-indigo-700 h-12 text-base font-semibold shadow-lg hover:shadow-xl transition-all rounded-xl dark:bg-indigo-500 dark:hover:bg-indigo-400"
+              className="w-full md:w-auto bg-indigo-600 text-white hover:bg-indigo-700 h-12 text-base font-semibold shadow-lg hover:shadow-xl transition-all rounded-xl dark:bg-indigo-500 dark:hover:bg-indigo-600"
               disabled={loading}
             >
               {loading ? <Loader2 className="w-5 h-5 animate-spin mr-2" aria-hidden /> : null}

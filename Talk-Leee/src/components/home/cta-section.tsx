@@ -32,7 +32,7 @@ export function CTASection() {
           <Button
             asChild
             size="lg"
-            className="bg-indigo-600 text-white hover:bg-indigo-700 rounded-full px-8 h-14 text-base font-bold shadow-xl transition-all hover:scale-105 hover:shadow-2xl group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background dark:bg-indigo-500 dark:hover:bg-indigo-400"
+            className="bg-indigo-600 text-white hover:bg-indigo-700 rounded-full px-8 h-14 text-base font-bold shadow-xl transition-all hover:scale-105 hover:shadow-2xl group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background dark:bg-indigo-500 dark:hover:bg-indigo-600"
           >
             <Link href="/auth/register">
               Get Started Now
