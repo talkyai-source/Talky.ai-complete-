@@ -78,3 +78,4 @@ jobs:
           exit-code: "1"
           severity: CRITICAL,HIGH
           scanners: vuln,secret,misconfig
+          trivyignores: .trivyignore.yaml

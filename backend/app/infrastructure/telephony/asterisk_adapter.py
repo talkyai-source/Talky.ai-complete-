@@ -4593,7 +4593,11 @@ class AsteriskAdapter(CallControlAdapter):
             bridge_id=bridge_id,
             listen_port=listen_port,
         )
-        logger.critical(
+        logger.log(
+            logging.WARNING
+            if reason == "lifecycle_handoff_cancelled"
+            and self.__dict__.get("_hangup_cause_codes", {}).get(channel_id) == (16, None)
+            else logging.CRITICAL,
             "inbound_handoff_fenced channel=%s reason=%s cause=%s cause_code=%s soft=%s",
             channel_id[:12],
             reason,

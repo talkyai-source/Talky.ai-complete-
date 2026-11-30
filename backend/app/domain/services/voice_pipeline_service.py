@@ -493,10 +493,10 @@ class VoicePipelineService:
                 # seconds, instead of the caller sitting on dead air until
                 # the ~300s inactivity watchdog notices.
                 span.record_exception(e)
-                logger.error(
+                logger.warning(
                     f"Pipeline error: terminal STT failure — {e}",
                     extra={"call_id": call_id},
-                    exc_info=True,
+                    exc_info=False,
                 )
                 raise
             except Exception as e:

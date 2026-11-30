@@ -2602,7 +2602,9 @@ def _pipeline_done_cb(task: asyncio.Task, call_id: str) -> None:
         return
     exc = task.exception()
     if exc:
-        logger.error(
+        from app.domain.services.voice_pipeline.audio_ingest import TerminalSTTError
+        logger.log(
+            logging.WARNING if isinstance(exc, TerminalSTTError) else logging.ERROR,
             "pipeline_task crashed for %s — triggering session teardown: %s",
             call_id[:12],
             exc,
