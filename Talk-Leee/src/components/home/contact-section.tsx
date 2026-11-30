@@ -218,7 +218,7 @@ export function ContactSection({ sectionClassName }: ContactSectionProps = {}) {
                       <p id="contact-message-count" className="text-xs text-gray-700 dark:text-muted-foreground text-right">{formData.message.length}/500</p>
                    </div>
 
-                   <Button type="submit" size="lg" className="w-full bg-indigo-600 text-white hover:bg-indigo-700 h-12 text-base font-semibold shadow-lg hover:shadow-xl transition-all rounded-xl dark:bg-indigo-500 dark:hover:bg-indigo-400" disabled={loading || !ready || Boolean(expiredRequestId)}>
+                   <Button type="submit" size="lg" className="w-full bg-indigo-600 text-white hover:bg-indigo-700 h-12 text-base font-semibold shadow-lg hover:shadow-xl transition-all rounded-xl dark:bg-indigo-500 dark:hover:bg-indigo-600" disabled={loading || !ready || Boolean(expiredRequestId)}>
                       {loading ? <Loader2 className="w-5 h-5 animate-spin mr-2" aria-hidden /> : null}
                       {loading ? "Sending..." : submission ? "Retry saved message" : "Submit"}
                    </Button>
