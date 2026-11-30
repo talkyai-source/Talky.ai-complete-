@@ -1,0 +1,47 @@
+# Trivy ignore file for the nightly filesystem scan (.github/workflows/qa-nightly.yml).
+# Each entry names ONE finding id and ONE path. No wildcards. Severity, scanners and
+# exit-code are unchanged. Production does not run any of these files: it runs systemd
+# units from a git checkout (PostgreSQL and Redis run in Docker, outside these files).
+# The ids are spelled exactly as the scan prints them (for example DS-0002): Trivy matches an
+# ignore entry against the finding's own id first.
+misconfigurations:
+  - id: DS-0029
+    paths:
+      - "backend/Dockerfile"
+    statement: "backend/Dockerfile is the container image definition for the backend (docker-compose, local development); production runs systemd units from a git checkout and does not build it."
+  - id: KSV-0014
+    paths:
+      - "infra/chaos/provider-429-storm.yaml"
+    statement: "Chaos-test manifest for a modelled Kubernetes cluster; production runs systemd units from a git checkout, so this manifest is never applied there."
+  - id: KSV-0118
+    paths:
+      - "infra/chaos/provider-429-storm.yaml"
+    statement: "Chaos-test manifest for a modelled Kubernetes cluster; production runs systemd units from a git checkout, so this manifest is never applied there."
+  - id: KSV-0014
+    paths:
+      - "infra/k8s/backend-deployment.yaml"
+    statement: "Reference Kubernetes manifest that is not deployed; production runs systemd units from a git checkout."
+  - id: KSV-0118
+    paths:
+      - "infra/k8s/backend-deployment.yaml"
+    statement: "Reference Kubernetes manifest that is not deployed; production runs systemd units from a git checkout."
+  - id: DS-0002
+    paths:
+      - "services/voice-gateway-cpp/Dockerfile"
+    statement: "Container image definition for the C++ voice gateway; production runs systemd units from a git checkout and does not use this image."
+  - id: DS-0002
+    paths:
+      - "telephony/asterisk/Dockerfile"
+    statement: "Image for the modelled telephony stack, which is not deployed; production Asterisk config comes from setup-asterisk.sh and runs under systemd."
+  - id: DS-0002
+    paths:
+      - "telephony/freeswitch/Dockerfile"
+    statement: "Image for the modelled telephony stack, which is not deployed; production runs systemd units from a git checkout."
+  - id: DS-0002
+    paths:
+      - "telephony/opensips/Dockerfile"
+    statement: "Image for the modelled OpenSIPS stack, which is not deployed; production runs systemd units from a git checkout."
+  - id: DS-0002
+    paths:
+      - "telephony/rtpengine/Dockerfile"
+    statement: "Image for the modelled rtpengine stack, which is not deployed; production runs systemd units from a git checkout."
