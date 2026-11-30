@@ -5,19 +5,18 @@ import logging
 import re
 import sys
 from contextlib import asynccontextmanager
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 from unittest.mock import AsyncMock, Mock
 from uuid import UUID
 
 import pytest
 
-
 SCRIPT = Path(__file__).resolve().parents[2] / "scripts" / "send_privacy_notice_email.py"
 VERSION = "2026-12-23"
 SUBJECT = "Operator fixture — single line"
 BODY = 'One <sample> & "two".\r\n\r\nSecond paragraph.'
-STAMP = datetime(2026, 12, 1, tzinfo=timezone.utc)
+STAMP = datetime(2026, 12, 1, tzinfo=UTC)
 
 
 def load_script():
@@ -224,6 +223,7 @@ def test_main_rejects_invalid_input_before_opening_a_connection(job, monkeypatch
 
 def test_main_allow_empty_preserves_read_failure_redaction_and_closes_the_connection(job, monkeypatch):
     import asyncpg
+
     from app.core import log_redact
     from app.domain.services import email_service
 
