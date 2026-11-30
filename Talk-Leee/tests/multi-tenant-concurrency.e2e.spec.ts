@@ -1,218 +1,95 @@
-import { test, expect, type Page } from "@playwright/test";
-import { promises as fs } from "node:fs";
-import path from "node:path";
+import { test, expect } from "@playwright/test";
+import { mockApi, mockDashboardApi, mockPageApis, signInAsE2eUser } from "./support/session";
 
-const baseUrl = "http://127.0.0.1:3100";
+const path = "/campaigns/camp-001";
 
-async function setSession(page: Page, token: string) {
-    await page.addInitScript((t) => {
-        localStorage.setItem("talklee.auth.token", t);
-    }, token);
-    try {
-        await page.evaluate((t) => {
-            localStorage.setItem("talklee.auth.token", t);
-        }, token);
-    } catch {}
-    await page.context().addCookies([{ name: "talklee_auth_token", value: token, domain: "127.0.0.1", path: "/" }]);
-}
+test.beforeEach(async ({ page }) => {
+    await signInAsE2eUser(page);
+    await mockDashboardApi(page);
+    await mockPageApis(page);
+});
 
-async function concurrentRequests(input: { page: Page; path: string; count: number; token: string; method?: "GET" | "POST"; body?: unknown }) {
-    const method = input.method ?? "GET";
-    const tasks = Array.from({ length: input.count }).map(async () => {
-        if (method === "POST") {
-            const res = await input.page.request.post(`${baseUrl}${input.path}`, {
-                headers: { authorization: `Bearer ${input.token}`, "content-type": "application/json", accept: "application/json" },
-                data: input.body ?? {},
-            });
-            return res.status();
-        }
-        const res = await input.page.request.get(`${baseUrl}${input.path}`, {
-            headers: { authorization: `Bearer ${input.token}`, accept: "application/json" },
-        });
-        return res.status();
-    });
-    return Promise.all(tasks);
-}
+test("a customer cannot open partner administration and can return to their dashboard", async ({ page }) => {
+    await page.goto("/dashboard/");
+    const dashboard = page.getByRole("heading", { level: 1, name: "Dashboard", exact: true });
+    await expect(dashboard).toBeVisible();
 
-async function countTenantRows(page: Page) {
-    return page.locator('[role="rowgroup"] [role="row"]').count();
-}
+    await page.goto("/white-label/dashboard/");
+    await expect(page.getByRole("heading", { level: 1, name: "403 Unauthorized" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Partner Management" })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Create Partner" })).toHaveCount(0);
 
-test.describe("Multi-tenant concurrency control end-to-end validation", () => {
-    test("Validates partner/sub-tenant flows and concurrency-limit blocking behavior", async ({ page }) => {
-        test.setTimeout(240_000);
-        const artifactsDir = path.join(process.cwd(), "test-artifacts", "multi-tenant-concurrency", test.info().project.name);
-        await fs.mkdir(artifactsDir, { recursive: true });
-        const snap = async (name: string) => {
-            const out = path.join(artifactsDir, `${name}.png`);
-            await page.screenshot({ path: out, fullPage: true });
-            return out;
-        };
-        const pageErrors: string[] = [];
-        page.on("pageerror", (e) => pageErrors.push(String(e)));
-        page.on("console", (msg) => {
-            if (msg.type() === "error") pageErrors.push(`console.error: ${msg.text()}`);
-        });
-        page.on("requestfailed", (req) => {
-            const failure = req.failure();
-            pageErrors.push(`requestfailed: ${req.url()} ${failure?.errorText ?? ""}`.trim());
-        });
-        const partnerId = `e2e-${Date.now()}`;
-        const partnerToken = `partner-${partnerId}-token`;
-        let agentSettingsUrl = "";
+    await page.getByRole("link", { name: "Go to dashboard" }).click();
+    await expect(page).toHaveURL(/\/dashboard\/?$/);
+    await expect(dashboard).toBeVisible();
+});
 
-        await test.step("Admin login and partner creation", async () => {
-            await setSession(page, "wl-admin-token");
-            await page.goto("/white-label/dashboard", { waitUntil: "domcontentloaded" });
-            await page.waitForLoadState("networkidle", { timeout: 60_000 }).catch(() => {});
-            await snap("01-white-label-dashboard-attempt");
-            const partnerManagement = page.getByText("Partner Management");
-            const ok = await partnerManagement
-                .waitFor({ state: "visible", timeout: 60_000 })
-                .then(() => true)
-                .catch(() => false);
-            if (!ok) {
-                await fs.writeFile(path.join(artifactsDir, "page-errors.json"), JSON.stringify(pageErrors, null, 2));
-            }
-            expect(ok).toBeTruthy();
-
-            await page.getByLabel("Partner ID").fill(partnerId);
-            await page.getByLabel("Display Name").fill(`E2E ${partnerId}`);
-            await page.getByLabel("Partner Admin Email").fill(`admin+${partnerId}@example.com`);
-            await page.getByRole("button", { name: "Create Partner" }).click();
-            await expect(page.getByRole("status")).toContainText("Partner created");
-            await expect(page.getByRole("status")).toContainText(partnerToken);
-            await snap("02-partner-created");
-        });
-
-        let tenantIdFromUrl = "";
-        await test.step("Partner login and sub-tenant creation", async () => {
-            await setSession(page, partnerToken);
-            await page.goto(`/white-label/${encodeURIComponent(partnerId)}/tenants`, { waitUntil: "domcontentloaded" });
-            const tenantsHeader = page.getByText("Sub-Tenant Management");
-            const tenantsVisible = await tenantsHeader
-                .waitFor({ state: "visible", timeout: 15_000 })
-                .then(() => true)
-                .catch(() => false);
-            await snap("03-tenants-page");
-            expect(tenantsVisible).toBeTruthy();
-
-            const before = await countTenantRows(page);
-            await page.getByRole("button", { name: "Create Sub-Tenant" }).click();
-            await expect(page.getByRole("dialog", { name: "Create Sub-Tenant" })).toBeVisible();
-
-            const remainingConcRaw = await page
-                .locator('div:has(#subConcurrency) >> text=Remaining:')
-                .locator("span")
-                .last()
-                .textContent();
-            const remainingConc = Number(String(remainingConcRaw ?? "").replaceAll(",", "").trim());
-            expect(Number.isFinite(remainingConc) && remainingConc >= 1).toBeTruthy();
-
-            const tenantName = `E2E Tenant ${Date.now()}`;
-            await page.getByLabel("Tenant Name").fill(tenantName);
-            await page.getByLabel("Allocated AI minutes").fill("1000");
-            await page.getByLabel("Sub-Concurrency").fill(String(Math.min(2, remainingConc)));
-            await page.getByRole("button", { name: "Create Tenant" }).click();
-
-            await expect(page.getByText(tenantName)).toBeVisible();
-            await snap("04-sub-tenant-created");
-            const after = await countTenantRows(page);
-            expect.soft(after > before, "Tenant list did not grow after creating a sub-tenant").toBeTruthy();
-
-            const row = page.getByRole("row", { name: new RegExp(tenantName) }).first();
-            const agentSettingsLink = row.getByRole("link", { name: "Agent Settings" });
-            const href = await agentSettingsLink.getAttribute("href");
-            tenantIdFromUrl = href ? decodeURIComponent(href.split("/tenants/")[1]?.split("/")[0] ?? "") : "";
-            expect(tenantIdFromUrl.length > 0).toBeTruthy();
-            agentSettingsUrl = href ?? "";
-            expect(agentSettingsUrl.length > 0).toBeTruthy();
-
-            await page.goto(agentSettingsUrl, { waitUntil: "domcontentloaded" });
-            await expect(page.getByLabel("Parallel calls")).toBeVisible({ timeout: 20_000 });
-            await snap("05-agent-settings-loaded");
-        });
-
-        await test.step("Concurrent API calls ramp-up until limit is reached", async () => {
-            const token = partnerToken;
-            const volumes = [1, 5, 10, 20];
-            const results: Array<{ count: number; statuses: number[] }> = [];
-            for (const n of volumes) {
-                const statuses = await concurrentRequests({
-                    page,
-                    path: "/api/v1/assistant/execute",
-                    count: n,
-                    token,
-                    method: "POST",
-                    body: { action_type: "execute", source: "e2e", lead_id: tenantIdFromUrl || "e2e-lead", context: {} },
-                });
-                results.push({ count: n, statuses });
-            }
-
-            const first429 = results.find((r) => r.statuses.some((s) => s === 429));
-            await fs.writeFile(path.join(artifactsDir, "04-concurrency-ramp-results.json"), JSON.stringify({ results, first429: first429?.count ?? null }, null, 2));
-            expect(first429).toBeTruthy();
-        });
-
-        await test.step("UI blocks further actions at the concurrency limit", async () => {
-            if (!page.url().includes("/agent-settings")) {
-                await page.goto(agentSettingsUrl, { waitUntil: "domcontentloaded" });
-            }
-            await expect(page.getByLabel("Parallel calls")).toBeVisible({ timeout: 20_000 });
-
-            await page.getByLabel("Parallel calls").fill("20");
-            await page.getByRole("button", { name: "Run Test" }).click();
-
-            const blockedButton = page.getByRole("button", { name: /Blocked \(\d+s\)/ });
-            await expect(blockedButton).toBeVisible({ timeout: 20_000 });
-            await expect(blockedButton).toBeDisabled();
-            await snap("05-concurrency-ui-blocking");
-        });
-
-        await test.step("UI blocks further allocations when capacity is exhausted", async () => {
-            await page.goto(`/white-label/${encodeURIComponent(partnerId)}/tenants`, { waitUntil: "domcontentloaded" });
-            const tenantsHeader = page.getByText("Sub-Tenant Management");
-            await tenantsHeader.waitFor({ state: "visible", timeout: 15_000 });
-            await snap("06-tenants-page-before-blocking");
-            const before = await countTenantRows(page);
-
-            await page.getByRole("button", { name: "Create Sub-Tenant" }).click();
-            await expect(page.getByRole("dialog", { name: "Create Sub-Tenant" })).toBeVisible();
-            const remainingConcRaw = await page
-                .locator('div:has(#subConcurrency) >> text=Remaining:')
-                .locator("span")
-                .last()
-                .textContent();
-            const remainingConc = Number(String(remainingConcRaw ?? "").replaceAll(",", "").trim());
-            expect(Number.isFinite(remainingConc) && remainingConc >= 1).toBeTruthy();
-
-            const exhaustName = `Exhaust ${Date.now()}`;
-            await page.getByLabel("Tenant Name").fill(exhaustName);
-            await page.getByLabel("Allocated AI minutes").fill("0");
-            await page.getByLabel("Sub-Concurrency").fill(String(remainingConc));
-            await page.getByRole("button", { name: "Create Tenant" }).click();
-            await expect(page.getByText(exhaustName)).toBeVisible();
-            const afterExhaust = await countTenantRows(page);
-            expect(afterExhaust).toBe(before + 1);
-
-            await page.getByRole("button", { name: "Create Sub-Tenant" }).click();
-            await expect(page.getByRole("dialog", { name: "Create Sub-Tenant" })).toBeVisible();
-
-            const tenantName = `OverLimit ${Date.now()}`;
-            await page.getByLabel("Tenant Name").fill(tenantName);
-            await page.getByLabel("Allocated AI minutes").fill("0");
-            await page.getByLabel("Sub-Concurrency").fill("1");
-
-            const createButton = page.getByRole("button", { name: "Create Tenant" });
-            const alert = page.getByRole("dialog", { name: "Create Sub-Tenant" }).getByRole("alert");
-            await expect(alert).toBeVisible();
-            await expect(alert).toContainText("Sub-concurrency exceeds remaining capacity");
-            await snap("07-ui-blocking-allocations");
-
-            await expect(createButton).toBeDisabled();
-
-            const after = await countTenantRows(page);
-            expect(after).toBe(afterExhaust);
+test("a customer with no AI minutes cannot start; a later server refusal is shown after confirmation", async ({ page }) => {
+    let remaining = 0;
+    let starts = 0;
+    const refusal = "You're out of AI minutes. You used 100 AI minutes in the current usage period. " +
+        "Open Billing to check your balance and available purchase options. " +
+        "Included AI minutes renew monthly on an active subscription.";
+    await mockApi(page, [{
+        path: "/campaigns/minutes/status",
+        body: () => ({ allocated: 100, used_minutes: 100 - remaining, remaining_minutes: remaining, unlimited: false, exhausted: remaining === 0 }),
+    }]);
+    await page.route(url => url.pathname.replace(/\/+$/, "") === "/api/v1" + path + "/start", async route => {
+        expect(route.request().method()).toBe("POST");
+        starts++;
+        await route.fulfill({
+            status: 402,
+            json: { detail: { error: "out_of_minutes", message: refusal, allocated: 100, used_minutes: 100, remaining_minutes: 0 } },
         });
     });
+
+    await page.goto(path + "/");
+    const start = page.getByRole("button", { name: "Start", exact: true });
+    await expect(page.getByText("Out of AI minutes", { exact: true })).toBeVisible();
+    await expect(start).toBeDisabled();
+    expect(starts).toBe(0);
+
+    remaining = 100;
+    await page.reload();
+    await expect(start).toBeEnabled();
+    await start.click();
+    const confirm = page.getByRole("dialog", { name: "Start campaign" }).getByRole("button", { name: "Start campaign" });
+    await expect(confirm).toBeEnabled();
+    await confirm.click();
+
+    await expect(page.getByText(refusal, { exact: true })).toBeVisible();
+    expect(starts).toBe(1);
+    await expect(page.getByRole("button", { name: "Stop", exact: true })).toHaveCount(0);
+});
+
+test("a running campaign reports the account concurrency limit until its next status reports a free slot", async ({ page }) => {
+    let atLimit = true;
+    const message = "This account is already running the maximum number of simultaneous calls (1 of 1 in use). " +
+        "Calls resume as slots free up — or raise 'max concurrent calls' in the calling rules.";
+    const running = {
+        id: "camp-001", name: "E2E Campaign", status: "running", direction: "outbound",
+        system_prompt: "", voice_id: "", max_concurrent_calls: 1, total_leads: 2, calls_completed: 0,
+        calls_failed: 0, created_at: "2026-01-01T00:00:00Z", updated_at: "2026-01-01T00:00:00Z",
+    };
+    await mockApi(page, [
+        { path, body: { campaign: running } },
+        { path: path + "/stats", body: () => ({
+            campaign_id: running.id, campaign_status: running.status, total_leads: 2, qualified_leads: 0,
+            job_status_counts: { queued: 1 }, call_outcome_counts: {}, goals_achieved: 0,
+            blocking_reason: atLimit ? { code: "max_concurrent_calls", message, severity: "warning", stage: "concurrency" } : null,
+            activity: null,
+        }) },
+    ]);
+
+    await page.goto(path + "/");
+    const notice = page.getByRole("status").filter({ hasText: message });
+    await expect(notice).toContainText("Not dialing: " + message);
+    await expect(page.getByRole("button", { name: "Pause", exact: true })).toBeEnabled();
+    await expect(page.getByRole("button", { name: "Start", exact: true })).toHaveCount(0);
+
+    atLimit = false;
+    const nextStats = page.waitForResponse(response => new URL(response.url()).pathname.replace(/\/+$/, "") === "/api/v1" + path + "/stats");
+    await nextStats;
+    await expect(notice).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Pause", exact: true })).toBeEnabled();
 });
