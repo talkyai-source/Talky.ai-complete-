@@ -74,3 +74,17 @@ async def test_hard_delete_cascades_both_tables_only_for_the_deleted_person(noti
     assert await counts(first) == (0, 0)
     assert await counts(second) == (1, 1)
     assert await versions(db, "a_colleague") == [FIRST_VERSION]
+
+
+async def test_me_returns_exactly_the_20_newest_versions_oldest_first(notice_db):
+    db = notice_db
+    days = [(index * 7) % 25 + 1 for index in range(25)]  # 25 distinct days, shuffled
+    assert sorted(days) == list(range(1, 26)) and days != sorted(days)
+    for day in days:
+        await db.owner.execute(
+            "INSERT INTO privacy_notice_dismissals (user_id, policy_version) VALUES ($1, $2)",
+            db.users["a_user"], f"2027-01-{day:02d}",
+        )
+    # The product keeps the 20 newest (days 6 to 25) and lists them oldest first.
+    assert await versions(db, "a_user") == [f"2027-01-{day:02d}" for day in range(6, 26)]
+    assert await versions(db, "a_colleague") == []
