@@ -1,0 +1,66 @@
+"""Guard: CI test/check tools are installed at exact, single-sourced versions."""
+import re
+from pathlib import Path
+
+BACKEND = Path(__file__).resolve().parents[2]
+REPO = BACKEND.parent
+TOOLS_FILE = BACKEND / "requirements-ci-tools.txt"
+EXPECTED = {
+    "pytest", "pytest-asyncio", "pytest-cov", "fakeredis", "ruff",
+    "bandit", "pip-audit", "coverage", "lupa",
+}
+PIN = re.compile(r"^([A-Za-z0-9_.-]+)(\[[A-Za-z0-9_,.-]+\])?==\d+(\.\d+){1,2}$")
+INSTALL = re.compile(r"(?:python -m )?pip install\s+(.*)")
+
+
+def _pins():
+    lines = []
+    for raw in TOOLS_FILE.read_text(encoding="utf-8").splitlines():
+        line = raw.strip()
+        if line and not line.startswith("#"):
+            lines.append(line)
+    return lines
+
+
+def test_tools_file_is_exact_pins_with_expected_names():
+    names = []
+    for line in _pins():
+        m = PIN.match(line)
+        assert m, f"not an exact name==X.Y[.Z] pin: {line!r}"
+        names.append(m.group(1).lower())
+    assert len(names) == len(set(names)), f"duplicate tools: {names}"
+    assert set(names) == EXPECTED
+
+
+def _install_commands():
+    for wf in sorted((REPO / ".github" / "workflows").glob("*.yml")):
+        for n, raw in enumerate(wf.read_text(encoding="utf-8").splitlines(), 1):
+            line = raw.strip().lstrip("- ").strip()
+            if line.startswith("#"):
+                continue
+            m = re.search(r"(?:^|run:\s*)((?:python -m )?pip install\s+.*)", line)
+            if m:
+                yield f"{wf.name}:{n}", m.group(1)
+
+
+def test_every_workflow_pip_install_is_pinned_or_from_a_file():
+    seen = 0
+    pinned = {PIN.match(line).group(1).lower() for line in _pins()}
+    for where, cmd in _install_commands():
+        seen += 1
+        args = INSTALL.match(cmd).group(1).strip()
+        if args == "--upgrade pip":
+            continue
+        if re.match(r"-r\s+\S+\.txt$", args):
+            continue
+        if re.search(r"-c\s+(\S*/)?requirements-ci-tools\.txt\b", args):
+            # A constraints file pins only the names it lists: every tool on the line must be in it.
+            named = [t.strip("'\"") for t in re.sub(r"-c\s+\S+", "", args).split()]
+            unlisted = [p for p in named if re.sub(r"\[.*\]$", "", p).lower() not in pinned]
+            assert named and not unlisted, f"{where}: {unlisted} installed with -c but not pinned in {TOOLS_FILE.name}"
+            continue
+        pkgs = [t.strip("'\"") for t in args.split()]
+        assert pkgs and all("==" in p for p in pkgs), (
+            f"{where}: unpinned install: {cmd!r}"
+        )
+    assert seen >= 5

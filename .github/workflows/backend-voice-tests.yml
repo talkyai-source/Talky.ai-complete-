@@ -50,7 +50,7 @@ jobs:
           # the production venv, which is why those suites error there. CI has
           # no such constraint, so install it and run them properly.
           pip install -r requirements.txt
-          pip install pytest pytest-asyncio 'fakeredis[lua]'
+          pip install -c requirements-ci-tools.txt pytest pytest-asyncio 'fakeredis[lua]'
 
       - name: Import smoke
         run: python -c "import app.main" && echo IMPORT_OK
@@ -96,7 +96,7 @@ jobs:
           python -m pip install --upgrade pip
           pip install -r requirements.txt
           # coverage: the changed-line coverage gate's own test measures real coverage.
-          pip install pytest pytest-asyncio 'fakeredis[lua]' coverage
+          pip install -c requirements-ci-tools.txt pytest pytest-asyncio 'fakeredis[lua]' coverage
 
       - name: Full suite
         run: python -m pytest tests/unit tests/security -vv -o faulthandler_timeout=60 --maxfail=5 -p no:randomly -rfsE
