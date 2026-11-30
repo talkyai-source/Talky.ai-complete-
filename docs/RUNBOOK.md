@@ -378,6 +378,71 @@ systemctl list-timers 'talky-*' --no-pager
 journalctl -u talky-cleanup --since yesterday
 ```
 
+## Privacy notice email job
+
+`backend/scripts/send_privacy_notice_email.py` emails the Privacy Policy notice to
+eligible users, once per person and policy version, and records every delivery
+attempt in the table `privacy_notice_emails`. **A dry run is the default and
+changes nothing**: it only prints counts. Nothing is sent without `--send`, the
+subject file and the body file, and the two files hold the text the product owner
+approved. **These commands have not yet been run on the production server.**
+
+The code is in `/opt/talky/backend`, the interpreter is
+`/opt/talky/backend/venv/bin/python`, and the settings are in
+`/opt/talky/backend/.env`. The application reads that file by itself
+(`app/core/config.py`), but the Redis settings come only from the process
+environment. Recommended form, which loads the whole file as the services do (it
+runs as root, as the services on the production server do):
+
+```bash
+sudo systemd-run --wait --pipe --collect \
+  -p WorkingDirectory=/opt/talky/backend -p EnvironmentFile=/opt/talky/backend/.env \
+  /opt/talky/backend/venv/bin/python scripts/send_privacy_notice_email.py --policy-version 2026-12-23
+```
+
+Fallback, from `/opt/talky/backend`, with the interpreter alone (as root, because
+the settings file may be readable by root only):
+`sudo venv/bin/python scripts/send_privacy_notice_email.py --policy-version 2026-12-23`.
+The difference: without the Redis settings every send prints that the delivery
+outcome was not recorded. Mail still goes out and the ledger is still written.
+Everything below uses the recommended form's command line after the interpreter.
+
+1. Dry run (the date is the policy version, `YYYY-MM-DD`):
+   `scripts/send_privacy_notice_email.py --policy-version 2026-12-23`
+2. One-person test send (the user id is that person's; give the two files by
+   their full paths):
+   `scripts/send_privacy_notice_email.py --policy-version 2026-12-23 --send --only-user <id> --subject-file <subject.txt> --body-file <body.txt> --max-per-run 1`
+3. Full send, in runs of the default 100 people (run again until "remainder" is 0):
+   `scripts/send_privacy_notice_email.py --policy-version 2026-12-23 --send --subject-file <subject.txt> --body-file <body.txt>`
+
+Who receives it (`--recipients account-admins`, `--exclude-partner-users`) is the
+product owner's decision. Accounts that are suspended or pending deletion still
+receive it when the person's membership is active; the count "of these, in an
+account that is not active" shows how many.
+
+Read the counts before a full send:
+
+- "profiles read" is not 0 (0 usually means row security hides the rows).
+- "no active membership" is not nearly everyone.
+- "already sent" and "previously failed" are 0 before the first mailing.
+- The test person will not get the final text again for that version, so test
+  with the final subject and text.
+- A line of the text over 900 bytes is refused: break long paragraphs into lines.
+
+Exit codes: 0 finished; 2 refused or stopped before or without finishing (bad
+arguments or files, mail settings not complete, another send running, selected
+user not found or not eligible, no profile could be read, database error); 3 at
+least one delivery was not confirmed (this includes a stop at the limit of
+failures in a row), or a person or a duplicate's record was left out because a
+row lock timed out.
+A person left out by a lock timeout has no ledger row and is picked up by the
+next run. `--retry-failed` mails people whose earlier attempt was not confirmed;
+that attempt may have reached the mailbox, so some people can get a second copy.
+
+Database rights the job needs: `privacy_notice_emails` SELECT, INSERT, UPDATE;
+`user_profiles`, `tenants`, `tenant_users` and `roles` SELECT and UPDATE (UPDATE
+only because the claim takes a shared row lock, `FOR SHARE`).
+
 ## Support jobs
 
 `talky-support-jobs.timer` runs `app.workers.support_jobs` every 15 minutes.
