@@ -230,7 +230,6 @@ export function Navbar() {
   useEffect(() => {
     if (pathname === previousPathname.current) return;
     previousPathname.current = pathname;
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- closes mobile menu on navigation, not derivable during render
     closeMobileMenu();
   }, [closeMobileMenu, pathname]);
 
