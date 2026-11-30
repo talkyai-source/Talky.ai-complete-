@@ -147,7 +147,7 @@ export default function MarketingAutomationIndustryPage() {
   const connectors = [
     {
       title: "CRM Connectors",
-      description: "Calls are logged to HubSpot or Salesforce when the CRM is connected and call logging is enabled (Business plan).",
+      description: "You can log calls to a connected HubSpot or Salesforce account with a Business plan or prepaid AI minutes when call logging is enabled.",
     },
     {
       title: "Google Calendar",
@@ -210,7 +210,7 @@ export default function MarketingAutomationIndustryPage() {
     {
       question: "Does it connect to my CRM?",
       answer:
-        "It connects one HubSpot and one Salesforce account and logs calls there when call logging is enabled (Business plan). Other CRM systems are not connected in this release.",
+        "You can connect one HubSpot account and one Salesforce account. With a Business plan or prepaid AI minutes, you can log calls to the connected CRM when call logging is enabled. Other CRM systems are not connected in this release.",
     },
     {
       question: "How does AI marketing lead qualification work?",

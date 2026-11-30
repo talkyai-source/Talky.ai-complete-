@@ -157,7 +157,7 @@ export default function TravelIndustryIndustryPage() {
     {
       title: "Call History",
       description:
-        "Review call history and captured requests in the dashboard, and log calls to HubSpot or Salesforce when connected and logging is enabled (Business plan).",
+        "Review call history and captured requests in the dashboard. With a Business plan or prepaid AI minutes, you can log calls to a connected HubSpot or Salesforce account when logging is enabled.",
     },
   ];
 
@@ -232,7 +232,7 @@ export default function TravelIndustryIndustryPage() {
     {
       title: "Call Logging",
       description:
-        "When HubSpot or Salesforce is connected and call logging is enabled (Business plan), calls are logged there. Google Calendar is used by the dashboard assistant, not by calls.",
+        "With a Business plan or prepaid AI minutes, calls appear in your connected HubSpot or Salesforce account when call logging is enabled. Google Calendar is used by the dashboard assistant, not by calls.",
     },
     {
       title: "Follow-up Email",
@@ -488,7 +488,7 @@ export default function TravelIndustryIndustryPage() {
           <p className={eyebrowClassName}>Connectors</p>
           <h2 className={`mt-3 ${headingClassName}`}>Connect the Tools Talk-Lee AI Supports</h2>
           <p className={bodyClassName}>
-            With the Business plan, calls can be logged to a connected HubSpot or Salesforce account when logging is enabled. Connect Gmail for follow-up emails.
+            With a Business plan or prepaid AI minutes, you can log calls to a connected HubSpot or Salesforce account when call logging is enabled. Connect Gmail for follow-up emails.
           </p>
           <div className="mt-8 grid grid-cols-1 md:grid-cols-2 gap-4">
             {connectors.map((item) => (

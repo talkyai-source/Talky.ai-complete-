@@ -295,7 +295,7 @@ export default function RealEstateIndustryPage() {
     {
       question: "Can it work with our existing systems?",
       answer:
-        "Talk-Lee AI logs calls to HubSpot or Salesforce when the CRM is connected and call logging is enabled (Business plan), and sends follow-up emails through Gmail. No listing systems are connected.",
+        "With a Business plan or prepaid AI minutes, Talk-Lee AI can log calls to a connected HubSpot or Salesforce account when call logging is enabled. Follow-up emails go through Gmail. No listing systems are connected.",
     },
   ];
 
@@ -512,7 +512,7 @@ export default function RealEstateIndustryPage() {
             Turn each call into captured lead details that your team can review and follow up on.
           </p>
           <p className={bodyClassName}>
-            When HubSpot or Salesforce is connected and call logging is enabled (Business plan), Talk-Lee AI logs calls there. Calls do not book
+            With a Business plan or prepaid AI minutes, call details appear in your connected HubSpot or Salesforce account when call logging is enabled. Calls do not book
             into a calendar.
           </p>
           <div className={`mt-8 ${accentCardClassName}`} style={accentCardStyle}>

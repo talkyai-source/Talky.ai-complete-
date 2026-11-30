@@ -294,15 +294,16 @@ test("R15 fixture", () => {
     assert.equal(EVERY_ONE.test("Leads who agree and confirm their address get an email."), false);
 });
 
-// R16: CRM logging is a Business plan feature on the pricing page.
+// CRM logging is supported with a Business plan or prepaid AI minutes.
 const LOGS_TO_CRM = /(?:log\w*|sync\w*|record\w*)[^.]{0,60}\b(?:hubspot|salesforce)\b|\b(?:hubspot|salesforce)\b[^.]{0,60}(?:log\w*|sync\w*)/i;
-const CRM_OK = /Business plan|\b(?:does not|do not|cannot|can't)\b/i;
-test("R16 every sentence saying calls go to HubSpot or Salesforce says Business plan", () =>
+const CRM_OK = /\bBusiness plan\b[^.]*\bprepaid AI minutes\b|\bprepaid AI minutes\b[^.]*\bBusiness plan\b|\b(?:does not|do not|cannot|can't)\b/i;
+test("R16 CRM logging claims include Business and prepaid eligibility", () =>
     forbidSentences(LOGS_TO_CRM, CRM_OK));
 test("R16 fixture", () => {
     const f = (s: string) => flagged(LOGS_TO_CRM, CRM_OK, s);
     assert.equal(f("Log call outcomes to HubSpot or Salesforce."), true);
     assert.equal(f("It connects one HubSpot account and logs calls there."), true);
-    assert.equal(f("Log call outcomes to HubSpot or Salesforce (Business plan)."), false);
+    assert.equal(f("Log call outcomes to HubSpot or Salesforce (Business plan)."), true);
+    assert.equal(f("With a Business plan or prepaid AI minutes, log calls to a connected HubSpot or Salesforce account when logging is enabled."), false);
     assert.equal(f("Connect HubSpot, Salesforce, Gmail, Google Calendar or Google Drive."), false);
 });

@@ -217,18 +217,19 @@ test("W5-T11 dedicated-infrastructure fixture", () => {
     assert.equal(rule.test("Configure Your AI Voice Agents"), false);
 });
 
-// R16: CRM logging is on the Business plan. The data file's two CRM entries are pinned by
-// public-connector-status.test.ts (does + customerMust must say "Business plan").
+// Both the Business plan and prepaid AI minutes support CRM call logging.
+// public-connector-status.test.ts checks the setup guidance for the individual connectors.
 const LOGS_TO_CRM = /(?:log\w*|sync\w*|record\w*)[^.]{0,60}\b(?:hubspot|salesforce)\b|\b(?:hubspot|salesforce)\b[^.]{0,60}(?:log\w*|sync\w*)/i;
-const CRM_OK = /Business plan|\b(?:does not|do not|cannot|can't)\b/i;
-test("W5-T11 R16 every sentence saying calls are logged to HubSpot or Salesforce says Business plan", () => {
+const CRM_OK = /\bBusiness plan\b[^.]*\bprepaid AI minutes\b|\bprepaid AI minutes\b[^.]*\bBusiness plan\b|\b(?:does not|do not|cannot|can't)\b/i;
+test("W5-T11 R16 CRM logging claims include Business and prepaid eligibility", () => {
     assert.deepEqual(flaggedSentences(LOGS_TO_CRM, CRM_OK, [DATA_FILE]), []);
 });
 test("W5-T11 R16 fixture", () => {
     const f = (s: string) => isFlagged(LOGS_TO_CRM, CRM_OK, s);
     assert.equal(f("Connects to HubSpot and Salesforce to log your calls."), true);
     assert.equal(f("Log calls to HubSpot or Salesforce once connected"), true);
-    assert.equal(f("Logs your calls to HubSpot or Salesforce once connected (Business plan)."), false);
+    assert.equal(f("Logs your calls to HubSpot or Salesforce once connected (Business plan)."), true);
+    assert.equal(f("With a Business plan or prepaid AI minutes, log calls to a connected HubSpot or Salesforce account when logging is enabled."), false);
     assert.equal(f("See the Connectors section on this page for the status of each."), false);
 });
 

@@ -63,7 +63,7 @@ export function FAQSection() {
     },
     {
       question: "Can Talk-Lee AI connect to my existing phone system or CRM?",
-      answer: "Talk-Lee AI connects to your phone system through a SIP trunk and can log calls to HubSpot or Salesforce with the Business plan. Call logging requires a connected CRM and must be enabled for your account. See the Connectors section on this page for the status of each.",
+      answer: "Talk-Lee AI connects to your phone system through a SIP trunk. With a Business plan or prepaid AI minutes, you can log calls to a connected HubSpot or Salesforce account when call logging is enabled. See the Connectors section on this page for the status of each.",
     },
     {
       question: "How does Talk-Lee AI learn my company information?",

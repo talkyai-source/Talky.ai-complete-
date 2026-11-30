@@ -132,7 +132,7 @@ export function PackagesSection() {
               className="text-base sm:text-lg font-light text-gray-700 dark:text-muted-foreground"
             >
               <span className="font-semibold">Start Small or Scale Big.</span> Launch one campaign and add more within your plan’s
-              limits. Logs your calls to HubSpot or Salesforce when connected and logging is enabled (Business plan).
+              limits. With a Business plan or prepaid AI minutes, you can log calls to a connected HubSpot or Salesforce account when call logging is enabled.
             </motion.p>
           </div>
 
@@ -296,7 +296,7 @@ export function PackagesSection() {
                 description: "Configure inbound call handling using approved information and your account and provider limits.",
                 points: [
                   "Configured hours and call limits",
-                  "Log calls to HubSpot or Salesforce when connected and logging is enabled (Business plan)",
+                  "Log calls to a connected HubSpot or Salesforce account with a Business plan or prepaid AI minutes when call logging is enabled",
                   "Add .md or .txt support documents to the Knowledge Base",
                 ],
               },
