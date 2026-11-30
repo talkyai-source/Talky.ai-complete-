@@ -116,7 +116,8 @@ def parse_args(argv=None):
             if not options.subject.strip() or "\r" in options.subject or "\n" in options.subject or not options.body.strip():
                 parser.error("message content")
             # The plain part is sent as written, so a long line is refused, not wrapped.
-            if any(len(line.encode()) > MAX_LINE_BYTES for line in options.body.splitlines()) or any(
+            # Mail lines end at CR or LF only (str.splitlines would also split at a form feed).
+            if any(len(line.encode()) > MAX_LINE_BYTES for line in re.split(r"\r\n|\r|\n", options.body)) or any(
                     len(line.encode()) > MAX_LINE_BYTES for line in html_part(options.body).split("\n")):
                 parser.error("line too long")
     except (OSError, ValueError):

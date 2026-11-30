@@ -583,6 +583,7 @@ def run_main(job, monkeypatch, argv):
 @pytest.mark.parametrize("body", [
     "word " * 600,
     "&" * 500,  # fits in 900 bytes as text, but escaped it is one unbreakable 2,500-byte word
+    ("word " * 99 + "\f") * 3,  # one 1,488-byte mail line: a form feed does not end a line of mail
 ])
 def test_body_with_a_line_that_cannot_stay_under_900_bytes_is_refused_before_any_connection(job, monkeypatch, body):
     job.body.write_bytes(body.encode())

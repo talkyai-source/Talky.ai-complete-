@@ -74,7 +74,7 @@ async def test_membership_role_and_read_only_preview(job, support_db, message_fi
                 assert row is None
 
 
-async def test_two_connections_see_committed_claim_and_cannot_both_deliver(job, support_db, message_files):  # noqa: F811
+async def test_two_connections_see_committed_claim_and_cannot_both_deliver(job, support_db, message_files, capfd):  # noqa: F811
     db = support_db
     user = db.users["a_user"]
     await add_membership(db, "a_user", "tenant_admin")
@@ -94,8 +94,11 @@ async def test_two_connections_see_committed_claim_and_cannot_both_deliver(job, 
             await asyncio.wait_for(entered.wait(), timeout=10)
             row = await ledger_row(db, user)
             assert row["outcome"] == "failed" and row["sent_at"] is None
+            capfd.readouterr()
             assert await asyncio.wait_for(job.run(args, second, competitor), timeout=5) == 2
             competitor.assert_not_awaited()
+            # The lock refused it, not the ledger: without the lock the reason would be "previously failed".
+            assert "Another send is running for this policy version." in capfd.readouterr().err
         finally:
             release.set()
             result = await asyncio.wait_for(attempt, timeout=10)
@@ -184,8 +187,9 @@ async def test_account_admins_option_sends_only_to_account_admins(job, support_d
     await add_membership(db, "a_colleague", "readonly")
     await add_membership(db, "a_admin", "tenant_admin")
     transport = AsyncMock(return_value=True)
+    # No pause: the shared test database may hold other eligible admins, and the default pause is 60 seconds a batch.
     assert await run_send(job, db, message_files, transport, "--recipients", "account-admins",
-                          "--max-per-run", 1000) == 0
+                          "--max-per-run", 1000, "--pause-seconds", 0) == 0
     mine = {address(db, name) for name in ("a_user", "a_colleague", "a_admin")}
     assert sent_to(transport) & mine == {address(db, "a_admin")}
     assert await ledger_row(db, db.users["a_user"]) is None

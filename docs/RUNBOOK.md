@@ -400,8 +400,9 @@ sudo systemd-run --wait --pipe --collect \
   /opt/talky/backend/venv/bin/python scripts/send_privacy_notice_email.py --policy-version 2026-12-23
 ```
 
-Fallback, from `/opt/talky/backend`, with the interpreter alone:
-`venv/bin/python scripts/send_privacy_notice_email.py --policy-version 2026-12-23`.
+Fallback, from `/opt/talky/backend`, with the interpreter alone (as root, because
+the settings file may be readable by root only):
+`sudo venv/bin/python scripts/send_privacy_notice_email.py --policy-version 2026-12-23`.
 The difference: without the Redis settings every send prints that the delivery
 outcome was not recorded. Mail still goes out and the ledger is still written.
 Everything below uses the recommended form's command line after the interpreter.
@@ -430,8 +431,10 @@ Read the counts before a full send:
 
 Exit codes: 0 finished; 2 refused or stopped before or without finishing (bad
 arguments or files, mail settings not complete, another send running, selected
-user not found or not eligible, database error); 3 finished but at least one
-delivery was not confirmed or a person was left out because a row lock timed out.
+user not found or not eligible, no profile could be read, database error); 3 at
+least one delivery was not confirmed (this includes a stop at the limit of
+failures in a row), or a person or a duplicate's record was left out because a
+row lock timed out.
 A person left out by a lock timeout has no ledger row and is picked up by the
 next run. `--retry-failed` mails people whose earlier attempt was not confirmed;
 that attempt may have reached the mailbox, so some people can get a second copy.
