@@ -68,5 +68,5 @@ test("W5-T9 the knowledge answer names the real file types and no crawler", () =
     const a = answerTo(container, "How does Talk-Lee AI learn my company information?");
     assert.match(a, /\.md/);
     assert.match(a, /\.txt/);
-    assert.match(a, /knowledge base/);
+    assert.match(a, /Knowledge Base/);
 });
