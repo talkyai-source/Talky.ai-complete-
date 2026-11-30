@@ -2195,10 +2195,10 @@ class DialerWorker:
                 tenant_id=str(job.tenant_id),
                 category="alert",
                 severity="critical",
-                title="Out of plan minutes",
+                title="Out of AI minutes",
                 description=(
-                    "Calls are paused — this month's plan minutes are used up. "
-                    "Upgrade your plan or wait for the next billing cycle."
+                    "Calls are paused because this account has no AI minutes left. "
+                    "Open Billing to check your balance and available purchase options."
                 ),
                 related_campaign_id=str(job.campaign_id) if job.campaign_id else None,
             )

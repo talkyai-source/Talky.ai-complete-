@@ -68,7 +68,8 @@ _SERVER_ERROR = IssueAdvice(
 _RULES: list[tuple[str, IssueAdvice]] = [
     ("out_of_minutes", IssueAdvice(
         "Out of AI minutes",
-        "This account has used all its monthly AI minutes. Add AI minutes or upgrade the plan, then start the campaign again.",
+        "This account has no AI minutes left. Open Billing to check the balance and available purchase options. "
+        "Included AI minutes renew monthly on an active subscription.",
         "error", "quota",
     )),
     # Must stay ABOVE ``caller_id_not_verified``: it is a substring match.

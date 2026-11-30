@@ -1366,9 +1366,9 @@ async def start_campaign(
                     detail={
                         "error": "out_of_minutes",
                         "message": (
-                            f"You've used all {minutes.allocated} of your "
-                            f"AI minutes this month ({minutes.used_minutes} used). "
-                            "Add AI minutes or upgrade your plan to start campaigns."
+                            f"You're out of AI minutes. You used {minutes.used_minutes} AI minutes in the current usage period. "
+                            "Open Billing to check your balance and available purchase options. "
+                            "Included AI minutes renew monthly on an active subscription."
                         ),
                         "allocated": minutes.allocated,
                         "used_minutes": minutes.used_minutes,

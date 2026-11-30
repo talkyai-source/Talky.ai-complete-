@@ -534,9 +534,9 @@ def classify(
     if "out_of_minutes" in low or "minutes_quota" in low:
         return BlockReason(
             BlockCode.OUT_OF_MINUTES,
-            "This account has used all of this month's AI minutes, so calls are "
-            "paused. Upgrade the plan or wait for the next billing cycle, then "
-            "start the campaign again.",
+            "This account has no AI minutes left. Open Billing to check your "
+            "balance and available purchase options. Queued calls can resume "
+            "once AI minutes are available.",
             severity="error", stage="quota", details=extra,
         )
     if "campaign_paused" in low:
