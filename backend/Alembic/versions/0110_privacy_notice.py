@@ -1,4 +1,13 @@
-"""Record a person's privacy notice dismissal and email outcome for each policy version."""
+"""Record a person's privacy notice dismissal and email outcome for each policy version.
+
+The tables carry no GRANT of their own: the application's role gets its rights because
+the same role creates them (or through the default privileges set by
+backend/database/runtime_role_grants.sql). A release must check that the application's
+role can read and add rows in both tables.
+
+Going back to an older release is code-only: the downgrade refuses on purpose and the
+two tables stay.
+"""
 from alembic import op
 
 revision = "0110_privacy_notice"
