@@ -23,6 +23,8 @@ from operator import itemgetter
 from pathlib import Path
 from uuid import UUID
 
+from asyncpg.exceptions import LockNotAvailableError
+
 if __name__ == "__main__":
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
@@ -34,7 +36,8 @@ PROFILE_SQL = """
            up.is_active, (up.is_verified AND up.email_verified_at IS NOT NULL) AS verified,
            (tu.user_id IS NOT NULL AND t.id IS NOT NULL) AS active_membership,
            up.role, r.name AS membership_role,
-           (t.white_label_partner_id IS NOT NULL) AS partner_customer, ledger.outcome
+           (t.white_label_partner_id IS NOT NULL OR t.partner_id IS NOT NULL) AS partner_customer,
+           (t.status <> 'active') AS account_inactive, ledger.outcome
     FROM public.user_profiles AS up
     {join} public.tenants AS t ON t.id = up.tenant_id
     {join} public.tenant_users AS tu
@@ -55,6 +58,12 @@ CLAIM_SQL = """
     WHERE ledger.outcome = 'failed' AND $3::boolean
     RETURNING user_id
 """
+# The claim must not wait for ever behind another lock (seconds, connection and lock).
+COMMAND_TIMEOUT = 30
+LOCK_TIMEOUT_SQL = "SET LOCAL lock_timeout = '5s'"
+MAX_LINE_BYTES = 900
+LINE_TOO_LONG = "a line of the message is too long: break long paragraphs into shorter lines"
+SENDER_NOT_READY = "the mail settings are not complete: nobody was contacted and nothing was recorded"
 SENT_SQL = """
     UPDATE public.privacy_notice_emails SET outcome = 'sent', sent_at = now(), updated_at = now()
     WHERE user_id = $1 AND policy_version = $2 AND outcome = 'failed'
@@ -68,7 +77,8 @@ DUPLICATE_SQL = """
 class NoticeParser(argparse.ArgumentParser):
     def error(self, message):
         # argparse normally echoes rejected arguments, which may contain private data.
-        self.exit(2, "Invalid privacy notice arguments or message files. See --help.\n")
+        note = f" {LINE_TOO_LONG}." if message == "line too long" else ""
+        self.exit(2, f"Invalid privacy notice arguments or message files.{note} See --help.\n")
 
 
 def parse_args(argv=None):
@@ -79,7 +89,7 @@ def parse_args(argv=None):
     mode.add_argument("--dry-run", action="store_true", help="Report counts only (the default).")
     parser.add_argument("--policy-version", required=True, help="Policy version in YYYY-MM-DD format.")
     parser.add_argument("--subject-file", type=Path, help="UTF-8 file containing one approved subject line.")
-    parser.add_argument("--body-file", type=Path, help="UTF-8 file containing the approved plain text.")
+    parser.add_argument("--body-file", type=Path, help="UTF-8 file containing the approved plain text; no line may exceed 900 bytes.")
     parser.add_argument("--only-user", type=UUID, help="Limit this run to one user ID.")
     parser.add_argument("--recipients", choices=("all-verified", "account-admins"), default="all-verified")
     parser.add_argument("--exclude-partner-users", action="store_true", help="Exclude partner customer accounts.")
@@ -100,14 +110,38 @@ def parse_args(argv=None):
         if options.send:
             if not options.subject_file or not options.body_file:
                 parser.error("message files")
-            subject = options.subject_file.read_bytes().decode("utf-8")
+            subject = options.subject_file.read_bytes().decode("utf-8-sig")
             options.subject = re.sub(r"(?:\r\n|\r|\n)\Z", "", subject)
-            options.body = options.body_file.read_bytes().decode("utf-8")
+            options.body = options.body_file.read_bytes().decode("utf-8-sig")
             if not options.subject.strip() or "\r" in options.subject or "\n" in options.subject or not options.body.strip():
                 parser.error("message content")
+            # The plain part is sent as written, so a long line is refused, not wrapped.
+            if any(len(line.encode()) > MAX_LINE_BYTES for line in options.body.splitlines()) or any(
+                    len(line.encode()) > MAX_LINE_BYTES for line in html_part(options.body).split("\n")):
+                parser.error("line too long")
     except (OSError, ValueError):
         parser.error("invalid date or unreadable message")
     return options
+
+
+def html_part(body: str) -> str:
+    """One <p> per paragraph; single line breaks become <br>; no line over 900 bytes."""
+    budget = MAX_LINE_BYTES - 20  # room for <p>, </p> and <br>
+    paragraphs = []
+    for paragraph in body.replace("\r\n", "\n").replace("\r", "\n").split("\n\n"):
+        lines = []
+        for source_line in paragraph.split("\n"):
+            pieces, current = [], None
+            for word in escape(source_line).split(" "):
+                if current is not None and len((current + " " + word).encode()) > budget:
+                    pieces.append(current)
+                    current = word
+                else:
+                    current = word if current is None else current + " " + word
+            pieces.append(current)
+            lines.append("\n".join(pieces))
+        paragraphs.append("<p>" + "<br>\n".join(lines) + "</p>")
+    return "\n".join(paragraphs)
 
 
 def single_mailbox(value: str) -> bool:
@@ -144,7 +178,7 @@ def exclusion(row, options):
     return None
 
 
-def plan_recipients(rows, options, counts):
+def plan_recipients(rows, options, counts, reasons=None):
     candidates, prior_duplicates = [], []
     for _, group in groupby(rows, key=itemgetter("address_key")):
         members = [(row, exclusion(row, options)) for row in group]
@@ -170,6 +204,8 @@ def plan_recipients(rows, options, counts):
             if reason:
                 counts[reason] += 1
                 counts["skipped"] += 1
+                if reasons is not None:
+                    reasons[row["user_id"]] = reason
             else:
                 eligible_winner = row
         if prior_claim is not None:
@@ -184,6 +220,7 @@ async def current_recipient(options, conn, row):
     # Called in the transaction that records the claim or duplicate. Lock the
     # current profile and active home membership only until that write commits.
     await conn.execute("SET LOCAL app.bypass_rls = 'on'")
+    await conn.execute(LOCK_TIMEOUT_SQL)
     current = await conn.fetchrow(CURRENT_RECIPIENT_SQL, options.policy_version, row["user_id"])
     if current is None or current["address_key"] != row["address_key"] or exclusion(current, options):
         return None
@@ -192,30 +229,37 @@ async def current_recipient(options, conn, row):
 
 async def record_duplicates(options, conn, rows, counts):
     for row in rows:
-        async with conn.transaction():
-            if await current_recipient(options, conn, row) is None:
-                counts["duplicate address"] -= 1
-                counts["changed since selection"] += 1
-            else:
-                await conn.execute(DUPLICATE_SQL, row["user_id"], options.policy_version)
+        try:
+            async with conn.transaction():
+                if await current_recipient(options, conn, row) is None:
+                    counts["duplicate address"] -= 1
+                    counts["changed since selection"] += 1
+                else:
+                    await conn.execute(DUPLICATE_SQL, row["user_id"], options.policy_version)
+        except LockNotAvailableError:
+            counts["duplicate address"] -= 1
+            counts["lock timeout"] += 1
 
 
 async def claim_recipient(options, conn, row, counts):
-    async with conn.transaction():
-        current = await current_recipient(options, conn, row)
-        if current is None:
-            counts["changed since selection"] += 1
-            return None
-        claimed = await conn.fetchval(CLAIM_SQL, row["user_id"], options.policy_version, options.retry_failed)
-        if claimed is None:
-            counts["claim unavailable"] += 1
-            return None
-        return current["email"].strip(" ")
+    try:
+        async with conn.transaction():
+            current = await current_recipient(options, conn, row)
+            if current is None:
+                counts["changed since selection"] += 1
+                return None
+            claimed = await conn.fetchval(CLAIM_SQL, row["user_id"], options.policy_version, options.retry_failed)
+            if claimed is None:
+                counts["claim unavailable"] += 1
+                return None
+            return current["email"].strip(" ")
+    except LockNotAvailableError:
+        counts["lock timeout"] += 1  # left for a later run: no ledger row, no send
+        return None
 
 
 async def deliver(options, conn, candidates, counts, send_email, sleep):
-    body = options.body.replace("\r\n", "\n").replace("\r", "\n")
-    html = "".join(f"<p>{escape(paragraph)}</p>" for paragraph in body.split("\n\n"))
+    html = html_part(options.body)
     consecutive_failures = 0
     next_pause = options.batch_size
     for row, duplicates in candidates:
@@ -234,10 +278,6 @@ async def deliver(options, conn, candidates, counts, send_email, sleep):
             counts["skipped"] += 1
             continue
         try:
-            if send_email is None:
-                from app.domain.services.email_service import get_email_service
-
-                send_email = get_email_service().send_email
             accepted = await send_email(recipient_email=recipient, subject=options.subject,
                                         html_body=html, text_body=options.body)
         except Exception as exc:
@@ -258,6 +298,18 @@ async def deliver(options, conn, candidates, counts, send_email, sleep):
 
 async def run(options, conn, send_email=None, sleep=asyncio.sleep) -> int:
     """Run with a dedicated autocommit connection and, optionally, an injected mail transport."""
+    if options.send and send_email is None:
+        # Before the lock and any ledger write: missing settings must mark nobody.
+        try:
+            from app.domain.services.email_service import get_email_service
+
+            service = get_email_service()
+            send_email = service.send_email if service.sender_email and service.sender_password else None
+        except Exception:
+            send_email = None
+        if send_email is None:
+            print(SENDER_NOT_READY, file=sys.stderr)
+            return 2
     counts = Counter()
     try:
         if options.send and not await conn.fetchval(LOCK_SQL, options.policy_version):
@@ -271,7 +323,15 @@ async def run(options, conn, send_email=None, sleep=asyncio.sleep) -> int:
             if not rows and not options.allow_empty:
                 print("0 rows read. Check row security, or use --allow-empty for an empty directory.", file=sys.stderr)
                 return 2
-            candidates, duplicates = plan_recipients(rows, options, counts)
+            reasons = {}
+            candidates, duplicates = plan_recipients(rows, options, counts, reasons)
+            counts["in inactive account"] = sum(1 for row, _ in candidates if row["account_inactive"])
+            if options.only_user and not any(row["user_id"] == options.only_user for row, _ in candidates):
+                if options.only_user not in {row["user_id"] for row in rows}:
+                    print("selected user not found", file=sys.stderr)
+                else:
+                    print(f"selected user is not eligible: {reasons.get(options.only_user, 'outside selection')}", file=sys.stderr)
+                return 2
             counts["remainder"] = len(candidates)
             if not options.send:
                 counts["would send"] = min(len(candidates), options.max_per_run)
@@ -279,7 +339,7 @@ async def run(options, conn, send_email=None, sleep=asyncio.sleep) -> int:
                 return 0
             await record_duplicates(options, conn, duplicates, counts)
             await deliver(options, conn, candidates, counts, send_email, sleep)
-            return 3 if counts["failed"] else 0
+            return 3 if counts["failed"] or counts["lock timeout"] else 0
         finally:
             if options.send:
                 await conn.fetchval(UNLOCK_SQL, options.policy_version)
@@ -287,10 +347,12 @@ async def run(options, conn, send_email=None, sleep=asyncio.sleep) -> int:
         print(f"Job error type: {type(exc).__name__}", file=sys.stderr)
         return 2
     finally:
+        counts["of these, in an account that is not active"] = counts["in inactive account"]
         for label in ("profiles read", "would send", "sent", "failed", "skipped", "already sent",
                       "previously failed", "duplicate address", "remainder", "inactive", "unverified",
                       "no active membership", "platform staff", "partner customer", "not account admin",
-                      "outside selection", "claim unavailable", "invalid address", "changed since selection"):
+                      "outside selection", "claim unavailable", "invalid address", "changed since selection",
+                      "lock timeout", "of these, in an account that is not active"):
             print(f"{label}: {counts[label]}")
 
 
@@ -304,7 +366,8 @@ async def run_command(options):
         dsn = get_settings().database_url
     if not dsn:
         raise ValueError("Database connection required")
-    conn = await asyncpg.connect(dsn.replace("postgresql+asyncpg://", "postgresql://", 1), timeout=15)
+    conn = await asyncpg.connect(dsn.replace("postgresql+asyncpg://", "postgresql://", 1), timeout=15,
+                                 command_timeout=COMMAND_TIMEOUT)
     try:
         return await run(options, conn)
     finally:

@@ -11,6 +11,7 @@ from unittest.mock import AsyncMock, Mock
 from uuid import UUID
 
 import pytest
+from asyncpg.exceptions import LockNotAvailableError
 
 SCRIPT = Path(__file__).resolve().parents[2] / "scripts" / "send_privacy_notice_email.py"
 VERSION = "2026-12-23"
@@ -33,6 +34,7 @@ def person(index, **changes):
         "name": f"Private Fixture Person {index}", "created_at": STAMP,
         "is_active": True, "verified": True, "active_membership": True,
         "role": "user", "membership_role": "user", "partner_customer": False,
+        "account_inactive": False,
     }
     row.update(changes)
     row["address_key"] = row["email"].strip().lower()
@@ -53,6 +55,9 @@ class FakeConnection:
         self.locked = False
         self.read_error = None
         self.reads = 0
+        self.lock_attempts = 0
+        self.lock_timeouts = set()
+        self.lock_timeout_seen = 0
 
     @asynccontextmanager
     async def transaction(self, *, readonly=False, isolation=None):
@@ -83,6 +88,8 @@ class FakeConnection:
         assert self.writing and self.bypass
         assert "from user_profiles" in query and "tenant_users" in query
         assert "where up.id = $2" in query and "for share" in query
+        if user_id in self.lock_timeouts:
+            raise LockNotAvailableError("canceling statement due to lock timeout")
         for row in self.people:
             if row["user_id"] == user_id and row["active_membership"]:
                 return dict(row, outcome=self.ledger.get((user_id, version), (None, None))[0])
@@ -91,6 +98,7 @@ class FakeConnection:
     async def fetchval(self, sql, *args):
         query = sql_text(sql)
         if "pg_try_advisory_lock" in query:
+            self.lock_attempts += 1
             if self.locked:
                 return False
             self.locked = True
@@ -115,6 +123,10 @@ class FakeConnection:
         if query.startswith("set local app.bypass_rls"):
             assert (self.reading or self.writing) and "'on'" in query
             self.bypass = True
+            return "SET"
+        if query.startswith("set local lock_timeout"):
+            assert self.writing and "5s" in query
+            self.lock_timeout_seen += 1
             return "SET"
         assert self.locked and not self.reading
         user_id, version = args
@@ -169,7 +181,10 @@ class Job:
             assert "example.invalid" not in public.lower()
             assert "Private Fixture Person" not in public
             assert "private provider detail" not in public
-            assert SUBJECT not in public and BODY not in public
+            assert SUBJECT not in public
+            # BODY holds CRLF, so the whole text can never appear verbatim: check each line.
+            for line in filter(None, (text.strip() for text in BODY.splitlines())):
+                assert line not in public
 
     async def deliver(self, *flags):
         return await self.run("--send", "--subject-file", self.subject, "--body-file", self.body, *flags)
@@ -251,7 +266,7 @@ async def test_confirmed_sends_store_times_and_use_exact_operator_copy(job):
     job.count("sent", 5)
     assert len(job.messages) == len(job.conn.ledger) == 5
     assert all(result == ("sent", STAMP) for result in job.conn.ledger.values())
-    expected_html = "<p>One &lt;sample&gt; &amp; &quot;two&quot;.</p><p>Second paragraph.</p>"
+    expected_html = "<p>One &lt;sample&gt; &amp; &quot;two&quot;.</p>\n<p>Second paragraph.</p>"
     assert [m[0] for m in job.messages] == [row["email"] for row in job.conn.people]
     assert all((subject, html, plain) == (SUBJECT, expected_html, BODY) for _, subject, html, plain in job.messages)
 
@@ -343,7 +358,8 @@ async def test_newly_eligible_alias_cannot_repeat_a_previous_mailbox_delivery(jo
     key = original["user_id"], VERSION
     receipt = (earlier_outcome, STAMP if earlier_outcome == "sent" else None)
     job.conn.ledger[key] = receipt
-    assert await job.deliver("--only-user", alias["user_id"]) == 0
+    assert await job.deliver("--only-user", alias["user_id"]) == 2
+    job.count("duplicate address", 1)
     assert not job.messages
     assert job.conn.ledger[key] == receipt
 
@@ -507,3 +523,232 @@ async def test_interrupted_delivery_cannot_be_repeated_unintentionally(job):
     job.messages.clear()
     assert await job.deliver() == 0
     assert [m[0] for m in job.messages] == [row["email"] for row in job.conn.people[1:]]
+
+
+# --- audit follow-ups: line length, BOM, sender readiness, selection, timeouts, guards ---
+
+def html_lines(job):
+    return job.messages[0][2].split("\n")
+
+
+def collapsed_text(html):
+    from html import unescape
+
+    return " ".join(unescape(re.sub(r"<[^>]+>", " ", html)).split())
+
+
+async def test_html_part_has_one_paragraph_per_line_each_at_most_900_bytes(job):
+    paragraphs = [" ".join(f"p{n}w{i}" for i in range(50))[:300] for n in range(6)]
+    body = "\n\n".join(paragraphs)
+    job.body.write_bytes(body.encode())
+    assert await job.deliver("--max-per-run", 1) == 0
+    lines = html_lines(job)
+    assert len(lines) == 6 and all(len(line.encode()) <= 900 for line in lines)
+    assert collapsed_text(job.messages[0][2]) == " ".join(body.split())
+    assert job.messages[0][3] == body
+
+
+async def test_html_line_over_900_bytes_wraps_at_spaces_and_never_inside_an_entity(job):
+    body = "& " * 150 + "\"q\" <t> " * 40 + "end"
+    assert max(len(line.encode()) for line in body.splitlines()) <= 900
+    job.body.write_bytes(body.encode())
+    assert await job.deliver("--max-per-run", 1) == 0
+    html = job.messages[0][2]
+    assert len(html_lines(job)) > 1 and all(len(line.encode()) <= 900 for line in html_lines(job))
+    assert "&" not in re.sub(r"&(?:amp|lt|gt|quot|#x27);", "", html)
+    assert collapsed_text(html) == " ".join(body.split())
+    assert job.messages[0][3] == body
+
+
+async def test_single_line_breaks_become_br_followed_by_a_newline(job):
+    job.body.write_bytes(b"line one\nline two\r\nline three\n\nnext")
+    assert await job.deliver("--max-per-run", 1) == 0
+    assert job.messages[0][2] == "<p>line one<br>\nline two<br>\nline three</p>\n<p>next</p>"
+
+
+def run_main(job, monkeypatch, argv):
+    from app.core import log_redact
+
+    module = load_script()
+    connect_and_run = AsyncMock(side_effect=AssertionError("Unexpected database initialization"))
+    monkeypatch.setattr(module, "run_command", connect_and_run)
+    monkeypatch.setattr(log_redact, "install_pii_log_redaction", Mock())
+    with pytest.raises(SystemExit) as error:
+        module.main(argv)
+    connect_and_run.assert_not_called()
+    output = job.capsys.readouterr()
+    return error.value.code, output.out + output.err
+
+
+@pytest.mark.parametrize("body", [
+    "word " * 600,
+    "&" * 500,  # fits in 900 bytes as text, but escaped it is one unbreakable 2,500-byte word
+])
+def test_body_with_a_line_that_cannot_stay_under_900_bytes_is_refused_before_any_connection(job, monkeypatch, body):
+    job.body.write_bytes(body.encode())
+    argv = ["--send", "--policy-version", VERSION, "--subject-file", str(job.subject), "--body-file", str(job.body)]
+    code, output = run_main(job, monkeypatch, argv)
+    assert code == 2 and body.strip() not in output and not job.messages and not job.conn.ledger
+    assert "a line of the message is too long: break long paragraphs into shorter lines" in output
+
+
+@pytest.mark.parametrize("which", ["subject", "body"])
+async def test_byte_order_mark_is_not_part_of_the_subject_or_body(job, which):
+    bom = b"\xef\xbb\xbf"
+    job.subject.write_bytes(bom + SUBJECT.encode())
+    job.body.write_bytes(bom + BODY.encode())
+    options = load_script().parse_args(["--policy-version", VERSION, "--send", "--subject-file", str(job.subject),
+                                        "--body-file", str(job.body)])
+    assert options.subject == SUBJECT and options.body == BODY
+    target = job.subject if which == "subject" else job.body
+    target.write_bytes(bom)
+    assert await job.deliver() == 2 and not job.messages and not job.conn.ledger
+
+
+class Service:
+    def __init__(self, email, password):
+        self.sender_email, self.sender_password = email, password
+        self.send_email = AsyncMock(return_value=True)
+
+
+def broken_factory():
+    raise RuntimeError("private provider detail")
+
+
+@pytest.mark.parametrize("make", [
+    lambda: Service(None, None), lambda: Service("sender@example.invalid", ""), lambda: Service("", "pw"),
+    broken_factory,
+], ids=["no settings", "no password", "no user", "cannot be created"])
+async def test_unconfigured_sender_stops_before_the_lock_and_any_ledger_write(job, monkeypatch, make):
+    from app.domain.services import email_service
+
+    monkeypatch.setattr(email_service, "get_email_service", make)
+    module = load_script()
+    options = module.parse_args(["--policy-version", VERSION, "--send", "--subject-file", str(job.subject),
+                                 "--body-file", str(job.body)])
+    assert await module.run(options, job.conn) == 2
+    assert job.conn.lock_attempts == 0 and job.conn.reads == 0 and not job.conn.ledger
+    output = job.capsys.readouterr()
+    text = output.out + output.err
+    assert "the mail settings are not complete: nobody was contacted and nothing was recorded" in text
+    assert "example.invalid" not in text and "private provider detail" not in text
+
+
+async def test_dry_run_does_not_need_the_sender(job, monkeypatch):
+    from app.domain.services import email_service
+
+    monkeypatch.setattr(email_service, "get_email_service", Mock(side_effect=AssertionError("no sender needed")))
+    module = load_script()
+    assert await module.run(module.parse_args(["--policy-version", VERSION]), job.conn) == 0
+
+
+async def test_configured_sender_is_used_when_none_is_injected(job, monkeypatch):
+    from app.domain.services import email_service
+
+    service = Service("sender@example.invalid", "pw")
+    monkeypatch.setattr(email_service, "get_email_service", lambda: service)
+    module = load_script()
+    options = module.parse_args(["--policy-version", VERSION, "--send", "--subject-file", str(job.subject),
+                                 "--body-file", str(job.body), "--max-per-run", "2"])
+    assert await module.run(options, job.conn) == 0
+    assert service.send_email.await_count == 2
+
+
+@pytest.mark.parametrize("send", [True, False])
+async def test_only_user_matching_nobody_is_refused(job, send):
+    missing = UUID(int=99)
+    code = await (job.deliver("--only-user", missing) if send else job.run("--only-user", missing))
+    assert code == 2 and "selected user not found" in job.output and str(missing) not in job.output
+    assert not job.messages and not job.conn.ledger
+
+
+@pytest.mark.parametrize("send", [True, False])
+async def test_only_user_who_is_not_eligible_is_refused_with_the_reason(job, send):
+    job.conn.people[0]["is_active"] = False
+    who = job.conn.people[0]["user_id"]
+    code = await (job.deliver("--only-user", who) if send else job.run("--only-user", who))
+    assert code == 2 and "selected user is not eligible: inactive" in job.output
+    job.count("inactive", 1)
+    assert not job.messages and not job.conn.ledger
+
+
+async def test_claim_that_times_out_leaves_the_person_for_a_later_run(job):
+    job.conn.lock_timeouts = {UUID(int=2)}
+    assert await job.deliver() == 3
+    job.count("lock timeout", 1)
+    job.count("sent", 4)
+    assert job.conn.lock_timeout_seen >= 5
+    assert len(job.messages) == 4 and (UUID(int=2), VERSION) not in job.conn.ledger
+    job.conn.lock_timeouts = set()
+    job.messages.clear()
+    assert await job.deliver() == 0
+    assert [m[0] for m in job.messages] == [job.conn.people[1]["email"]]
+
+
+async def test_duplicate_whose_lock_times_out_is_not_recorded_and_exit_is_3(job):
+    first, alias = person(1), person(2, email="FIXTURE1@example.invalid")
+    job.conn.people = [first, alias]
+    job.conn.lock_timeouts = {alias["user_id"]}
+    assert await job.deliver() == 3
+    job.count("lock timeout", 1)
+    assert job.conn.ledger == {(first["user_id"], VERSION): ("sent", STAMP)}
+
+
+def test_connection_gets_a_command_timeout(job, monkeypatch):
+    import asyncpg
+
+    from app.core import log_redact
+
+    monkeypatch.setenv("DATABASE_URL", "postgresql://example.invalid/fixture")
+    job.conn.people.clear()
+    job.conn.close = AsyncMock()
+    connect = AsyncMock(return_value=job.conn)
+    monkeypatch.setattr(asyncpg, "connect", connect)
+    monkeypatch.setattr(log_redact, "install_pii_log_redaction", Mock())
+    assert load_script().main(["--policy-version", VERSION, "--allow-empty"]) == 0
+    assert connect.await_args.kwargs["command_timeout"] == 30
+
+
+@pytest.mark.parametrize("send", [True, False])
+async def test_accounts_that_are_not_active_are_counted_but_still_receive(job, send):
+    job.conn.people[0]["account_inactive"] = True
+    job.conn.people[1]["account_inactive"] = True
+    label = "of these, in an account that is not active"
+    assert await (job.deliver() if send else job.run()) == 0
+    job.count(label, 2)
+    assert len(job.messages) == (5 if send else 0)
+
+
+def guard_case(**changes):
+    case = {"subject": b"Subject", "body": b"Body text", "version": VERSION, "send": "--send", "extra": []}
+    case.update(changes)
+    return case
+
+
+GUARDS = {
+    "empty subject": guard_case(subject=b""),
+    "blank subject": guard_case(subject=b" \t\n"),
+    "empty body": guard_case(body=b""),
+    "blank body": guard_case(body=b" \r\n\n"),
+    "subject with line break": guard_case(subject=b"first\nsecond"),
+    "impossible date": guard_case(version="2026-02-30"),
+    "compact date": guard_case(version="20261223"),
+    "batch size 0": guard_case(extra=["--batch-size", "0"]),
+    "max per run 0": guard_case(extra=["--max-per-run", "0"]),
+    "max failures 0": guard_case(extra=["--max-consecutive-failures", "0"]),
+    "negative pause": guard_case(extra=["--pause-seconds", "-1"]),
+    "pause nan": guard_case(extra=["--pause-seconds", "nan"]),
+    "send with dry run": guard_case(extra=["--dry-run"]),
+    "abbreviated flag": guard_case(send="--sen"),
+}
+
+
+@pytest.mark.parametrize("name", list(GUARDS))
+def test_each_validation_guard_refuses_before_any_connection_or_send(job, monkeypatch, name):
+    case = GUARDS[name]
+    job.subject.write_bytes(case["subject"])
+    job.body.write_bytes(case["body"])
+    argv = [case["send"], "--policy-version", case["version"], "--subject-file", str(job.subject),
+            "--body-file", str(job.body), *case["extra"]]
+    code, _ = run_main(job, monkeypatch, argv)
+    assert code == 2 and not job.messages and not job.conn.ledger
