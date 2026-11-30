@@ -154,6 +154,7 @@ export default function PricingPage() {
 
   return (
     <main className="home-navbar-offset bg-cyan-50 dark:bg-black">
+      <div data-proof-of-overflow style={{ width: 2200, height: 4 }} />
       <Navbar />
       <DisplayCurrencyProvider>
       <div className="mx-auto w-full max-w-6xl px-4 md:px-6 lg:px-8 py-16 md:py-20">

@@ -18,7 +18,7 @@ export function planPageFor(interval: "month" | "year"): string {
 
 /** The sign-up page, carrying where the visitor was going. The sign-up page checks the value before following it. */
 export function signUpFor(next: string): string {
-  return `/auth/register/?next=${encodeURIComponent(next)}`;
+  return `/auth/login/?next=${encodeURIComponent(next)}`;
 }
 
 /**
