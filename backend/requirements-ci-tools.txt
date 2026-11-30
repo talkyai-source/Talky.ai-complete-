@@ -1,0 +1,19 @@
+# Exact versions of the test and check tools the GitHub workflows install.
+# These are the versions CI resolved and ran on 30 November 2026 (Python 3.12).
+# Changing a version is a deliberate edit of THIS file, tested by a pull
+# request; the workflows take every version from here (-r or -c), so a new
+# upstream release can no longer break pull requests by itself.
+#
+# requirements-dev.txt is for developers' laptops and pins OLDER versions of
+# some of the same tools on purpose, until someone decides to align the two.
+pytest==9.2.0
+pytest-asyncio==1.5.0
+pytest-cov==7.1.0
+# No extras here: pip refuses a constraints file (-c) that holds one. fakeredis's lua extra
+# only adds lupa, which is pinned on its own line, so installing this file gives the same set.
+fakeredis==2.41.0
+lupa==2.8
+ruff==0.17.6
+bandit==1.9.4
+pip-audit==2.10.1
+coverage==7.18.0
