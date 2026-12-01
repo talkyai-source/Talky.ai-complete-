@@ -70,7 +70,7 @@ export function PartnerDashboard({ stats }: { stats: PartnerDashboardStats }) {
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6 items-stretch">
                 <MetricCard label="Total Sub-Tenants" value={fmtInt(stats.totalSubTenants)} />
                 <MetricCard label="Active Calls" value={fmtInt(stats.activeCalls)} helper="Aggregated across all sub-tenants." />
-                <MetricCard label="Minutes Used" value={fmtInt(stats.minutesUsed)} helper="Aggregated usage total." />
+                <MetricCard label="AI minutes used" value={fmtInt(stats.minutesUsed)} helper="Aggregated usage total." />
                 <MetricCard label="Billing Summary" value={<LocalAmount usd={stats.billingUsd} usdText={stats.billingSummary} />} valueSuffix="This Month" helper="High-level monthly summary." />
             </div>
         </div>

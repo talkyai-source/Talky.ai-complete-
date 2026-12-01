@@ -9,6 +9,20 @@ import { AuthProvider } from "@/lib/auth-context";
 import RegisterClientPage from "./register-client";
 import LoginClientPage from "../login/login-client";
 
+test("signup describes the first dashboard steps without promising booking or developer access", () => {
+    mount(<RegisterClientPage />);
+    const guidance = screen.getByRole("list", { name: "Getting started in your dashboard" });
+    assert.match(guidance.textContent ?? "", /prepaid AI minutes in Billing/);
+    assert.match(guidance.textContent ?? "", /phone line and caller ID/);
+    assert.match(guidance.textContent ?? "", /draft an outbound campaign/i);
+    assert.match(guidance.textContent ?? "", /Call History/);
+    const unsupported = /live appointment booking|calendar and email confirmations|CRM integration and developer API access/i;
+    assert.doesNotMatch(document.body.textContent ?? "", unsupported);
+    cleanup();
+    mount(<LoginClientPage />);
+    assert.doesNotMatch(document.body.textContent ?? "", unsupported);
+});
+
 const start = api.signupStart;
 const verify = api.signupVerifyCode;
 const login = api.login;

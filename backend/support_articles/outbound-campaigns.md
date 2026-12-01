@@ -73,8 +73,6 @@ Use the controls above the table to choose how many rows to show at once and to 
 
 ![The top of the campaign form, showing the name, brand, persona options and representative name](/docs/outbound-campaigns-05-identity.webp)
 
-The pricing page lists the number of campaigns for each plan.
-
 ### Campaign Name
 
 Enter a clear name that helps your team identify the campaign later.
@@ -97,7 +95,7 @@ Enter the business the agent represents. The field sits beside the campaign name
 Choose the **Persona** that matches the campaign. There are three:
 
 - **Lead Generation** — for outgoing calls: qualify leads and capture their details
-- **Customer Support** — for incoming calls: resolve issues and note requests for your team
+- **Customer Support** — for incoming calls: answer questions and note requests for your team
 - **AI Receptionist** — for incoming calls: answer and take messages
 
 A caller is put through to a person only when a transfer is set up for the campaign (outgoing or incoming). The agent does not book appointments or meetings into a calendar. **Next step you offer** is the next step the agent proposes; your team arranges it. On an outgoing campaign it can schedule a callback; on an incoming call it only notes a callback request.
@@ -190,7 +188,7 @@ Only mark fields as required when they are genuinely necessary for the campaign.
 
 ### Additional Campaign Guidance
 
-Use **Additional campaign guidance** for campaign-specific behaviour that is not already represented by structured settings or the knowledge base.
+Use **Additional campaign guidance** for campaign-specific behaviour that is not already represented by structured settings or the Knowledge Base.
 
 Good guidance includes:
 
@@ -301,7 +299,7 @@ For larger campaigns, separate information logically:
 - Do not include claims the agent is not allowed to make.
 - Avoid conflicting versions of pricing or policies.
 - Use simple headings and short sections.
-- Test common customer questions after updating the knowledge base.
+- Test common customer questions after updating the Knowledge Base.
 
 ## Test the Agent Before Launch
 
@@ -341,7 +339,7 @@ The campaign should not go live until:
 - interruption/barge-in works
 - the agent does not repeat captured information
 - approved actions work
-- the knowledge base returns correct information
+- the Knowledge Base returns correct information
 - the agent exits politely after a clear rejection
 
 ### Readiness check

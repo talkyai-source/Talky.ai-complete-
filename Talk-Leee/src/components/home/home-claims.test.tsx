@@ -33,10 +33,12 @@ test("W5-T9 the phone-number answer says a number can be requested in Settings, 
     assert.doesNotMatch(a, /not available in this release/i);
 });
 
-test("W5-T9 the CRM answer says Business plan and points to the Connectors section, which exists", () => {
+test("W5-T9 the CRM answer covers Business and prepaid eligibility and links customers to the Connectors section", () => {
     const { container } = render(<FAQSection />);
     const a = answerTo(container, "Can Talk-Lee AI connect to my existing phone system or CRM?");
     assert.match(a, /Business plan/);
+    assert.match(a, /prepaid AI minutes/);
+    assert.match(a, /call logging is enabled/i);
     assert.match(a, /See the Connectors section on this page/);
     assert.ok(renderConnectors().container.querySelector("section#connectors"), "the anchor the answer names exists");
 });
@@ -66,5 +68,5 @@ test("W5-T9 the knowledge answer names the real file types and no crawler", () =
     const a = answerTo(container, "How does Talk-Lee AI learn my company information?");
     assert.match(a, /\.md/);
     assert.match(a, /\.txt/);
-    assert.match(a, /knowledge base/);
+    assert.match(a, /Knowledge Base/);
 });

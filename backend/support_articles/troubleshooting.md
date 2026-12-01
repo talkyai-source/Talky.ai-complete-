@@ -51,7 +51,7 @@ Check that your browser has microphone permission, that no other application is 
 
 ### A contact import failed
 
-Select **Download a sample file** and compare your file against it. Talk-Lee lists the rows it could not import and why.
+Select **Download sample CSV** and compare your file against it. Talk-Lee lists the rows it could not import and why.
 
 ### A recording is missing
 

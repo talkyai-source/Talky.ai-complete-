@@ -220,7 +220,7 @@ export default function ProfessionalServicesIndustryPage() {
     },
     {
       title: "Log Calls to Your CRM",
-      description: "Calls are logged to HubSpot or Salesforce once you connect one (Business plan).",
+      description: "You can log calls to a connected HubSpot or Salesforce account with a Business plan or prepaid AI minutes when call logging is enabled.",
     },
     {
       title: "Send Follow-Up Emails",
@@ -250,7 +250,7 @@ export default function ProfessionalServicesIndustryPage() {
     {
       title: "The Workflow Continues",
       description:
-        "Lead details and follow-ups appear in your call history, and reach HubSpot or Salesforce once connected (Business plan).",
+        "Review lead details and follow-ups in your call history. With a Business plan or prepaid AI minutes, you can log calls to a connected HubSpot or Salesforce account when call logging is enabled.",
     },
   ];
 
@@ -319,7 +319,7 @@ export default function ProfessionalServicesIndustryPage() {
     {
       question: "Does it connect to business tools?",
       answer:
-        "It connects to HubSpot, Salesforce, Gmail, Google Calendar and Google Drive. Calls are logged to HubSpot or Salesforce (Business plan) and follow-up emails go through Gmail; the assistant in the dashboard uses Google Calendar and Google Drive.",
+        "It connects to HubSpot, Salesforce, Gmail, Google Calendar and Google Drive. Customers with a Business plan or prepaid AI minutes can log calls to a connected HubSpot or Salesforce account when call logging is enabled. Follow-up emails go through Gmail; the assistant in the dashboard uses Google Calendar and Google Drive.",
     },
   ];
 
@@ -401,7 +401,7 @@ export default function ProfessionalServicesIndustryPage() {
 
         <section className="mt-14">
           <p className={eyebrowClassName}>Capture More Opportunities</p>
-          <h2 className={`mt-3 ${headingClassName}`}>Turn Every Call Into a Potential Client</h2>
+          <h2 className={`mt-3 ${headingClassName}`}>Record Client Enquiries</h2>
           <p className={bodyClassName}>
             Talk-Lee AI uses approved information, captures enquiry details, and supports enabled actions to move requests
             toward a callback from your team.
@@ -499,8 +499,8 @@ export default function ProfessionalServicesIndustryPage() {
           <p className={eyebrowClassName}>Connect AI to Your Workflow</p>
           <h2 className={`mt-3 ${headingClassName}`}>Turn Every Conversation Into Action</h2>
           <p className={bodyClassName}>
-            Talk-Lee AI helps turn conversations into practical business outcomes by logging calls to your CRM
-            once you connect HubSpot or Salesforce (Business plan).
+            With a Business plan or prepaid AI minutes, you can keep a record of calls in your connected HubSpot or Salesforce account
+            when call logging is enabled.
           </p>
           <div className="mt-8 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
             {workflowActions.map((item) => (

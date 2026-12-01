@@ -1,3 +1,4 @@
+import { PUBLIC_CATALOG_READS } from "./support/public-pricing";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 
 /*
@@ -119,12 +120,9 @@ async function preparePage(page: Page) {
             const request = route.request();
             if (request.resourceType() === "document") return route.fallback();
             const path = new URL(request.url()).pathname.replace(/^.*?\/api\/v1(?=\/|$)/, "").replace(/\/+$/, "");
-            if (request.method() === "GET" && path === "/plans/payg") {
-                return route.fulfill({
-                    status: 200,
-                    contentType: "application/json",
-                    body: JSON.stringify({ packages: [{ code: "payg_125", minutes: 125, price_cents: 5000, currency: "usd", currency_exponent: 2 }] }),
-                });
+            const offer = PUBLIC_CATALOG_READS.find(read => read.path === path);
+            if (request.method() === "GET" && offer) {
+                return route.fulfill({ status: 200, json: offer.body });
             }
             return route.fulfill({ status: 401, contentType: "application/json", body: JSON.stringify({ detail: "Authorization required" }) });
         },

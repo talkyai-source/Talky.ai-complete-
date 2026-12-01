@@ -36,9 +36,9 @@ function ScopedLowMinutesAlerts({ scopeKey, generation }: { scopeKey: string; ge
             notificationsStore.markSeen(SEEN_SOURCE, [LOW_MARKER]);
             create({
                 type: "warning",
-                title: "Low minutes",
-                // "Minutes remaining" and the two figures as Billing shows them (topup-card.tsx:194-206).
-                message: `Minutes remaining: ${balance.remaining_minutes.toLocaleString()} / ${balance.allocated.toLocaleString()}`,
+                title: "Low AI minutes",
+                // "AI minutes remaining" and the two figures as Billing shows them (topup-card.tsx:194-206).
+                message: `AI minutes remaining: ${balance.remaining_minutes.toLocaleString()} / ${balance.allocated.toLocaleString()}`,
                 data: { kind: "low_minutes", remaining_minutes: balance.remaining_minutes, allocated: balance.allocated },
             });
         } else if (!low && notified) {

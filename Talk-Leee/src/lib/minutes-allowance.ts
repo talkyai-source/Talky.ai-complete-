@@ -44,7 +44,7 @@ export function minutesSummaryPresentation(value?: {
   return {
     usedText: used === null ? "Unavailable" : used.toLocaleString(),
     remainingText: remainingMinutesLabel(allowance),
-    totalText: allowance.minutes_state === "unlimited" ? "Unlimited" : total === null ? "Unavailable" : `${total.toLocaleString()} min`,
+    totalText: allowance.minutes_state === "unlimited" ? "Unlimited" : total === null ? "Unavailable" : `${total.toLocaleString()} AI minutes`,
     percentText: percent !== null ? `${percent}% used` : allowance.minutes_state === "unlimited" ? "Unlimited allowance" : "Usage percentage unavailable",
     // Only the visual bar is bounded; actual overage remains visible in the text.
     barPercent: percent === null ? 0 : Math.min(100, percent),

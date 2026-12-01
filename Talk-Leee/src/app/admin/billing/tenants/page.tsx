@@ -18,7 +18,7 @@ export default function TenantBillingPage() {
 
         <FeatureUnavailable
           title="Tenant billing"
-          purpose="Plan, billing state, minutes and payment status for every tenant, side by side."
+          purpose="Plan, billing state, AI minutes and payment status for every tenant, side by side."
           reason="There is no cross-tenant billing endpoint in the API. The mounted billing router (/api/v1/billing) is scoped to the signed-in tenant and has no /billing/tenants route, so this table could never have been populated from real accounts."
         />
 

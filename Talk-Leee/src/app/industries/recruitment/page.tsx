@@ -168,7 +168,7 @@ export default function RecruitmentIndustryPage() {
   const connectorCategories = [
     {
       title: "CRM Logging",
-      description: "Calls are logged to HubSpot or Salesforce once you connect one (Business plan).",
+      description: "You can log calls to a connected HubSpot or Salesforce account with a Business plan or prepaid AI minutes when call logging is enabled.",
     },
     {
       title: "Google Calendar",
@@ -206,7 +206,7 @@ export default function RecruitmentIndustryPage() {
       ),
     },
     {
-      title: "Request Every Callback",
+      title: "Record Callback Requests",
       description: (
         <>
           Record a callback request whenever a candidate wants one, so your team can follow up at the right time with
@@ -244,7 +244,7 @@ export default function RecruitmentIndustryPage() {
     {
       question: "Can it connect to our hiring software?",
       answer:
-        "No. A direct connection to ATS or HR software is not available in this release. Calls can be logged to HubSpot or Salesforce once you connect one (Business plan).",
+        "No. A direct connection to ATS or HR software is not available in this release. With a Business plan or prepaid AI minutes, you can log calls to a connected HubSpot or Salesforce account when call logging is enabled.",
     },
     {
       question: "Can it manage candidate phone calls and inquiries?",
@@ -313,9 +313,7 @@ export default function RecruitmentIndustryPage() {
             candidates instead of focusing on hiring the right people.
           </p>
           <p className={bodyClassName}>
-            Talk-Lee AI simplifies recruitment with AI recruitment solutions designed to automate repetitive hiring tasks. From
-            candidate screening calls to follow-up, every call is managed from one dashboard, helping your team spend
-            more time on the candidates who matter.
+            Set screening questions for your campaign. After the call, recruiters can review candidates&rsquo; answers and follow up.
           </p>
           <ul className={listClassName}>
             {recruitmentRealityPoints.map((point) => (
@@ -414,7 +412,7 @@ export default function RecruitmentIndustryPage() {
           <p className={eyebrowClassName}>Connectors</p>
           <h2 className={`mt-3 ${headingClassName}`}>Connectors for Your Recruitment Tools</h2>
           <p className={bodyClassName}>
-            No need to replace the tools you already use. Connect HubSpot or Salesforce (Business plan) to log calls, or Gmail to send
+            No need to replace the tools you already use. With a Business plan or prepaid AI minutes, you can log calls to a connected HubSpot or Salesforce account when call logging is enabled. Connect Gmail to send
             follow-up emails. A direct connection to ATS or HR software is not available in this release.
           </p>
           <div className="mt-8 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">

@@ -53,7 +53,7 @@ export function parseBillingInterval(value: string | null | undefined): "month" 
   return value === "month" || value === "year" ? value : null;
 }
 
-export function BillingPlanSelector({ scope, onNavigate = navigate, initialInterval = "month" }: { scope: string; onNavigate?: (url: string) => void; initialInterval?: "month" | "year" }) {
+export function BillingPlanSelector({ scope, onNavigate = navigate, initialInterval = "month", preferredPlan }: { scope: string; onNavigate?: (url: string) => void; initialInterval?: "month" | "year"; preferredPlan?: "basic" | "business" }) {
   const plansQuery = useBillingPlans(scope);
   const subscriptionQuery = useBillingPlan(scope);
   const purchase = useBillingPurchase(scope, onNavigate);
@@ -70,11 +70,13 @@ export function BillingPlanSelector({ scope, onNavigate = navigate, initialInter
     alive.current = true;
     return () => { alive.current = false; portalController.current?.abort(); };
   }, []);
-  const plans = plansQuery.data ?? [];
+  const catalogue = plansQuery.data ?? [];
+  const plans = preferredPlan ? catalogue.filter(plan => plan.id === preferredPlan) : catalogue;
   const subscription = subscriptionQuery.data ?? null;
   const managed = hasManagedSubscription(subscription);
   const annualAvailable = plans.some(plan => ["live", "test"].includes(plan.billing_mode) && plan.price_options.some(price => price.interval === "year" && price.kind === "stripe" && price.active && price.checkout_available));
-  const selectedInterval = annualAvailable ? interval : "month";
+  const showIntervals = annualAvailable || (preferredPlan !== undefined && initialInterval === "year");
+  const selectedInterval = showIntervals ? interval : "month";
   const blocked = !purchase.ready || purchase.busy || Boolean(purchase.saved) || !purchase.storageAvailable || purchase.attempt?.state === "activated" || managed || Boolean(refusal);
   async function manage() {
     if (portalLock.current) return;
@@ -90,16 +92,18 @@ export function BillingPlanSelector({ scope, onNavigate = navigate, initialInter
     {plansQuery.isLoading || subscriptionQuery.isLoading ? <p role="status">Loading plans…</p> : plansQuery.isError || subscriptionQuery.isError ?
       <div role="alert" className="space-y-3"><p>Plans could not be verified. Your current subscription is unchanged.</p><Button variant="outline" onClick={() => { void plansQuery.refetch(); void subscriptionQuery.refetch(); }}>Retry</Button></div> : <>
       {managed && billingAdmin === "loading" ? null : managed && billingAdmin === "no" ? <p className="rounded-xl border p-4 text-sm">{BILLING_ADMIN_ONLY_TEXT}</p> : managed && subscription?.billing_provider === "paypal" ? <PaypalPlanManage subscription={subscription} /> : managed && <div className="space-y-3 rounded-xl border p-4"><p>Manage your existing paid subscription in the billing portal.</p>{subscription?.billing_portal_available ? <Button disabled={portalBusy} onClick={() => void manage()}>{portalBusy ? "Opening…" : "Manage subscription"}</Button> : <p>Subscription management is unavailable. Contact support before changing your plan.</p>}</div>}
-      {annualAvailable && <fieldset className="flex flex-wrap items-center justify-center gap-4"><legend className="mb-2 text-center font-semibold">Billing interval</legend>{(["month", "year"] as const).map(value => <label key={value} className="inline-flex items-center gap-2"><input type="radio" name="billing-interval" value={value} checked={selectedInterval === value} disabled={Boolean(purchase.saved) || purchase.busy} onChange={() => setInterval(value)} />{value === "month" ? "Monthly" : "Yearly"}</label>)}</fieldset>}
-      {plans.length === 0 && <p>No approved plans are currently available.</p>}
+      {preferredPlan && <Link className="text-sm underline" href={`/billing/plans/?interval=${selectedInterval}`}>View all plans</Link>}
+      {plans.length > 0 && showIntervals && <fieldset className="flex flex-wrap items-center justify-center gap-4"><legend className="mb-2 text-center font-semibold">Billing interval</legend>{(["month", "year"] as const).map(value => <label key={value} className="inline-flex items-center gap-2"><input type="radio" name="billing-interval" value={value} checked={selectedInterval === value} disabled={Boolean(purchase.saved) || purchase.busy} onChange={() => setInterval(value)} />{value === "month" ? "Monthly" : "Yearly"}</label>)}</fieldset>}
+      {plans.length === 0 && <p>{preferredPlan ? `The ${preferredPlan === "basic" ? "Basic" : "Business"} plan is unavailable for this account.` : "No approved plans are currently available."}</p>}
       <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-4">{plans.map(plan => {
-        const price = plan.price_options.find(option => option.kind === "free" && option.active) ?? plan.price_options.find(option => option.interval === selectedInterval && option.active);
+        const freeOffer = !preferredPlan && plan.price_options.find(option => option.kind === "free" && option.active);
+        const price = freeOffer || plan.price_options.find(option => option.kind === "stripe" && option.interval === selectedInterval && option.active);
         const available = Boolean(price?.checkout_available && price.active && (price.kind === "free" || ["live", "test"].includes(plan.billing_mode)));
         const currentFree = price?.kind === "free" && subscription?.purchased_price_option?.id === price.id;
         const saving = price ? yearlySaving(price, plan.price_options) : null;
         return <Card key={plan.id} className="flex flex-col"><CardHeader><CardTitle>{plan.name}</CardTitle><CardDescription>{price ? <LocalPurchasedPrice price={price} /> : "No approved offer for this interval"}</CardDescription>{price && saving && <p className="text-sm"><LocalYearlySaving year={price} options={plan.price_options} /></p>}{plan.billing_mode === "test" && price?.kind === "stripe" && <p className="text-sm">Test billing — not a live purchase</p>}</CardHeader><CardContent className="flex flex-1 flex-col gap-4">
           <ul className="flex-1 space-y-2 text-sm">{plan.features.map(feature => <li key={feature}>{feature}</li>)}</ul>
-          <p className="text-sm">Monthly included allowance: {plan.minutes === 0 ? "Unlimited" : `${plan.minutes.toLocaleString()} minutes`}<br />Concurrent calls: {plan.concurrent_calls}</p>
+          <p className="text-sm">Monthly included allowance: {plan.minutes === 0 ? "Unlimited" : `${plan.minutes.toLocaleString()} AI minutes`}<br />Concurrent calls: {plan.concurrent_calls}</p>
           {!available && <p className="text-sm">{price?.unavailable_reason || "This offer is not available for checkout."}</p>}
           <Button disabled={blocked || !available || currentFree} onClick={() => { if (price) void purchase.run({ plan, price }); }}>{currentFree ? "Current free plan" : price?.kind === "free" ? `Choose ${plan.name}` : `Select ${plan.name}`}</Button>
           {paypalOpen && price?.paypal_available && price.checkout_available && <Button variant="outline" disabled={blocked || !available || currentFree} onClick={() => { void purchase.run({ plan, price }, "paypal"); }}>Pay with PayPal</Button>}

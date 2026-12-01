@@ -5,18 +5,14 @@ import { Navbar } from "@/components/home/navbar";
 import { Footer } from "@/components/home/footer";
 import { Button } from "@/components/ui/button";
 import { BillingPeriod } from "./billing-period";
-import { PayAsYouGoSection } from "./pay-as-you-go";
+import { readPublicPricing } from "./public-pricing-data";
+import { apiBaseUrl } from "@/lib/env";
 import { PlanCta } from "./plan-cta";
-import {
-  CATALOG_PLANS,
-  CATALOG_TOPUPS,
-  ELEVENLABS_MONTHLY_USD,
-  annualPerMonthCents,
-  bundleRateUsd,
-  formatUsd,
-  pageSavingPercent,
-} from "./catalog";
-import { DisplayCurrencyProvider, LocalAmount, LocalFirstPrice, LocalEstimateNote } from "@/components/pricing/local-price";
+import { ELEVENLABS_MONTHLY_USD, PUBLIC_PLANS as plans } from "./catalog";
+import { AvailablePlanAction, CurrentPlanLimit, CurrentPlanPrice, PayAsYouGoSection, PricingAvailabilityNotice, PublicPlanCatalog, SubscriberBundles } from "./current-prices";
+import { DisplayCurrencyProvider, LocalAmount, LocalEstimateNote } from "@/components/pricing/local-price";
+
+export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
   title: "Pricing | Talk-Lee AI",
@@ -24,7 +20,8 @@ export const metadata: Metadata = {
     "Talk-Lee AI plans and pricing: Basic and Business subscriptions, pay-as-you-go minutes, included AI minutes, top-up bundles, voice providers and telephone usage.",
 };
 
-export default function PricingPage() {
+export default async function PricingPage() {
+  const initial = await readPublicPricing(apiBaseUrl());
   const accentCardClassName =
     "group rounded-2xl border border-border/70 bg-transparent backdrop-blur-sm p-6 shadow-sm transition-[transform,filter,border-color,box-shadow] duration-200 ease-out hover:-translate-y-0.5 hover:after:absolute hover:after:inset-x-0 hover:after:top-full hover:after:box-content hover:after:h-0.5 hover:after:border-transparent hover:after:[border-bottom-width:inherit] hover:after:content-[''] hover:brightness-[1.02] hover:border-border hover:shadow-md";
   const accentCardStyle = {
@@ -39,64 +36,26 @@ export default function PricingPage() {
     "mt-4 text-sm sm:text-base md:text-lg text-gray-700 dark:text-muted-foreground leading-relaxed";
   const cardBodyClassName = "mt-3 text-sm sm:text-base text-gray-700 dark:text-muted-foreground leading-relaxed";
   const listClassName = "space-y-2 text-sm sm:text-base text-gray-700 dark:text-muted-foreground";
-  // A price headline. Outside the US it shows the visitor's own currency, and
-  // the dollar amount that is charged sits under it in the smaller style.
   const priceClassName = "text-2xl md:text-3xl font-bold tracking-tight text-primary dark:text-foreground";
-  const chargedClassName = "mt-1 block text-sm sm:text-base font-medium text-gray-700 dark:text-muted-foreground";
   const buttonSizeClassName = "rounded-full min-h-12 sm:min-h-14 h-auto whitespace-normal text-center max-w-full px-8 sm:px-10 text-sm sm:text-base font-semibold";
   const primaryButtonClassName = `${buttonSizeClassName} bg-blue-600 hover:bg-blue-700 text-white`;
   const outlineButtonClassName = `${buttonSizeClassName} bg-blue-950 hover:bg-blue-950 text-white hover:text-white border-blue-950 hover:border-blue-950 dark:bg-blue-900 dark:hover:bg-blue-900 dark:text-white dark:hover:text-white dark:border-blue-900 dark:hover:border-blue-900`;
 
-  const saving = pageSavingPercent();
   // Recordings: the retention setting is per account, 90 days unless changed in
   // Settings (backend recording_policy_service.py:98, Alembic 0099:64) and is the
   // same on every plan. The automatic deletion job is a dry run unless switched on
   // (recording_retention_purge.py:7-9, :66-68), so the page promises no deletion.
   const retentionText = "Recording retention setting: 90 days by default; recordings are not deleted automatically";
-  const plans = CATALOG_PLANS.map((plan) => {
-    const annualPerMonth = annualPerMonthCents(plan.annualCents);
-    return {
-      id: plan.id,
-      name: plan.name,
-      catalog: plan,
-      price: `${formatUsd(plan.monthlyCents)}/month`,
-      usdMonthly: plan.monthlyCents / 100,
-      annualPrice: `${formatUsd(annualPerMonth)}/month`,
-      usdAnnualMonthly: annualPerMonth / 100,
-      annual: `${formatUsd(plan.annualCents)}/year`,
-      usdAnnual: plan.annualCents / 100,
-      highlights: [
-        `Included AI minutes: ${plan.minutes.toLocaleString("en-US")}/month`,
-        `Concurrent calls: ${plan.concurrentCalls}`,
-        `Campaigns: ${plan.campaigns}`,
-        `Voice recording storage: ${plan.storageGb} GB`,
-        retentionText,
-      ],
-    };
-  });
-  const [basicPlan, businessPlan] = plans;
-
   const comparisonRows: [string, ReactNode, ReactNode][] = [
-    [
-      "Monthly price",
-      <LocalAmount key="basic" usd={basicPlan.usdMonthly} usdText={basicPlan.price} suffix="/month" />,
-      <LocalAmount key="business" usd={businessPlan.usdMonthly} usdText={businessPlan.price} suffix="/month" />,
-    ],
-    [
-      `Annual billing (${saving}% off)`,
-      <LocalAmount key="basic" usd={basicPlan.usdAnnual} usdText={basicPlan.annual} usdOnlyText={`${basicPlan.annual} (${basicPlan.annualPrice})`} suffix="/year" />,
-      <LocalAmount key="business" usd={businessPlan.usdAnnual} usdText={businessPlan.annual} usdOnlyText={`${businessPlan.annual} (${businessPlan.annualPrice})`} suffix="/year" />,
-    ],
-    ["Included AI minutes", `${basicPlan.catalog.minutes.toLocaleString("en-US")}/month`, `${businessPlan.catalog.minutes.toLocaleString("en-US")}/month`],
-    ["Concurrent calls", String(basicPlan.catalog.concurrentCalls), String(businessPlan.catalog.concurrentCalls)],
-    ["Campaigns", String(basicPlan.catalog.campaigns), String(businessPlan.catalog.campaigns)],
-    ["Voice recording storage", `${basicPlan.catalog.storageGb} GB`, `${businessPlan.catalog.storageGb} GB`],
+    ["Monthly price", <CurrentPlanPrice key="basic" id="basic" interval="month" />, <CurrentPlanPrice key="business" id="business" interval="month" />],
+    ["Annual billing", <CurrentPlanPrice key="basic" id="basic" interval="year" annualDetail />, <CurrentPlanPrice key="business" id="business" interval="year" annualDetail />],
+    ["Included AI minutes", <CurrentPlanLimit key="basic" id="basic" field="minutes" />, <CurrentPlanLimit key="business" id="business" field="minutes" />],
+    ["Concurrent calls", <CurrentPlanLimit key="basic" id="basic" field="concurrent_calls" />, <CurrentPlanLimit key="business" id="business" field="concurrent_calls" />],
     ["Recording retention", retentionText, retentionText],
     ["Live analytics", "Included", "Included"],
     ["Call history", "Included", "Included"],
-    ["Contact uploads", "Unlimited", "Unlimited"],
-    ["Live support", "Up to 1 hour/month", "Up to 3 hours/month"],
-    ["CRM connectors", "—", "HubSpot, Salesforce & supported connectors"],
+    ["Contact uploads", "CSV uploads", "CSV uploads"],
+    ["CRM call logging", "See your account’s connector settings", "HubSpot or Salesforce when connected and enabled"],
     ["Google voices", "Included", "Included"],
     ["Cartesia voices", "Included", "Included"],
     ["Deepgram voices", "Included", "Included"],
@@ -104,15 +63,6 @@ export default function PricingPage() {
     ["ElevenLabs voices", "Paid add-on", "Paid add-on"],
     ["Telephone (PSTN / SIP) usage", "Not included in AI minutes", "Not included in AI minutes"],
   ];
-
-  const bundles = CATALOG_TOPUPS.map((bundle) => ({
-    price: formatUsd(bundle.priceCents),
-    usd: bundle.priceCents / 100,
-    minutes: `${bundle.minutes} minutes`,
-    rate: `$${bundleRateUsd(bundle).toFixed(2)}/min`,
-    usdRate: bundleRateUsd(bundle),
-  }));
-  const standardRateUsd = bundleRateUsd(CATALOG_TOPUPS[0]);
 
   const bundleNotes = [
     "Top-up bundles add AI minutes only.",
@@ -130,7 +80,8 @@ export default function PricingPage() {
       text: (
         <>
           ElevenLabs voices are a separate premium add-on:{" "}
-          <LocalAmount usd={ELEVENLABS_MONTHLY_USD} usdText={`$${ELEVENLABS_MONTHLY_USD}/month`} suffix="/month" />.
+          <LocalAmount usd={ELEVENLABS_MONTHLY_USD} usdText={`$${ELEVENLABS_MONTHLY_USD}/month`} suffix="/month" />.{" "}
+          <Link href="/contact" className="underline underline-offset-4">Contact us about availability and billing.</Link>
         </>
       ),
     },
@@ -156,6 +107,7 @@ export default function PricingPage() {
     <main className="home-navbar-offset bg-cyan-50 dark:bg-black">
       <Navbar />
       <DisplayCurrencyProvider>
+      <PublicPlanCatalog initial={initial}>
       <div className="mx-auto w-full max-w-6xl px-4 md:px-6 lg:px-8 py-16 md:py-20">
         <header className="text-center">
           <h1 className="text-3xl sm:text-4xl md:text-5xl font-bold tracking-tight text-primary dark:text-foreground">
@@ -164,6 +116,7 @@ export default function PricingPage() {
           <p className="mt-4 text-base sm:text-lg md:text-xl text-gray-700 dark:text-muted-foreground font-semibold">
             Simple plans for AI voice calling. Telephone (PSTN / SIP) usage is not included in AI minutes.
           </p>
+          <PricingAvailabilityNotice />
           <LocalEstimateNote className="mt-3 mx-auto max-w-3xl text-sm text-gray-700 dark:text-muted-foreground" />
         </header>
 
@@ -173,39 +126,18 @@ export default function PricingPage() {
             {plans.map((plan) => (
               <div key={plan.name} className={`${accentCardClassName} flex flex-col`} style={accentCardStyle}>
                 <h2 className={cardTitleClassName}>{plan.name}</h2>
-                {/* Both price blocks are always in the server HTML; the switch's
-                    data-billing attribute hides the unselected one with CSS. */}
-                <div className="group-data-[billing=monthly]/billing:hidden">
-                  <LocalFirstPrice
-                    usd={plan.usdAnnualMonthly}
-                    usdText={plan.annualPrice}
-                    suffix="/month"
-                    className={`mt-3 ${priceClassName}`}
-                    chargedClassName={chargedClassName}
-                  />
-                  <p className={cardBodyClassName}>
-                    Monthly price: <LocalAmount usd={plan.usdMonthly} usdText={plan.price} suffix="/month" />
-                  </p>
-                </div>
-                <div className="group-data-[billing=annual]/billing:hidden">
-                  <LocalFirstPrice
-                    usd={plan.usdMonthly}
-                    usdText={plan.price}
-                    suffix="/month"
-                    className={`mt-3 ${priceClassName}`}
-                    chargedClassName={chargedClassName}
-                  />
-                  <p className={cardBodyClassName}>
-                    Billed annually: <LocalAmount usd={plan.usdAnnual} usdText={plan.annual} suffix="/year" /> (save {saving}%)
-                  </p>
+                <div className={`mt-3 ${priceClassName}`}>
+                  <CurrentPlanPrice id={plan.id} annualDetail />
                 </div>
                 <ul className="mt-4 space-y-2 text-sm sm:text-base text-gray-700 dark:text-muted-foreground">
-                  {plan.highlights.map((item) => (
-                    <li key={item}>&bull; {item}</li>
-                  ))}
+                  <li>&bull; Included AI minutes: <CurrentPlanLimit id={plan.id} field="minutes" /></li>
+                  <li>&bull; Concurrent calls: <CurrentPlanLimit id={plan.id} field="concurrent_calls" /></li>
+                  <li>&bull; {retentionText}</li>
                 </ul>
                 <div className="mt-8 flex flex-1 items-end justify-center">
-                  <PlanCta target="plan" label={`Select ${plan.name}`} className={primaryButtonClassName} />
+                  <AvailablePlanAction id={plan.id}>
+                    <PlanCta target={plan.id} label={`Select ${plan.name}`} className={primaryButtonClassName} />
+                  </AvailablePlanAction>
                 </div>
               </div>
             ))}
@@ -270,25 +202,9 @@ export default function PricingPage() {
         <section className="mt-14">
           <h2 className={headingClassName}>AI minute top-up bundles</h2>
           <p className={bodyClassName}>
-            With an active paid plan you can buy extra AI minutes at any time, at the standard rate of{" "}
-            <LocalAmount usd={standardRateUsd} usdText={`$${standardRateUsd.toFixed(2)}`} /> per minute.
+            With an active paid plan you can buy extra AI minutes at any time. Billing shows the bundles available for your account before you pay.
           </p>
-          <div className="mt-8 grid grid-cols-1 md:grid-cols-3 gap-4">
-            {bundles.map((bundle) => (
-              <div key={bundle.price} className={accentCardClassName} style={accentCardStyle}>
-                <LocalFirstPrice
-                  usd={bundle.usd}
-                  usdText={bundle.price}
-                  className={priceClassName}
-                  chargedClassName={chargedClassName}
-                />
-                <p className={cardBodyClassName}>{bundle.minutes}</p>
-                <p className="mt-1 text-sm sm:text-base text-gray-700 dark:text-muted-foreground">
-                  <LocalAmount usd={bundle.usdRate} usdText={bundle.rate} suffix="/min" />
-                </p>
-              </div>
-            ))}
-          </div>
+          <SubscriberBundles className={accentCardClassName} style={accentCardStyle} />
           <div className={`mt-8 ${accentCardClassName}`} style={accentCardStyle}>
             <ul className={listClassName}>
               {bundleNotes.map((note) => (
@@ -352,6 +268,7 @@ export default function PricingPage() {
           </div>
         </section>
       </div>
+      </PublicPlanCatalog>
       </DisplayCurrencyProvider>
       <Footer />
     </main>

@@ -40,9 +40,9 @@ function createId() {
 
 function tenantStatusPill(status: TenantStatus) {
     if (status === "active") {
-        return <StatusPill state="connected" label="Active" tooltip="This tenant can place calls and consume minutes." size="sm" />;
+        return <StatusPill state="connected" label="Active" tooltip="This tenant can place calls and consume AI minutes." size="sm" />;
     }
-    return <StatusPill state="expired" label="Suspended" tooltip="This tenant is suspended and cannot place calls or consume minutes." size="sm" />;
+    return <StatusPill state="expired" label="Suspended" tooltip="This tenant is suspended and cannot place calls or consume AI minutes." size="sm" />;
 }
 
 function normalizePartnerId(partnerId: string) {
@@ -249,7 +249,7 @@ export function PartnerTenantsClient({ partnerId, partnerDisplayName }: { partne
                     </div>
                     <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
                         <div className="rounded-2xl border border-border bg-background/70 px-4 py-3">
-                            <div className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Max Minutes</div>
+                            <div className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Maximum AI minutes</div>
                             <div className="mt-1 text-lg font-semibold tabular-nums text-foreground">{limits.maxMinutes.toLocaleString()}</div>
                         </div>
                         <div className="rounded-2xl border border-border bg-background/70 px-4 py-3">
@@ -268,7 +268,7 @@ export function PartnerTenantsClient({ partnerId, partnerDisplayName }: { partne
                 </div>
                 <div className="mt-4 flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
                     <span>
-                        Remaining minutes: <span className="font-semibold tabular-nums text-foreground">{remainingMinutes.toLocaleString()}</span>
+                        AI minutes remaining: <span className="font-semibold tabular-nums text-foreground">{remainingMinutes.toLocaleString()}</span>
                     </span>
                     <span className="text-border">•</span>
                     <span>
@@ -334,7 +334,7 @@ export function PartnerTenantsClient({ partnerId, partnerDisplayName }: { partne
                 }}
                 intent="disconnect"
                 title="Suspend tenant"
-                description="Suspended tenants cannot place calls or consume minutes."
+                description="Suspended tenants cannot place calls or consume AI minutes."
                 warningText="This tenant will be blocked from making calls until resumed."
                 confirmLabel="Suspend"
                 pendingLabel="Suspending…"
@@ -387,7 +387,7 @@ function TenantTable({
         return (
             <div className="mt-6 rounded-2xl border border-border bg-background/60 px-6 py-10 text-center">
                 <div className="text-sm font-semibold text-foreground">No sub-tenants yet</div>
-                <div className="mt-1 text-sm text-muted-foreground">Create your first tenant to start allocating minutes and concurrency.</div>
+                <div className="mt-1 text-sm text-muted-foreground">Create your first tenant to start allocating AI minutes and concurrency.</div>
             </div>
         );
     }
@@ -400,7 +400,7 @@ function TenantTable({
             <div className="relative overflow-x-auto max-lg:mr-12">
                 <div className={`grid ${gridCols} ${gridMinWidth} items-center gap-2 border-b border-border bg-background/70 px-4 py-3 text-xs font-semibold text-muted-foreground`}>
                     <div>Tenant Name</div>
-                    <div className="text-right">Allocated Minutes</div>
+                    <div className="text-right">Allocated AI minutes</div>
                     <div className="text-right">Concurrency</div>
                     <div>Status</div>
                     <div className="text-right">Actions</div>
@@ -495,9 +495,9 @@ function TenantFormModal({
         if (name.length > 0 && normalizedNames.has(name.toLowerCase())) errors.tenantName = "Tenant name must be unique for this partner.";
 
         const minutes = parseNonNegativeInt(draft.allocatedMinutes);
-        if (minutes === null) errors.allocatedMinutes = "Allocated minutes must be a whole number (0 or greater).";
+        if (minutes === null) errors.allocatedMinutes = "Allocated AI minutes must be a whole number (0 or greater).";
         if (typeof minutes === "number" && minutes > remainingMinutes) {
-            errors.allocatedMinutes = `Allocated minutes exceed remaining capacity (${remainingMinutes.toLocaleString()}).`;
+            errors.allocatedMinutes = `Allocated AI minutes exceed remaining capacity (${remainingMinutes.toLocaleString()}).`;
         }
 
         const conc = parsePositiveInt(draft.subConcurrency);
@@ -568,7 +568,7 @@ function TenantFormModal({
 
                 <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                     <div className="space-y-2">
-                        <Label htmlFor="allocatedMinutes">Allocated Minutes</Label>
+                        <Label htmlFor="allocatedMinutes">Allocated AI minutes</Label>
                         <Input
                             id="allocatedMinutes"
                             inputMode="numeric"

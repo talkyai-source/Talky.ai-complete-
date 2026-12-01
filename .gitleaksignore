@@ -1971,3 +1971,211 @@ e4f76f8733cceeb67da53cc14a00e7ba5f892bf9:docs/sessions/artifacts/backend-complet
 736889269e34c0160fdf4927fb77ecb2ea405da7:docs/sessions/artifacts/cp07/verification.json:generic-api-key:219
 736889269e34c0160fdf4927fb77ecb2ea405da7:docs/sessions/artifacts/cp07/verification.json:generic-api-key:220
 736889269e34c0160fdf4927fb77ecb2ea405da7:docs/sessions/artifacts/cp07/verification.json:generic-api-key:245
+
+# === 2026-12-01: reviewed test, documentation and evidence findings (83 fingerprints) ===
+# Found by the nightly full-history scan (gitleaks --redact). 86 findings outside the
+# credential-named files were reviewed one by one; 3 share a fingerprint with another
+# finding on the same line, so 83 fingerprints cover them. Method: each flagged value was read
+# from git and checked by a script against the stated reason: an exact made-up literal
+# defined in the test or doc, an identifier or option name, a public example (RFC test
+# secret, jwt.io example fragment), a git commit id (resolved), or a file SHA-256
+# (recomputed from history). JWT-shaped strings: only header and payload were decoded;
+# none carries a working signature. Each exception pins commit, path, rule, and line.
+# Findings that could be real credentials were NOT added and remain in the scan, as do
+# the commented-out real-credential entries above.
+
+# Talk-Leee/src/components/campaigns/contact-lists.ungrouped-permission.test.tsx - made-up test value: TOKEN constant defined in the test is the hex alphabet 0-f written twice
+1159ae99665e9cb0b83560e285f331bfacee597a:Talk-Leee/src/components/campaigns/contact-lists.ungrouped-permission.test.tsx:generic-api-key:54
+
+# Admin/frontend/tests/error-report.test.mjs - made-up test value: JWT-shaped string defined in the test, payload only {sub:'123456'}, no exp, signature is the literal 'abcDEF123_-xyz' (14 chars; an HS256 signature is 43)
+1ca5a47ac89cebf1584a100536ee3fb3726f5d39:Admin/frontend/tests/error-report.test.mjs:jwt:46
+
+# backend/tests/unit/test_day5_roles_and_account_state.py - made-up test value: Idempotency-Key header 'abcdefgh12345' (an idempotency key, not a secret)
+921961aa638b09511d66f1f05b965f63ebb9f1df:backend/tests/unit/test_day5_roles_and_account_state.py:generic-api-key:139
+
+# backend/tests/unit/test_day5_sign_in_answers.py - made-up test value: login password 'pw-123456789' defined in the test
+ac39430e77fcd67ff6a9a210c5a9f170aad520ad:backend/tests/unit/test_day5_sign_in_answers.py:generic-api-key:170
+
+# Talk-Leee/src/lib/sentry-scrub.test.ts - made-up test value: scrubber input 'plain-secret-N' defined in the test
+e7a863b95a940e48d8c0ba61b95bd137a9747e3b:Talk-Leee/src/lib/sentry-scrub.test.ts:generic-api-key:106
+e7a863b95a940e48d8c0ba61b95bd137a9747e3b:Talk-Leee/src/lib/sentry-scrub.test.ts:generic-api-key:121
+
+# Talk-Leee/src/lib/sentry-scrub.test.ts - made-up test value: scrubber input 'sk_live_51H' + the letters a..p in mixed case
+e7a863b95a940e48d8c0ba61b95bd137a9747e3b:Talk-Leee/src/lib/sentry-scrub.test.ts:stripe-access-token:33
+
+# Talk-Leee/src/lib/sentry-scrub.test.ts - made-up test value: scrubber input JWT, header {alg:HS256}, payload only {sub:'123456'}, no exp; signature is the first 20 chars of the public jwt.io example signature (an HS256 signature is 43)
+e7a863b95a940e48d8c0ba61b95bd137a9747e3b:Talk-Leee/src/lib/sentry-scrub.test.ts:jwt:31
+
+# backend/tests/unit/test_sentry_scrub.py - made-up test value: scrubber input 'sk_live_51H' + the letters a..p in mixed case
+0311ce626c389a74868adab2dd5fd27c11212ef6:backend/tests/unit/test_sentry_scrub.py:stripe-access-token:44
+
+# backend/tests/unit/test_sentry_scrub.py - made-up test value: scrubber input JWT, header {alg:HS256}, payload only {sub:'123456'}, no exp; signature is the first 20 chars of the public jwt.io example signature (an HS256 signature is 43)
+0311ce626c389a74868adab2dd5fd27c11212ef6:backend/tests/unit/test_sentry_scrub.py:jwt:39
+
+# backend/tests/unit/test_sentry_scrub.py - made-up test value: scrubber input 'plain-secret-N' defined in the test
+0311ce626c389a74868adab2dd5fd27c11212ef6:backend/tests/unit/test_sentry_scrub.py:generic-api-key:127
+0311ce626c389a74868adab2dd5fd27c11212ef6:backend/tests/unit/test_sentry_scrub.py:generic-api-key:143
+
+# backend/tests/unit/test_sentry_scrub.py - made-up test value: api_key 'sk-' + letters a..p + digits 1..8 defined in the test
+0311ce626c389a74868adab2dd5fd27c11212ef6:backend/tests/unit/test_sentry_scrub.py:generic-api-key:439
+
+# backend/tests/unit/test_reporting_timezone_setting.py - not a value: the rule matched a comparison with an IANA time-zone name
+ab73d2933174bd3fd42bbbe5ddda689a4a7bb491:backend/tests/unit/test_reporting_timezone_setting.py:generic-api-key:63
+
+# Talk-Leee/src/components/settings/provider-keys-section.test.tsx - made-up test value: 'synthetic-private-byo-key-1234' defined in the test
+9414971460428c48d9b34c37745ebac87297ae42:Talk-Leee/src/components/settings/provider-keys-section.test.tsx:generic-api-key:13
+
+# backend/tests/unit/test_api_private_error_cache.py - made-up test value: authenticated_user_id is a hand-written UUID (aabbccdd-1234-...), a user id, not a secret
+c6f8f9aca0a89c0032b3ef7b6ef62dfdc4c966e1:backend/tests/unit/test_api_private_error_cache.py:generic-api-key:20
+
+# scripts/installation/install.py - not a value: systemctl option '--property=MainPID'
+9c06d8c6510b288b190a20a6a17354259c8bb6b6:scripts/installation/install.py:generic-api-key:832
+
+# scripts/installation/test_install.py - not a value: systemctl option '--property=Environment'
+585682c100ea3f1a6cf2c3383df82989353b82c6:scripts/installation/test_install.py:generic-api-key:459
+
+# backend/tests/unit/test_billing_hardening_1027.py - made-up test value: STRIPE_SECRET_KEY set to 'sk_live_abc123' in the test
+6de9639f60ceb316b60bf73c005b739d4c5453a4:backend/tests/unit/test_billing_hardening_1027.py:generic-api-key:53
+
+# backend/deploy/admin-monitoring-maintenance.py - not a value: systemctl option '--property=MainPID'
+80f011d40c187afecdaaf84ee7aba6c188e835fc:backend/deploy/admin-monitoring-maintenance.py:generic-api-key:230
+
+# backend/tests/integration/test_cp08_credential_transactions.py - not a value: Python tuple unpacking of variable names in a fake Redis script
+8cb519267190a5db1034f777c1f517961403a5d5:backend/tests/integration/test_cp08_credential_transactions.py:generic-api-key:139
+
+# backend/tests/unit/test_bh2_webhook_signature_before_idempotency.py - made-up test value: webhook SECRET 'whsec_bh2_signature_before_idempotency' (named after the test)
+c5c4b852a3c7a6d0074b3b6303b50dabf1962593:backend/tests/unit/test_bh2_webhook_signature_before_idempotency.py:generic-api-key:27
+
+# backend/tests/unit/test_bh_auth_backend_login_mfa_lockout.py - made-up test value: login password 'pw-123456789' defined in the test
+c5c4b852a3c7a6d0074b3b6303b50dabf1962593:backend/tests/unit/test_bh_auth_backend_login_mfa_lockout.py:generic-api-key:59
+
+# backend/scripts/qualify_ag02_semantic.py - not a value: KEY_ENV holds the environment variable NAME 'AG02_GROQ_API_KEY'
+ebdc340b2761ab364cfb09ed00391638602ab284:backend/scripts/qualify_ag02_semantic.py:generic-api-key:29
+
+# docs/sessions/artifacts/ag06-react-dom/comment-only-proof.json - file checksum, recomputed: SHA-256 (LF) of Admin/frontend/src/lib/auth.tsx at commit e5a5b0e89c1e without its line-222 eslint-disable-next-line comment (the 'tested' state; comment-only-proof.json records removed_comment_lines=1)
+863c3882858f034a98ada3a73efd1961bf9c0ebd:docs/sessions/artifacts/ag06-react-dom/comment-only-proof.json:generic-api-key:3
+
+# docs/sessions/artifacts/ag06-react-dom/comment-only-proof.json - file checksum, recomputed: SHA-256 (LF) of Admin/frontend/src/lib/auth.tsx at commit e5a5b0e89c1e
+863c3882858f034a98ada3a73efd1961bf9c0ebd:docs/sessions/artifacts/ag06-react-dom/comment-only-proof.json:generic-api-key:4
+
+# docs/sessions/artifacts/ag06-react-dom/evidence.json - file checksum, recomputed: SHA-256 (LF) of Admin/frontend/src/lib/auth.tsx at commit e5a5b0e89c1e without its line-222 eslint-disable-next-line comment (the 'tested' state; comment-only-proof.json records removed_comment_lines=1)
+863c3882858f034a98ada3a73efd1961bf9c0ebd:docs/sessions/artifacts/ag06-react-dom/evidence.json:generic-api-key:103
+
+# docs/sessions/artifacts/ag06-react-dom/evidence.json - file checksum, recomputed: SHA-256 (LF) of Admin/frontend/src/lib/auth.tsx at commit e5a5b0e89c1e
+863c3882858f034a98ada3a73efd1961bf9c0ebd:docs/sessions/artifacts/ag06-react-dom/evidence.json:generic-api-key:108
+
+# docs/sessions/artifacts/crm-reference-hold/before.txt - made-up fixture id: the all-7s UUID in a crm_sync test log line
+07451cfc6bbf0b71f49d0e98dfaf24277702fe21:docs/sessions/artifacts/crm-reference-hold/before.txt:hubspot-api-key:16
+
+# docs/sessions/artifacts/crm-reference-hold/baseline.txt - made-up fixture id: the all-7s UUID in a crm_sync test log line
+07451cfc6bbf0b71f49d0e98dfaf24277702fe21:docs/sessions/artifacts/crm-reference-hold/baseline.txt:hubspot-api-key:16
+07451cfc6bbf0b71f49d0e98dfaf24277702fe21:docs/sessions/artifacts/crm-reference-hold/baseline.txt:hubspot-api-key:28
+
+# docs/sessions/artifacts/ag06-admin-receipts/run_backend.py - made-up test value: provider key env set to 'test_key' for a local evidence run
+b0cb768997495b9b80026d3dbeb40958d6a76a3d:docs/sessions/artifacts/ag06-admin-receipts/run_backend.py:generic-api-key:16
+b0cb768997495b9b80026d3dbeb40958d6a76a3d:docs/sessions/artifacts/ag06-admin-receipts/run_backend.py:generic-api-key:18
+b0cb768997495b9b80026d3dbeb40958d6a76a3d:docs/sessions/artifacts/ag06-admin-receipts/run_backend.py:generic-api-key:19
+
+# docs/production-readiness/execution-tracker.json - git commit id, resolves to commit 12b262435636 "Reject malformed authentication before storage and fail closed on verification o" (key api_auth_availability_commit)
+994a284723978f6b43d500d825c0b47b27729d57:docs/production-readiness/execution-tracker.json:generic-api-key:62
+
+# backend/tests/unit/test_billing_webhook_http.py - made-up test value: webhook SECRET 'synthetic-cp03-signing-secret' defined in the test
+9eb2ac8d49442619dbdd26235c67de264a2e8e79:backend/tests/unit/test_billing_webhook_http.py:generic-api-key:24
+
+# backend/tests/unit/test_admin_inbound_api.py - made-up test value: idempotency key '<action>-key-123' (an idempotency key, not a secret)
+c2fe07af5456ec88b9474b33dd3b6686069c3438:backend/tests/unit/test_admin_inbound_api.py:generic-api-key:126
+
+# backend/tests/unit/test_inbound_campaign_service.py - made-up test value: idempotency key '<action>-key-123' (an idempotency key, not a secret)
+c2fe07af5456ec88b9474b33dd3b6686069c3438:backend/tests/unit/test_inbound_campaign_service.py:generic-api-key:1506
+c2fe07af5456ec88b9474b33dd3b6686069c3438:backend/tests/unit/test_inbound_campaign_service.py:generic-api-key:1870
+
+# backend/tests/unit/test_prod_gate_stripe.py - made-up test value: STRIPE_SECRET_KEY set to 'sk_live_abc123' in the test
+84ea52ef0b1c4c2deb2ff391ef2d3c9a8a0f76a6:backend/tests/unit/test_prod_gate_stripe.py:generic-api-key:46
+84ea52ef0b1c4c2deb2ff391ef2d3c9a8a0f76a6:backend/tests/unit/test_prod_gate_stripe.py:generic-api-key:60
+
+# Talk-Leee/src/server/mfa.test.ts - public example: base32 of '12345678901234567890', the published TOTP/HOTP test secret of RFC 4226 App. D and RFC 6238 App. B
+1ea151a3e77e0e77f0fa76770ae2b4da64d5382d:Talk-Leee/src/server/mfa.test.ts:generic-api-key:15
+b37ec6277159fb7411861500a28022914e3775a9:Talk-Leee/src/server/mfa.test.ts:generic-api-key:15
+
+# Talk-Leee/src/lib/billing-mock-data.ts - made-up mock data: keyPrefix display value 'tlk_prod_' + 4 hex in the billing mock-data module (a 13-char prefix, not a key)
+1ea151a3e77e0e77f0fa76770ae2b4da64d5382d:Talk-Leee/src/lib/billing-mock-data.ts:generic-api-key:272
+1ea151a3e77e0e77f0fa76770ae2b4da64d5382d:Talk-Leee/src/lib/billing-mock-data.ts:generic-api-key:273
+1ea151a3e77e0e77f0fa76770ae2b4da64d5382d:Talk-Leee/src/lib/billing-mock-data.ts:generic-api-key:276
+b37ec6277159fb7411861500a28022914e3775a9:Talk-Leee/src/lib/billing-mock-data.ts:generic-api-key:272
+b37ec6277159fb7411861500a28022914e3775a9:Talk-Leee/src/lib/billing-mock-data.ts:generic-api-key:273
+b37ec6277159fb7411861500a28022914e3775a9:Talk-Leee/src/lib/billing-mock-data.ts:generic-api-key:276
+
+# backend/VERIFICATION_GUIDE.md - placeholder in documentation: CI example JWT_SECRET 'testsecret' + the digits 1234567890 repeated
+4bcbfd417127b40905b6b559b3ab0ba01fb4b752:backend/VERIFICATION_GUIDE.md:generic-api-key:395
+ab56968573bce527cc09810072191175777b3c68:backend/VERIFICATION_GUIDE.md:generic-api-key:395
+
+# backend/docs/TESTING_GUIDE.md - placeholder in documentation: curl example 'Authorization: Bearer YOUR_TOKEN' / 'YOUR_JWT_TOKEN'
+4e6133bc4908913d50f40f0113cc75a2aa597c22:backend/docs/TESTING_GUIDE.md:curl-auth-header:84
+4e6133bc4908913d50f40f0113cc75a2aa597c22:backend/docs/TESTING_GUIDE.md:curl-auth-header:88
+4e6133bc4908913d50f40f0113cc75a2aa597c22:backend/docs/TESTING_GUIDE.md:curl-auth-header:94
+4e6133bc4908913d50f40f0113cc75a2aa597c22:backend/docs/TESTING_GUIDE.md:curl-auth-header:101
+4e6133bc4908913d50f40f0113cc75a2aa597c22:backend/docs/TESTING_GUIDE.md:curl-auth-header:105
+4e6133bc4908913d50f40f0113cc75a2aa597c22:backend/docs/TESTING_GUIDE.md:curl-auth-header:114
+4e6133bc4908913d50f40f0113cc75a2aa597c22:backend/docs/TESTING_GUIDE.md:curl-auth-header:118
+4e6133bc4908913d50f40f0113cc75a2aa597c22:backend/docs/TESTING_GUIDE.md:curl-auth-header:122
+4e6133bc4908913d50f40f0113cc75a2aa597c22:backend/docs/TESTING_GUIDE.md:curl-auth-header:129
+4e6133bc4908913d50f40f0113cc75a2aa597c22:backend/docs/TESTING_GUIDE.md:curl-auth-header:133
+4e6133bc4908913d50f40f0113cc75a2aa597c22:backend/docs/TESTING_GUIDE.md:curl-auth-header:140
+4e6133bc4908913d50f40f0113cc75a2aa597c22:backend/docs/TESTING_GUIDE.md:curl-auth-header:144
+e083412124583add2b31c5e03a6871eba7ce4687:backend/docs/TESTING_GUIDE.md:curl-auth-header:84
+e083412124583add2b31c5e03a6871eba7ce4687:backend/docs/TESTING_GUIDE.md:curl-auth-header:88
+e083412124583add2b31c5e03a6871eba7ce4687:backend/docs/TESTING_GUIDE.md:curl-auth-header:94
+e083412124583add2b31c5e03a6871eba7ce4687:backend/docs/TESTING_GUIDE.md:curl-auth-header:101
+e083412124583add2b31c5e03a6871eba7ce4687:backend/docs/TESTING_GUIDE.md:curl-auth-header:105
+e083412124583add2b31c5e03a6871eba7ce4687:backend/docs/TESTING_GUIDE.md:curl-auth-header:114
+e083412124583add2b31c5e03a6871eba7ce4687:backend/docs/TESTING_GUIDE.md:curl-auth-header:118
+e083412124583add2b31c5e03a6871eba7ce4687:backend/docs/TESTING_GUIDE.md:curl-auth-header:122
+e083412124583add2b31c5e03a6871eba7ce4687:backend/docs/TESTING_GUIDE.md:curl-auth-header:129
+e083412124583add2b31c5e03a6871eba7ce4687:backend/docs/TESTING_GUIDE.md:curl-auth-header:133
+e083412124583add2b31c5e03a6871eba7ce4687:backend/docs/TESTING_GUIDE.md:curl-auth-header:140
+e083412124583add2b31c5e03a6871eba7ce4687:backend/docs/TESTING_GUIDE.md:curl-auth-header:144
+
+# backend/docs/api_endpoint_report.md - placeholder in documentation: curl example 'Authorization: Bearer YOUR_TOKEN' / 'YOUR_JWT_TOKEN'
+4e6133bc4908913d50f40f0113cc75a2aa597c22:backend/docs/api_endpoint_report.md:curl-auth-header:980
+e083412124583add2b31c5e03a6871eba7ce4687:backend/docs/api_endpoint_report.md:curl-auth-header:980
+
+# backend/docs/day_thirty_seven_vonage_pipeline.md - placeholder in documentation: curl example 'Authorization: Bearer YOUR_TOKEN' / 'YOUR_JWT_TOKEN'
+e083412124583add2b31c5e03a6871eba7ce4687:backend/docs/day_thirty_seven_vonage_pipeline.md:curl-auth-header:507
+
+# backend/tests/unit/test_api_endpoints.py - made-up test value: test default for SUPABASE_SERVICE_KEY, payload {iss:'test', role:'service_role'}, no exp, signature is the literal 'test_sig' (8 chars; an HS256 signature is 43), so it cannot verify against any project
+e083412124583add2b31c5e03a6871eba7ce4687:backend/tests/unit/test_api_endpoints.py:generic-api-key:17
+
+# backend/docs/project_overview.md - placeholder in documentation: only the standard public JWT header {alg:HS256,typ:JWT} followed by '...', no payload or signature
+e083412124583add2b31c5e03a6871eba7ce4687:backend/docs/project_overview.md:generic-api-key:670
+e083412124583add2b31c5e03a6871eba7ce4687:backend/docs/project_overview.md:generic-api-key:1066
+e083412124583add2b31c5e03a6871eba7ce4687:backend/docs/project_overview.md:generic-api-key:1067
+
+# backend/docs/project_overview.md - placeholder in documentation: refresh_token is 'v1.' + base64 of the timestamp 2026-01-21T15:30:00Z + '...'
+e083412124583add2b31c5e03a6871eba7ce4687:backend/docs/project_overview.md:generic-api-key:671
+
+# === 2026-12-01: documentation values compared with the values in use (6 fingerprints) ===
+# These six look like credentials and were therefore not cleared by reading alone. Each
+# was settled by a check on the production server on 30 Nov and 1 Dec 2026 that prints
+# names and yes or no only (no value): neither the signing secret nor the master key in
+# use there occurs anywhere in the history of this repository, the password in use for
+# the phone system's interface is not the "change me" default, and the application's
+# warning for a known default has not been logged. So none of the six is a credential in
+# use: they are documentation examples and lab defaults.
+# Backend Checklist.md - example signing secret in a checklist's settings block (two commits)
+ab56968573bce527cc09810072191175777b3c68:Backend Checklist.md:generic-api-key:374
+4bcbfd417127b40905b6b559b3ab0ba01fb4b752:Backend Checklist.md:generic-api-key:374
+# outputs/upgrades/DEPLOYMENT_GUIDE.md - example master key, the same as the guide's own example output (two commits)
+ab56968573bce527cc09810072191175777b3c68:outputs/upgrades/DEPLOYMENT_GUIDE.md:generic-api-key:260
+4bcbfd417127b40905b6b559b3ab0ba01fb4b752:outputs/upgrades/DEPLOYMENT_GUIDE.md:generic-api-key:260
+# MAKE_REAL_PBX_CALL_NOW.md - lab default for the phone system's interface, marked "local only, change me"
+02032f265b89c9123e000be3d6da73bda7959049:MAKE_REAL_PBX_CALL_NOW.md:curl-auth-user:139
+# telephony/docs/phase_3/day9.md - the repository's "change me" default for the phone system's interface
+02032f265b89c9123e000be3d6da73bda7959049:telephony/docs/phase_3/day9.md:curl-auth-user:161
+
+# === 2026-12-02: two comment lines of this file, as first committed (2 fingerprints) ===
+# The comments of two entries above first quoted the test code that the scan had matched,
+# and the scan matched the quotation again, in this file (commit 156a53c3). Both comments
+# were reworded in the next commit. The quoted text was a comparison with a time-zone name
+# and a tuple of variable names: not credentials.
+156a53c36819db9fcc19a00b641023a8ac7ef26a:.gitleaksignore:generic-api-key:2022
+156a53c36819db9fcc19a00b641023a8ac7ef26a:.gitleaksignore:generic-api-key:2043

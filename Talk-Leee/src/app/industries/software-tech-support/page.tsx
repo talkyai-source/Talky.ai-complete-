@@ -37,7 +37,7 @@ export default function SoftwareTechSupportIndustryPage() {
     "Setup and feature questions answered",
     "Requests captured for review",
     "Configured business hours",
-    "Consistent answers on every call",
+    "Answers from your support documents",
   ];
 
   const supportChallengeStats = [
@@ -93,7 +93,7 @@ export default function SoftwareTechSupportIndustryPage() {
     },
     {
       title: "Consistent Service",
-      description: "Give the same approved answers on every call.",
+      description: "Give the agent approved support documents to use when answering questions.",
     },
     {
       title: "Clear Limits",
@@ -311,7 +311,7 @@ export default function SoftwareTechSupportIndustryPage() {
 
         <section className="mt-14">
           <p className={eyebrowClassName}>A Better Way to Handle Customer Calls</p>
-          <h2 className={`mt-3 ${headingClassName}`}>Every Call Has a Purpose. AI Finds It.</h2>
+          <h2 className={`mt-3 ${headingClassName}`}>Capture the Reason for a Support Call</h2>
           <p className={bodyClassName}>
             When customers call, they shouldn&rsquo;t have to navigate endless menus or explain the same problem multiple
             times.

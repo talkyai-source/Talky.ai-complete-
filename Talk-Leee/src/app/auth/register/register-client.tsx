@@ -621,13 +621,13 @@ export default function RegisterClientPage({ onNavigate = navigate }: { onNaviga
                     <div className="rounded-lg border bg-card/50 p-4">
                         <div className="flex items-center gap-2 mb-2">
                             <PhoneCall className="h-4 w-4 text-primary" aria-hidden />
-                            <p className="text-sm font-medium">What you get</p>
+                            <p id="dashboard-steps-heading" className="text-sm font-medium">Getting started in your dashboard</p>
                         </div>
-                        <ul className="space-y-1.5 text-xs text-muted-foreground leading-relaxed">
-                            <li>AI voice agents for outbound campaigns and inbound reception</li>
-                            <li>Live appointment booking with calendar and email confirmations</li>
-                            <li>Campaigns, analytics, call recordings, and transcripts</li>
-                            <li>CRM integration and developer API access</li>
+                        <ul aria-labelledby="dashboard-steps-heading" className="space-y-1.5 text-xs text-muted-foreground leading-relaxed">
+                            <li>Choose a paid plan or buy prepaid AI minutes in Billing.</li>
+                            <li>Check your phone line and caller ID in Settings.</li>
+                            <li>Draft an outbound campaign and add contacts you have permission to call.</li>
+                            <li>After a call, review its outcome and available recordings in Call History.</li>
                         </ul>
                         <Link
                             href="/terms"

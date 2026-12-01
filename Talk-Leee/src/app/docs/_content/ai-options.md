@@ -1,6 +1,6 @@
 AI Options controls account-level AI and voice settings available to your Talk-Lee agents.
 
-![The pipeline mode selector, offering a standard pipeline or realtime speech-to-speech](/docs/ai-options-01-pipeline-mode.webp)
+![Pipeline Mode with Standard Pipeline selected and Realtime marked unavailable](/docs/ai-options-01-pipeline-mode.webp)
 
 Depending on your plan and permissions, settings can include:
 

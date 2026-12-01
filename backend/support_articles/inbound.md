@@ -1,20 +1,15 @@
 Inbound allows Talk-Lee to answer incoming calls with an AI agent when inbound calling is enabled for your account.
 
-![The inbound campaigns list](/docs/inbound-01-list.webp)
+![Inbound Campaigns with New inbound campaign, the account-wide inbound switch, search and status filters](/docs/inbound-01-list.webp)
 
 ## Typical setup flow
 
-1. Open **Inbound Campaigns**.
-2. Create or select an inbound campaign.
-3. Choose the AI role, such as receptionist or customer support.
-4. Configure the greeting and objective.
-5. Select the voice.
-6. Add the relevant knowledge base.
-7. Configure the approved actions: on an incoming call the agent can take a message, note a callback request for your team or send a follow-up email, and it can transfer the call when it is set up.
-8. Connect the required telephone number or SIP line.
-9. Run test calls before real callers use the number.
+1. Open **Inbound Campaigns**. If your role can create campaigns and assign numbers, select **New inbound campaign**.
+2. In the first step, set up the campaign and its AI agent. Choose **AI Receptionist** or **Customer Support**, set the greeting and voice, and add your approved information to the Knowledge Base.
+3. In the second step, set the verified number and SIP trunk, who speaks first, business hours and the fallback for calls outside those hours.
+4. Review readiness before activating the number. Once activated, calls to that number follow the saved configuration.
 
-![An inbound campaign's overview, showing its number, name, AI campaign, SIP trunk, opening mode and timezone, with the server readiness checks and the after-hours and recording policy](/docs/inbound-02-setup.webp)
+![The New Inbound Campaign wizard, showing Campaign & agent followed by Number & routing, with AI Receptionist selected](/docs/inbound-02-setup.webp)
 
 ## Managing inbound campaigns
 

@@ -49,13 +49,13 @@ afterEach(() => {
     window.localStorage.clear();
 });
 
-test("becoming low creates one Low minutes notification with the Billing label and figures", async () => {
+test("becoming low creates one Low AI minutes notification with the Billing label and figures", async () => {
     stubBalance(balance(12));
     mount();
-    await waitFor(() => assert.deepEqual(titles(), ["Low minutes"]));
+    await waitFor(() => assert.deepEqual(titles(), ["Low AI minutes"]));
     const item = items()[0];
     assert.equal(item.type, "warning");
-    assert.equal(item.message, "Minutes remaining: 12 / 100");
+    assert.equal(item.message, "AI minutes remaining: 12 / 100");
     assert.equal(notificationsStore.getSnapshot().toasts.some((toast) => toast.id === item.id), true);
     assert.deepEqual(JSON.parse(window.localStorage.getItem(seenKey())!), ["low"]);
 });
@@ -63,16 +63,16 @@ test("becoming low creates one Low minutes notification with the Billing label a
 test("no second notification while minutes stay low, including after a reload and in a second tab", async () => {
     stubBalance(balance(12));
     const first = mount();
-    await waitFor(() => assert.deepEqual(titles(), ["Low minutes"]));
+    await waitFor(() => assert.deepEqual(titles(), ["Low AI minutes"]));
     stubBalance(balance(9));
     await act(async () => { await first.qc.invalidateQueries({ queryKey: ["low-minutes-alerts"] }); });
     await waitRequested(2);
-    assert.deepEqual(titles(), ["Low minutes"]);
+    assert.deepEqual(titles(), ["Low AI minutes"]);
     // Reload: a fresh observer over the same saved account state.
     first.unmount();
     mount();
     await waitRequested(3);
-    assert.deepEqual(titles(), ["Low minutes"]);
+    assert.deepEqual(titles(), ["Low AI minutes"]);
     // Second tab: another store over the same browser storage sees the marker.
     const otherTab = new NotificationsStore();
     otherTab.setIdentity(A);
@@ -83,15 +83,15 @@ test("no second notification while minutes stay low, including after a reload an
 test("minutes that stop being low and become low again notify once more", async () => {
     stubBalance(balance(12));
     const { qc } = mount();
-    await waitFor(() => assert.deepEqual(titles(), ["Low minutes"]));
+    await waitFor(() => assert.deepEqual(titles(), ["Low AI minutes"]));
     stubBalance(balance(80));
     await act(async () => { await qc.invalidateQueries({ queryKey: ["low-minutes-alerts"] }); });
     await waitFor(() => assert.equal(window.localStorage.getItem(seenKey()), "[]"));
-    assert.deepEqual(titles(), ["Low minutes"]);
+    assert.deepEqual(titles(), ["Low AI minutes"]);
     stubBalance(balance(10));
     await act(async () => { await qc.invalidateQueries({ queryKey: ["low-minutes-alerts"] }); });
-    await waitFor(() => assert.deepEqual(titles(), ["Low minutes", "Low minutes"]));
-    assert.equal(items()[0].message, "Minutes remaining: 10 / 100");
+    await waitFor(() => assert.deepEqual(titles(), ["Low AI minutes", "Low AI minutes"]));
+    assert.equal(items()[0].message, "AI minutes remaining: 10 / 100");
 });
 
 test("an unlimited plan is never low", async () => {
@@ -113,14 +113,14 @@ test("the warning category setting is respected: disabled means history only, no
     notificationsStore.setCategory("warning", { enabled: false });
     stubBalance(balance(12));
     mount();
-    await waitFor(() => assert.deepEqual(titles(), ["Low minutes"]));
+    await waitFor(() => assert.deepEqual(titles(), ["Low AI minutes"]));
     assert.deepEqual(notificationsStore.getSnapshot().toasts, []);
 });
 
-test("the badge clears after reading a Low minutes notification, on reload and in a second tab", async () => {
+test("the badge clears after reading a Low AI minutes notification, on reload and in a second tab", async () => {
     stubBalance(balance(12));
     mount();
-    await waitFor(() => assert.deepEqual(titles(), ["Low minutes"]));
+    await waitFor(() => assert.deepEqual(titles(), ["Low AI minutes"]));
     assert.equal(unread(), 1);
     notificationsStore.markRead(items()[0].id);
     assert.equal(unread(), 0);

@@ -681,7 +681,7 @@ export function TestAgentButton({
                     </label>
 
                     <p className="pt-1 text-xs text-muted-foreground">
-                        Your microphone is used only for this test. Nothing is dialed and no plan minutes are used.
+                        Your microphone is used only for this test. Nothing is dialed and no AI minutes are used.
                     </p>
                 </div>
             </Modal>

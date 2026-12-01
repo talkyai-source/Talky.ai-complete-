@@ -110,7 +110,7 @@ export default function AutomatedLeadQualificationUseCasePage() {
     {
       number: "03",
       title: "Call logging",
-      description: "On the Business plan, connect HubSpot or Salesforce and finished calls can be logged there.",
+      description: "With a Business plan or prepaid AI minutes, you can log completed calls to a connected HubSpot or Salesforce account when call logging is enabled.",
     },
     {
       number: "04",
@@ -166,7 +166,7 @@ export default function AutomatedLeadQualificationUseCasePage() {
     },
     {
       question: "Can we log calls in HubSpot or Salesforce?",
-      answer: "On the Business plan, connect HubSpot or Salesforce and finished calls can be logged there.",
+      answer: "With a Business plan or prepaid AI minutes, you can log completed calls to a connected HubSpot or Salesforce account when call logging is enabled.",
     },
     {
       question: "Is this suited for B2B lead qualification specifically?",

@@ -387,7 +387,7 @@ export default function SettingsPage() {
                                                     <div className="mt-0.5 text-foreground">{user.role}</div>
                                                 </div>
                                                 <div>
-                                                    <div className="font-semibold text-muted-foreground">Minutes remaining</div>
+                                                    <div className="font-semibold text-muted-foreground">AI minutes remaining</div>
                                                     <div className="mt-0.5 text-foreground tabular-nums">
                                                         {remainingMinutesLabel(user)}
                                                     </div>

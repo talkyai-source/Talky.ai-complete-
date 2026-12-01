@@ -30,13 +30,31 @@ afterEach(() => {
     mock.restoreAll();
 });
 
-function mount(initialInterval?: "month" | "year") {
+function mount(initialInterval?: "month" | "year", preferredPlan?: "basic" | "business", offers = [plan]) {
     permissionsClient.request = (async () => ({ permissions: ["billing:read", "billing:update", "billing:admin"] })) as typeof permissionsClient.request;
     env.NEXT_PUBLIC_API_BASE_URL = "https://backend.example/api/v1";
-    api.request = (async (opts: { path: string }) => (opts.path.includes("/billing/plans") ? [plan] : opts.path.includes("/billing/subscription") ? emptySubscription : {})) as typeof api.request;
-    return renderWithQueryClient(<BillingPlanSelector scope="tenant-a:user-a" initialInterval={initialInterval} />);
+    api.request = (async (opts: { path: string }) => (opts.path.includes("/billing/plans") ? offers : opts.path.includes("/billing/subscription") ? emptySubscription : {})) as typeof api.request;
+    return renderWithQueryClient(<BillingPlanSelector scope="tenant-a:user-a" preferredPlan={preferredPlan} initialInterval={initialInterval} />);
 }
 const selected = () => (screen.getAllByRole("radio") as HTMLInputElement[]).find((radio) => radio.checked)?.value;
+
+test("a requested annual plan cannot silently turn into a different plan or a monthly offer", async () => {
+    const basic = { ...plan, id: "basic", name: "Basic", price_options: [monthly] };
+    const business = { ...plan, id: "business", name: "Business" };
+    mount("year", "basic", [basic, business]);
+    await screen.findByText("No approved offer for this interval");
+    assert.equal(selected(), "year");
+    assert.equal((screen.getByRole("button", { name: "Select Basic" }) as HTMLButtonElement).disabled, true);
+    assert.equal(screen.queryByRole("button", { name: "Select Business" }), null);
+    assert.ok(screen.getByRole("link", { name: "View all plans" }));
+});
+
+test("when a customer cannot buy the requested plan the selector explains why and offers the catalogue", async () => {
+    mount("month", "business");
+    await screen.findByText("The Business plan is unavailable for this account.");
+    assert.equal(screen.queryByRole("button", { name: "Select Starter" }), null);
+    assert.ok(screen.getByRole("link", { name: "View all plans" }));
+});
 
 test("W2-T15 the addresses ?interval=month and ?interval=year name the period; anything else names none", () => {
     assert.equal(parseBillingInterval("month"), "month");

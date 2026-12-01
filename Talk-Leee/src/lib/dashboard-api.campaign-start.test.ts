@@ -17,8 +17,8 @@ function refusal(details: unknown): Error & { details?: unknown } {
 
 test("the server's own out-of-minutes sentence is what the user is shown", () => {
     const message =
-        "You've used all 500 of your plan minutes this month (500 used). " +
-        "Add minutes or upgrade your plan to start campaigns.";
+        "You're out of AI minutes. You used 500 AI minutes in the current usage period. " +
+        "Open Billing to check your balance and available purchase options. Included AI minutes renew monthly on an active subscription.";
     const shown = campaignStartErrorMessage(
         refusal({
             error: "out_of_minutes",

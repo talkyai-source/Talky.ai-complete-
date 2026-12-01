@@ -1,4 +1,5 @@
 import { expect, test, type APIRequestContext, type Locator, type Page, type Route } from "@playwright/test";
+import { CATALOG, PRICE_IDS, PUBLIC_CATALOG_READS } from "./support/public-pricing";
 import { E2E_AUTH_TOKEN, E2E_PERMISSIONS, E2E_USER, mockApi, mockDashboardApi, signInAsE2eUser } from "./support/session";
 
 /*
@@ -66,42 +67,6 @@ const SESSION_ID = "cs_test_conversion_0001";
 // approvedCheckoutUrl (src/lib/billing-purchase.ts:82-87) accepts only https://checkout.stripe.com.
 const CHECKOUT_URL = `https://checkout.stripe.com/c/pay/${SESSION_ID}`;
 
-type PriceOption = {
-    id: string; kind: "stripe"; interval: "month" | "year"; interval_count: 1; amount_minor: number;
-    currency: "usd"; currency_exponent: 2; active: true; checkout_available: true; unavailable_reason: null;
-};
-function option(id: string, interval: "month" | "year", amount: number): PriceOption {
-    return {
-        id, kind: "stripe", interval, interval_count: 1, amount_minor: amount, currency: "usd", currency_exponent: 2,
-        active: true, checkout_available: true, unavailable_reason: null,
-    };
-}
-
-// The plan ids and names the pricing page shows (src/app/pricing/catalog.ts:21-22). The four price ids differ, so a
-// request that names the wrong plan or the wrong period is told apart by its price_option_id alone.
-const BASIC_MONTH = "11111111-1111-4111-8111-111111111101";
-const BASIC_YEAR = "11111111-1111-4111-8111-111111111102";
-const BUSINESS_MONTH = "22222222-2222-4222-8222-222222222201";
-const BUSINESS_YEAR = "22222222-2222-4222-8222-222222222202";
-const PRICE_IDS = {
-    Basic: { month: BASIC_MONTH, year: BASIC_YEAR },
-    Business: { month: BUSINESS_MONTH, year: BUSINESS_YEAR },
-} as const;
-
-/* GET /billing/plans: BillingCatalog (src/lib/billing-purchase.ts:21; rows built in BE/domain/services/billing_catalog.py). */
-const CATALOG = [
-    {
-        id: "basic", name: "Basic", description: "For a first calling team", minutes: 300, concurrent_calls: 3,
-        features: ["Outbound campaigns"], popular: false, billing_mode: "live",
-        price_options: [option(BASIC_MONTH, "month", 9900), option(BASIC_YEAR, "year", 98600)],
-    },
-    {
-        id: "business", name: "Business", description: "For a larger team", minutes: 1000, concurrent_calls: 10,
-        features: ["Outbound campaigns", "CRM connectors"], popular: true, billing_mode: "live",
-        price_options: [option(BUSINESS_MONTH, "month", 29900), option(BUSINESS_YEAR, "year", 297800)],
-    },
-];
-
 /* POST /auth/signup/complete and POST /auth/login: AuthTokenResponse (BE/api/v1/endpoints/auth/schemas.py:47-60). */
 const TOKEN_ANSWER = {
     access_token: E2E_AUTH_TOKEN,
@@ -123,11 +88,11 @@ const TOKEN_ANSWER = {
  * (src/components/auth/legal-acceptance.tsx:62). Everything else is a 401 until
  * the account exists, like a server that has no session for this browser.
  */
-const PUBLIC_READS = new Set(["/plans/payg", "/auth/legal-versions"]);
+const PUBLIC_READS = new Set([...PUBLIC_CATALOG_READS.map(read => read.path), "/auth/legal-versions"]);
 
 /* What the signed-in pages read once the account exists (same shapes as ./journey-billing.spec.ts). */
 const TENANT_READS = [
-    { path: "/plans/payg", body: { packages: [{ code: "payg_125", minutes: 125, price_cents: 5000, currency: "usd", currency_exponent: 2 }] } },
+    ...PUBLIC_CATALOG_READS,
     { path: "/auth/legal-versions", body: { required: false, terms_version: null, privacy_version: null } },
     { path: "/billing/plans", body: CATALOG },
     {
@@ -323,7 +288,7 @@ async function openHeader(page: Page): Promise<Locator> {
 async function expectOkPage(page: Page, url: string) {
     const target = new URL(url);
     target.hash = "";
-    const response = await page.request.get(target.toString(), { maxRedirects: 0 });
+    const response = await page.request.get(target.toString(), { maxRedirects: 0, maxRetries: 1 });
     expect(response.status(), `${target.pathname} answers 200 with no redirect`).toBe(200);
 }
 
@@ -439,9 +404,16 @@ for (const viewport of VIEWPORTS) {
 
         /* ---- T2 Sign Up / Get Started ---- */
 
-        // The header has no sign-up link at all (navbar.tsx:134-141 menu items, :444 Login, :467 Book a Demo): a missing control, reported as a finding.
-        test.fixme("W9a-T2 the header Sign Up / Get Started link reaches the sign-up page", async () => {
-            // Needs a product change: navbar.tsx offers Login and Book a Demo only, so there is nothing to press.
+        test("W9a-T2 header Login then Create an account opens the signup form", async ({ page }) => {
+            await installBackend(page, { signedIn: false });
+            const navigations = recordNavigations(page);
+            await page.goto("/pricing/", { waitUntil: "domcontentloaded" });
+            const header = await openHeader(page);
+            await header.getByRole("link", { name: "Login", exact: true }).click();
+            await expectSignInPage(page, navigations);
+            await page.getByRole("link", { name: "Create an account", exact: true }).click();
+            await expectSignUpPage(page);
+            await expect(page.getByLabel("Work Email")).toBeEditable();
         });
 
         test("W9a-T2 the hero Get Started button reaches the sign-up page", async ({ page }) => {
@@ -471,7 +443,7 @@ for (const viewport of VIEWPORTS) {
                     // The plan button (plan-cta.tsx:49 label "Select <plan>"): signed out, it opens sign-up carrying the plan page.
                     await page.getByRole("link", { name: `Select ${planName}`, exact: true }).click();
                     await expectSignUpPage(page);
-                    expect(nextOf(page)).toBe(`/billing/plans/?interval=${interval}`);
+                    expect(nextOf(page)).toBe(`/billing/plans/?interval=${interval}&plan=${planName.toLowerCase()}`);
 
                     await signUpThroughTheForm(page);
 
@@ -479,6 +451,7 @@ for (const viewport of VIEWPORTS) {
                     await page.waitForURL((url) => samePath(url.pathname, "/billing/plans"));
                     expect(new URL(page.url()).searchParams.get("interval")).toBe(interval);
                     await expectPlansPage(page, interval);
+                    await expect(page.getByRole("button", { name: planName === "Basic" ? "Select Business" : "Select Basic", exact: true })).toHaveCount(0);
                     expect(backend.signupCompletes).toEqual([{ email: E2E_USER.email, code: "123456", password: PASSWORD, confirm_password: PASSWORD }]);
 
                     // That plan's button sends a checkout request naming THAT plan and period, and nothing else is bought.
@@ -515,10 +488,10 @@ for (const viewport of VIEWPORTS) {
             const navigations = recordNavigations(page);
 
             const checks = [
-                { label: "Select Basic", interval: "year", href: "/billing/plans/?interval=year" },
-                { label: "Select Business", interval: "year", href: "/billing/plans/?interval=year" },
-                { label: "Select Basic", interval: "month", href: "/billing/plans/?interval=month" },
-                { label: "Select Business", interval: "month", href: "/billing/plans/?interval=month" },
+                { label: "Select Basic", interval: "year", href: "/billing/plans/?interval=year&plan=basic" },
+                { label: "Select Business", interval: "year", href: "/billing/plans/?interval=year&plan=business" },
+                { label: "Select Basic", interval: "month", href: "/billing/plans/?interval=month&plan=basic" },
+                { label: "Select Business", interval: "month", href: "/billing/plans/?interval=month&plan=business" },
                 { label: "Buy minutes", interval: null, href: "/billing/" },
             ] as const;
 

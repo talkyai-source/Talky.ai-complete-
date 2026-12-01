@@ -5,7 +5,7 @@ const steps = [
     {
         title: "Choose your plan",
         href: "/billing",
-        description: "Calls need a paid plan or Pay as you go minutes. Choose in Billing, then check your minutes.",
+        description: "In Billing, choose a paid plan or Pay as you go and check your AI minute balance.",
     },
     {
         title: "Connect your calling route",

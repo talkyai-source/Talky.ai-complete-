@@ -61,7 +61,7 @@ async function mount() {
     mock.method(extendedApi, "getCallAnalytics", async () => ({ series: [] }));
     mock.method(extendedApi, "getCallAnalyticsByCampaign", async () => ({ campaigns: [] }));
     render(<AppRouterContext.Provider value={router}><Page /></AppRouterContext.Provider>);
-    await waitFor(() => assert.equal(headings().includes("Minutes Usage"), true), { timeout: SLOW });
+    await waitFor(() => assert.equal(headings().includes("AI minute usage"), true), { timeout: SLOW });
 }
 
 test("FX3b 1.1: the call-volume and success-rate cards are named for their content", async () => {

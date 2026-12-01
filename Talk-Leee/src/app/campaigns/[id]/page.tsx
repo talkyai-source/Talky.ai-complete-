@@ -226,7 +226,7 @@ function CampaignDetailScope({ campaignId }: { campaignId: string }) {
         router.push(`/campaigns/${result.campaign.id}`);
     });
 
-    // Out of plan minutes ⇒ the backend will 402 a Start, so we disable the
+    // Out of AI minutes ⇒ the backend will 402 a Start, so we disable the
     // button up front and explain why. `unlimited` plans are never blocked.
     const outOfMinutes = !!minutes && !minutes.unlimited && minutes.exhausted;
     const dialBlock = dialBlockFor(
@@ -410,7 +410,7 @@ function CampaignDetailScope({ campaignId }: { campaignId: string }) {
 
     function handleStartClick() {
         if (!campaign || !readiness.ready) return;
-        // Out of plan minutes — don't even open the modal; the backend
+        // Out of AI minutes — don't even open the modal; the backend
         // would 402 anyway. The banner above the button explains why.
         if (outOfMinutes) {
             setStartError(outOfMinutesText(minutes));
@@ -577,7 +577,7 @@ function CampaignDetailScope({ campaignId }: { campaignId: string }) {
                                 control that consumes them. Amber when low, red at 0. */}
                             {minutes && !minutes.unlimited && (
                                 <span
-                                    title={`${minutes.used_minutes} of ${minutes.allocated} plan minutes used this month`}
+                                    title={`${minutes.used_minutes} AI minutes used in the current usage period`}
                                     className={`hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-sm font-medium border ${
                                         outOfMinutes
                                             ? "bg-red-500/10 text-red-600 dark:text-red-400 border-red-500/20"
@@ -587,7 +587,7 @@ function CampaignDetailScope({ campaignId }: { campaignId: string }) {
                                     }`}
                                 >
                                     <Clock className="w-3.5 h-3.5" />
-                                    {minutes.remaining_minutes} min left
+                                    {minutes.remaining_minutes} AI minutes left
                                 </span>
                             )}
                             <TestAgentButton
@@ -611,7 +611,7 @@ function CampaignDetailScope({ campaignId }: { campaignId: string }) {
                                 <Button
                                     onClick={handleStartClick}
                                     disabled={actionLoading || outOfMinutes || !readiness.ready}
-                                    title={outOfMinutes ? "Out of plan minutes — add minutes to start" : undefined}
+                                    title={outOfMinutes ? "Out of AI minutes — add AI minutes to start" : undefined}
                                 >
                                     <Play className="w-4 h-4" />
                                     {campaignStartLabel(campaign.status)}
@@ -673,11 +673,10 @@ function CampaignDetailScope({ campaignId }: { campaignId: string }) {
                             <AlertTriangle className="w-5 h-5 text-red-500 shrink-0 mt-0.5" />
                             <div className="text-sm">
                                 <p className="font-medium text-red-600 dark:text-red-400">
-                                    Out of plan minutes
+                                    Out of AI minutes
                                 </p>
                                 <p className="text-muted-foreground mt-0.5">
-                                    You&apos;ve used {minutes?.used_minutes} of your {minutes?.allocated} monthly
-                                    minutes. Campaigns can&apos;t be started until you add minutes or upgrade your plan.
+                                    {outOfMinutesText(minutes)}
                                 </p>
                             </div>
                         </div>

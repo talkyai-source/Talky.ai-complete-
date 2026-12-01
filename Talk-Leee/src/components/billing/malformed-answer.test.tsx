@@ -36,7 +36,7 @@ function zodError(): unknown {
     throw new Error("the schema accepted a malformed answer");
 }
 
-test("a malformed minute balance shows the default message under 'Your minute balance did not load.', never the validation dump", async () => {
+test("a malformed minute balance shows the default message under 'Your AI minute balance did not load.', never the validation dump", async () => {
     globalThis.fetch = async (input) => {
         const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
         const path = new URL(url).pathname;
@@ -49,7 +49,7 @@ test("a malformed minute balance shows the default message under 'Your minute ba
     const result = renderWithQueryClient(<AuthProvider><SearchParamsContext.Provider value={new URLSearchParams("")}><TopupCard /></SearchParamsContext.Provider></AuthProvider>);
     clients.push(result.qc);
 
-    const heading = await screen.findByText("Your minute balance did not load.", undefined, { timeout: 15_000 });
+    const heading = await screen.findByText("Your AI minute balance did not load.", undefined, { timeout: 15_000 });
     const box = heading.closest('[role="alert"]') as HTMLElement;
     assert.match(box.textContent ?? "", new RegExp(ERROR_STATE_DEFAULT_MESSAGE.replace(".", "\\.")));
     assert.doesNotMatch(box.textContent ?? "", DUMP);

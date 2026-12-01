@@ -147,7 +147,7 @@ export default function MarketingAutomationIndustryPage() {
   const connectors = [
     {
       title: "CRM Connectors",
-      description: "Calls are logged to HubSpot or Salesforce once you connect one (Business plan).",
+      description: "You can log calls to a connected HubSpot or Salesforce account with a Business plan or prepaid AI minutes when call logging is enabled.",
     },
     {
       title: "Google Calendar",
@@ -180,7 +180,7 @@ export default function MarketingAutomationIndustryPage() {
         "Every conversation follows your qualification criteria, collecting details like budget, timeline, service needs, and buying intent before deciding the next step.",
     },
     {
-      title: "Request Every Callback",
+      title: "Record Callback Requests",
       description:
         "Prospects who want to talk to your team are recorded as callback requests, so your team can reply at a time that suits them.",
     },
@@ -210,7 +210,7 @@ export default function MarketingAutomationIndustryPage() {
     {
       question: "Does it connect to my CRM?",
       answer:
-        "It connects one HubSpot and one Salesforce account and logs calls there (Business plan). Other CRM systems are not connected in this release.",
+        "You can connect one HubSpot account and one Salesforce account. With a Business plan or prepaid AI minutes, you can log calls to the connected CRM when call logging is enabled. Other CRM systems are not connected in this release.",
     },
     {
       question: "How does AI marketing lead qualification work?",
@@ -405,8 +405,7 @@ export default function MarketingAutomationIndustryPage() {
         <section className="mt-14">
           <h2 className={headingClassName}>How It Works</h2>
           <p className={bodyClassName}>
-            From the first conversation to the follow-up, every call is automated to help your agency
-            capture, qualify, and convert more leads.
+            Choose the questions your agent asks and review each prospect&rsquo;s answers and callback requests after the call.
           </p>
           <div className="mt-8 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
             {howItWorks.map((item) => (

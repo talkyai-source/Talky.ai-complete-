@@ -184,7 +184,7 @@ function BarChart({
                                 <div className="space-y-1">
                                     <div className="text-sm font-black text-gray-900">{item.label}</div>
                                     <div className="flex items-center justify-between gap-6 text-sm">
-                                        <span className="text-gray-700 font-semibold">Minutes</span>
+                                        <span className="text-gray-700 font-semibold">{yLabel}</span>
                                         <span className="tabular-nums font-black text-gray-900">{item.value.toLocaleString()}</span>
                                     </div>
                                     <div className="text-xs font-semibold text-gray-600">Share: {pct}%</div>
@@ -202,7 +202,7 @@ function BarChart({
                                     }}
                                     tabIndex={0}
                                     role="img"
-                                    aria-label={`${item.label}: ${item.value} minutes`}
+                                    aria-label={`${item.label}: ${item.value} ${yLabel}`}
                                     onFocus={(e) => {
                                         const rect = (e.currentTarget as unknown as SVGGElement).getBoundingClientRect();
                                         tooltip.show(rect.left + rect.width / 2, rect.top + rect.height / 2, content);
@@ -455,9 +455,9 @@ export function PartnerAnalyticsClient({ partnerId }: { partnerId: string }) {
     return (
         <div className="space-y-6">
             <BarChart
-                title="Minutes Per Sub-Tenant"
-                subtitle="Total minutes consumed by each sub-tenant (aggregated)."
-                yLabel="Minutes"
+                title="AI minutes per sub-tenant"
+                subtitle="Total AI minutes consumed by each sub-tenant (aggregated)."
+                yLabel="AI minutes"
                 items={minutesItems}
             />
 
@@ -474,9 +474,9 @@ export function PartnerAnalyticsClient({ partnerId }: { partnerId: string }) {
 
             <LineChart
                 title="Daily Usage Trends"
-                subtitle="Total minutes consumed per day (aggregated)."
+                subtitle="Total AI minutes consumed per day (aggregated)."
                 xLabel="Date"
-                yLabel="Minutes"
+                yLabel="AI minutes"
                 points={dailyItems}
                 highlightMax={false}
                 lineColor="rgba(59,130,246,0.92)"

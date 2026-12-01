@@ -210,10 +210,11 @@ test("qualification answers are not described as a field the customer chooses", 
 test("pages avoid unmeasured availability, scoring and scale claims", () =>
     sourceCheck(/24\/7|around the clock|never miss|within seconds|human-like|can't tell|appointment (?:scheduling|booking)|interview scheduling|lead scoring|multilingual|crawl|at scale/i));
 
-test("sentences naming HubSpot or Salesforce state the Business plan", () => {
+test("use-case descriptions of HubSpot or Salesforce include Business and prepaid eligibility", () => {
     for (const { route, sentence } of pageStatements()) {
         if (sentence.endsWith("?") || !/HubSpot|Salesforce/.test(sentence) || !/\s/.test(sentence)) continue;
-        assert.match(sentence, /Business plan/, `${route}: ${sentence}`);
+        assert.match(sentence, /Business plan/i, `${route}: ${sentence}`);
+        assert.match(sentence, /prepaid AI minutes/i, `${route}: ${sentence}`);
     }
 });
 

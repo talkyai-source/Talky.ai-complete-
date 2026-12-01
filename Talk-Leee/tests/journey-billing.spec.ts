@@ -176,7 +176,7 @@ test("a signed-in customer opens Billing, opens the plans and is sent to the che
 
     // The plan the server offers, at the server's own price (billing-plan-selector.tsx:85-87).
     await expect(page.getByText("$49.00 / month")).toBeVisible();
-    await expect(page.getByText("Monthly included allowance: 500 minutes")).toBeVisible();
+    await expect(page.getByText("Monthly included allowance: 500 AI minutes")).toBeVisible();
 
     await page.getByRole("button", { name: `Select ${PLAN.name}` }).click();
 

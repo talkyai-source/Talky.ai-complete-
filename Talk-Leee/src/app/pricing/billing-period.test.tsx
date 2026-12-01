@@ -8,9 +8,7 @@ import { ensureDom } from "@/test-utils/dom";
 ensureDom();
 afterEach(() => cleanup());
 
-// The pricing cards hide the unselected price block with CSS keyed on this
-// data attribute. Both blocks must always be in the markup, annual must be the
-// first-paint state, and the control must be a real switch that reports it.
+// The pricing cards and plan links share this switch, with annual selected first.
 test("BillingPeriod starts on annual and exposes the period as a data attribute", () => {
   render(
     <BillingPeriod>

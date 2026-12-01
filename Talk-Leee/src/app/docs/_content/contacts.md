@@ -1,10 +1,10 @@
-The Contacts area is used to manage people who may be called by campaigns.
+Contacts lists the people an outbound campaign may call. You can add, import, edit or remove contacts if your role can update the campaign.
 
 ## Open Contacts
 
 1. Select **Contacts**.
 2. Choose the relevant campaign or contact list when required.
-3. Use search to locate a contact.
+3. Use **Search by phone number** to locate a contact.
 
 ![The contacts list, showing three contacts with their companies and numbers](/docs/contacts-01-list.webp)
 
@@ -15,18 +15,18 @@ The Contacts area is used to manage people who may be called by campaigns.
 3. Choose **Upload CSV** or **Add more contacts**.
 
    ![The CSV upload panel, with a link to download a template](/docs/contacts-02-csv-upload.webp)
-4. If needed, select **Download a sample file** to get a CSV with the right columns and two example rows.
-5. Choose the CSV file.
+4. If needed, select **Download sample CSV** to get a CSV with the right columns and two example rows.
+5. For numbers without a country code, choose **Default country**. Then choose the CSV file.
 6. Review the import preview and any validation errors.
 7. Complete **Permission to call these contacts** (see below).
-8. Select **Upload Contacts**.
+8. Select the upload button. It shows the number of valid contacts, for example **Upload 2 contacts**.
 9. Review the import results.
 
    ![An import summary, listing the rows imported and the rows that could not be](/docs/contacts-03-import-result.webp)
 
 Talk-Lee reports successfully imported rows and rows that could not be imported.
 
-Contact uploads are unlimited on all plans.
+Each CSV can contain up to 50,000 rows and must be 10 MB or smaller.
 
 ## Add one contact
 

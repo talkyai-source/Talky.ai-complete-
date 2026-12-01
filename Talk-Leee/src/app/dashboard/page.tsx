@@ -1419,17 +1419,17 @@ export default function DashboardPage() {
     const minutesRemainingText = minutesPresentation.remainingText;
     const minutesTooltipContent = (
         <div className="space-y-2">
-            <div className="text-sm font-black text-gray-900">Minutes usage</div>
+            <div className="text-sm font-black text-gray-900">AI minute usage</div>
             <div className="space-y-1.5">
                 <div className="flex items-center justify-between gap-6">
-                    <span className="text-emerald-700 font-bold">Used minutes</span>
+                    <span className="text-emerald-700 font-bold">AI minutes used</span>
                     <span className="tabular-nums font-black text-gray-900">
                         {minutesUsedText}{" "}
                         <span className="text-gray-600 font-semibold">{minutesPresentation.percentText}</span>
                     </span>
                 </div>
                 <div className="flex items-center justify-between gap-6">
-                    <span className="text-gray-700 font-bold">Remaining minutes</span>
+                    <span className="text-gray-700 font-bold">AI minutes remaining</span>
                     <span className="tabular-nums font-black text-gray-900">
                         {minutesRemainingText}
                     </span>
@@ -1772,13 +1772,13 @@ export default function DashboardPage() {
                             whileHover={{ scale: 1.01 }}
                             className="rounded-2xl border border-border bg-background/70 backdrop-blur-sm p-6 shadow-sm transition-[background-color,box-shadow] duration-150 ease-out dark:hover:bg-background dark:hover:shadow-md"
                         >
-                            <h3 className="text-xl font-bold text-gray-900 dark:text-foreground mb-4 uppercase tracking-wide">Minutes Usage</h3>
+                            <h3 className="text-xl font-bold text-gray-900 dark:text-foreground mb-4 uppercase tracking-wide">AI minute usage</h3>
                             <HoverTooltip tooltip={minutesTooltip} className="w-[280px] text-sm font-semibold" />
                             <motion.div
                                 className="group rounded-2xl p-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
                                 tabIndex={0}
                                 role="img"
-                                aria-label={`Minutes usage: used ${minutesUsedText}, total ${minutesPresentation.totalText}, remaining ${minutesRemainingText}`}
+                                aria-label={`AI minute usage: used ${minutesUsedText}, total ${minutesPresentation.totalText}, remaining ${minutesRemainingText}`}
                                 whileHover={{ scale: 1.01 }}
                                 transition={{ duration: 0.25, ease: "easeInOut" }}
                                 onMouseEnter={(e) => minutesTooltip.show(e.clientX, e.clientY, minutesTooltipContent)}
@@ -1803,7 +1803,7 @@ export default function DashboardPage() {
 
                                     <div className="relative flex-1 flex flex-col justify-center gap-5">
                                         <div className="text-center">
-                                            <div className="text-[11px] font-bold uppercase tracking-wide text-gray-600 dark:text-muted-foreground">Minutes used</div>
+                                            <div className="text-[11px] font-bold uppercase tracking-wide text-gray-600 dark:text-muted-foreground">AI minutes used</div>
                                             <div className="mt-2 flex items-center justify-center gap-2 text-sm font-semibold text-gray-700 dark:text-muted-foreground">
                                                 <Clock className="w-4 h-4 text-gray-600 dark:text-muted-foreground" aria-hidden />
                                                 <span className="tabular-nums font-black text-gray-900 dark:text-foreground">{minutesPresentation.percentText}</span>

@@ -10,7 +10,7 @@ import { PUBLIC_CONNECTORS } from "../../lib/public-connector-status";
 // the registry descriptions and the index page. One test per rule, so a failure names the rule, the
 // file and the sentence. Each sentence rule has a fixture test: the false sentences it must flag and
 // an honest one it must let through. The rules are ported from src/app/industries/industry-claims.test.ts
-// (R8 calendar, R9 transfer, R14 callbacks, R16 Business plan).
+// (R8 calendar, R9 transfer, R14 callbacks, R16 CRM eligibility).
 
 const root = process.cwd();
 const read = (...parts: string[]) => fs.readFileSync(path.join(root, ...parts), "utf8");
@@ -436,18 +436,18 @@ test("W6-T11 fixture: calendar", () => {
     assert.equal(f("| Google Calendar | Limited | Lets the assistant read your upcoming events and book, change or cancel meetings. | Used by the assistant in the dashboard, not by calls. |"), false);
 });
 
-// W6-T11 (d): calls are logged to HubSpot or Salesforce on the Business plan (R16).
+// CRM logging is supported with a Business plan or prepaid AI minutes.
 const LOGS_TO_CRM =
     /(?:log\w*|sync\w*|record\w*)[^.]{0,60}\b(?:hubspot|salesforce)\b|\b(?:hubspot|salesforce)\b[^.]{0,60}(?:log\w*|sync\w*)|\b(?:appears?|shows? up|shown|listed|posted|pushed|copied|saved)\b[^.]{0,40}\b(?:hubspot|salesforce)\b/i;
-const CRM_OK = /Business plan|\b(?:does not|do not|cannot|can't)\b/i;
-test("W6-T11 every sentence saying calls go to HubSpot or Salesforce says Business plan", () => assert.deepEqual(sentenceHits(LOGS_TO_CRM, CRM_OK), []));
+const CRM_OK = /\bBusiness plan\b[^.]*\bprepaid AI minutes\b|\bprepaid AI minutes\b[^.]*\bBusiness plan\b|\b(?:does not|do not|cannot|can't)\b/i;
+test("W6-T11 CRM logging claims include Business and prepaid eligibility", () => assert.deepEqual(sentenceHits(LOGS_TO_CRM, CRM_OK), []));
 test("W6-T11 fixture: CRM logging", () => {
     const f = (s: string) => flagged(LOGS_TO_CRM, CRM_OK, s);
     assert.equal(f("Calls are logged to HubSpot or Salesforce."), true);
     assert.equal(f("Every call appears in HubSpot."), true);
-    assert.equal(f("On the Business plan, every call appears in HubSpot."), false);
+    assert.equal(f("On the Business plan, every call appears in HubSpot."), true);
     assert.equal(f("CRM connectors such as HubSpot and Salesforce are available."), false);
-    assert.equal(f("On the Business plan, calls are logged to HubSpot or Salesforce once you connect one."), false);
+    assert.equal(f("With a Business plan or prepaid AI minutes, you can log calls to a connected HubSpot or Salesforce account when logging is enabled."), false);
 });
 
 // W6-T11 (e): no shared line; no other language than English; recordings are not deleted

@@ -55,10 +55,9 @@ export function notPausedText(campaignName: string, reason = "not running"): str
 }
 
 export function outOfMinutesText(minutes: MinutesStatus | null | undefined): string {
-    return (
-        `You're out of plan minutes (${minutes?.used_minutes}/${minutes?.allocated} used this month). ` +
-        "Add minutes or upgrade your plan to start campaigns."
-    );
+    const usage = minutes?.used_minutes == null ? "" : ` You used ${minutes.used_minutes} AI minutes in the current usage period.`;
+    return `You're out of AI minutes.${usage} Open Billing to check your balance and available purchase options. ` +
+        "Included AI minutes renew monthly on an active subscription.";
 }
 
 export const LIVE_CALLS_ENDED_TEXT = "All live calls were ended.";
