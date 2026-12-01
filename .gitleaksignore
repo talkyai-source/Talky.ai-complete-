@@ -2019,7 +2019,7 @@ e7a863b95a940e48d8c0ba61b95bd137a9747e3b:Talk-Leee/src/lib/sentry-scrub.test.ts:
 # backend/tests/unit/test_sentry_scrub.py - made-up test value: api_key 'sk-' + letters a..p + digits 1..8 defined in the test
 0311ce626c389a74868adab2dd5fd27c11212ef6:backend/tests/unit/test_sentry_scrub.py:generic-api-key:439
 
-# backend/tests/unit/test_reporting_timezone_setting.py - not a value: the rule matched '.key == "America/Chicago"', an IANA time-zone name
+# backend/tests/unit/test_reporting_timezone_setting.py - not a value: the rule matched a comparison with an IANA time-zone name
 ab73d2933174bd3fd42bbbe5ddda689a4a7bb491:backend/tests/unit/test_reporting_timezone_setting.py:generic-api-key:63
 
 # Talk-Leee/src/components/settings/provider-keys-section.test.tsx - made-up test value: 'synthetic-private-byo-key-1234' defined in the test
@@ -2040,7 +2040,7 @@ c6f8f9aca0a89c0032b3ef7b6ef62dfdc4c966e1:backend/tests/unit/test_api_private_err
 # backend/deploy/admin-monitoring-maintenance.py - not a value: systemctl option '--property=MainPID'
 80f011d40c187afecdaaf84ee7aba6c188e835fc:backend/deploy/admin-monitoring-maintenance.py:generic-api-key:230
 
-# backend/tests/integration/test_cp08_credential_transactions.py - not a value: Python code '..._key,expected=keys_and_args' (tuple unpacking in a fake Redis script)
+# backend/tests/integration/test_cp08_credential_transactions.py - not a value: Python tuple unpacking of variable names in a fake Redis script
 8cb519267190a5db1034f777c1f517961403a5d5:backend/tests/integration/test_cp08_credential_transactions.py:generic-api-key:139
 
 # backend/tests/unit/test_bh2_webhook_signature_before_idempotency.py - made-up test value: webhook SECRET 'whsec_bh2_signature_before_idempotency' (named after the test)
@@ -2171,3 +2171,11 @@ ab56968573bce527cc09810072191175777b3c68:outputs/upgrades/DEPLOYMENT_GUIDE.md:ge
 02032f265b89c9123e000be3d6da73bda7959049:MAKE_REAL_PBX_CALL_NOW.md:curl-auth-user:139
 # telephony/docs/phase_3/day9.md - the repository's "change me" default for the phone system's interface
 02032f265b89c9123e000be3d6da73bda7959049:telephony/docs/phase_3/day9.md:curl-auth-user:161
+
+# === 2026-12-02: two comment lines of this file, as first committed (2 fingerprints) ===
+# The comments of two entries above first quoted the test code that the scan had matched,
+# and the scan matched the quotation again, in this file (commit 156a53c3). Both comments
+# were reworded in the next commit. The quoted text was a comparison with a time-zone name
+# and a tuple of variable names: not credentials.
+156a53c36819db9fcc19a00b641023a8ac7ef26a:.gitleaksignore:generic-api-key:2022
+156a53c36819db9fcc19a00b641023a8ac7ef26a:.gitleaksignore:generic-api-key:2043
