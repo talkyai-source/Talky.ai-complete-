@@ -26,6 +26,15 @@ def test_known_reasons_map_to_expected_stage_and_severity(code, stage, severity)
     assert a.title and a.suggestion  # never blank
 
 
+def test_quota_advice_distinguishes_available_purchases_from_subscription_renewal():
+    advice = advise("out_of_minutes")
+    assert advice.title == "Out of AI minutes"
+    assert advice.suggestion == (
+        "This account has no AI minutes left. Open Billing to check the balance and available purchase options. "
+        "Included AI minutes renew monthly on an active subscription."
+    )
+
+
 def test_elevenlabs_401_is_voice_error_with_switch_hint():
     a = advise("pre_originate_warmup_handshake_failed: ElevenLabs API error: 401")
     assert a.stage == "voice"

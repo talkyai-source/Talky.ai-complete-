@@ -101,6 +101,27 @@ async def test_an_unreadable_account_state_fails_closed_with_503(harness):
     assert harness.starts == []
 
 
+async def test_exhausted_balance_returns_the_billing_recovery_and_metered_usage(harness, monkeypatch):
+    async def exhausted(tenant_id):
+        assert str(tenant_id) == TENANT
+        return SimpleNamespace(state="known", exhausted=True, allocated=150, used_minutes=150, remaining_minutes=0)
+
+    monkeypatch.setattr("app.domain.services.minutes_quota.tenant_minutes_status", exhausted)
+    with pytest.raises(HTTPException) as refused:
+        await _start()
+    assert refused.value.status_code == 402
+    assert refused.value.detail == {
+        "error": "out_of_minutes",
+        "message": (
+            "You're out of AI minutes. You used 150 AI minutes in the current usage period. "
+            "Open Billing to check your balance and available purchase options. "
+            "Included AI minutes renew monthly on an active subscription."
+        ),
+        "allocated": 150, "used_minutes": 150, "remaining_minutes": 0,
+    }
+    assert harness.starts == []
+
+
 async def test_an_active_account_still_starts(harness):
     response = await _start()
     assert response["campaign"]["status"] == "running"

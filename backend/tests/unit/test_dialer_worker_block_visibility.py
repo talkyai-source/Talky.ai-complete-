@@ -121,9 +121,22 @@ async def test_out_of_minutes_and_stopped_campaign_publish_reasons(monkeypatch):
 
     w = _worker()
     w._tenant_minutes_exhausted = AsyncMock(return_value=True)
-    w._emit_out_of_minutes_event = AsyncMock()
+    event = AsyncMock()
+    monkeypatch.setattr("app.domain.services.event_emitter.emit_event_via_pool", event)
     await w.process_job(_job())
     assert BlockCode.OUT_OF_MINUTES in _published_codes(w)
+    reason = w._publish_reason.await_args.args[1]
+    assert reason.message == (
+        "This account has no AI minutes left. Open Billing to check your "
+        "balance and available purchase options. Queued calls can resume "
+        "once AI minutes are available."
+    )
+    event.assert_awaited_once()
+    assert event.await_args.kwargs["title"] == "Out of AI minutes"
+    assert event.await_args.kwargs["description"] == (
+        "Calls are paused because this account has no AI minutes left. "
+        "Open Billing to check your balance and available purchase options."
+    )
 
     w2 = _worker()
     w2._get_campaign_status = AsyncMock(return_value="draft")

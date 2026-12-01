@@ -7,7 +7,6 @@ from voice_orchestrator, which in turn imports voice_pipeline_service —
 a circular dependency that crashes the server at startup.
 """
 from decimal import Decimal
-from typing import Optional
 
 # The demo always receives this small fact sheet; the model decides relevance.
 # Plans and prices are not in it: they come from the live price list read at
@@ -37,7 +36,7 @@ _NO_PRICE_LIST = (
 _CURRENCY_SYMBOLS = {"usd": "$", "gbp": "£", "eur": "€"}
 
 
-def _money(amount_minor: int, currency: str, exponent: Optional[int]) -> str:
+def _money(amount_minor: int, currency: str, exponent: int | None) -> str:
     places = 2 if exponent is None else int(exponent)
     text = f"{Decimal(int(amount_minor)) / (Decimal(10) ** places):,.{places}f}"
     if places and text.endswith("." + "0" * places):
@@ -46,29 +45,34 @@ def _money(amount_minor: int, currency: str, exponent: Optional[int]) -> str:
     return f"{symbol}{text}" if symbol else f"{text} {str(currency).upper()}"
 
 
-def format_price_list(plans: list, payg: Optional[dict]) -> Optional[str]:
+def format_price_list(plans: list, payg: dict | None) -> str | None:
     """The live price list in words, from what the public pricing page shows:
     the plan catalogue (`/plans`) and the pay-as-you-go bundles
     (`/plans/payg`). A price checkout can't take is left out. None when
     nothing is on sale."""
     parts = []
     for plan in plans or []:
+        if plan.get("billing_mode") != "live":
+            continue
         for option in plan.get("price_options") or []:
-            if not option.get("active", True) or not option.get("checkout_available"):
+            if option.get("kind") != "stripe" or not option.get("active") or not option.get("checkout_available"):
                 continue
             count = int(option.get("interval_count") or 1)
             interval = option.get("interval") or "month"
             per = f"a {interval}" if count == 1 else f"every {count} {interval}s"
             details = []
-            if plan.get("minutes"):
-                details.append(f"{int(plan['minutes']):,} minutes")
-            if plan.get("agents"):
-                agents = int(plan["agents"])
-                details.append(f"{agents} agent{'' if agents == 1 else 's'}")
+            if plan.get("minutes") is not None:
+                minutes = int(plan["minutes"])
+                details.append(f"{minutes:,} AI minutes/month" if minutes else "unlimited AI minutes")
+            if plan.get("concurrent_calls") is not None:
+                calls = int(plan["concurrent_calls"])
+                details.append(f"{calls} concurrent call{'' if calls == 1 else 's'}")
             amount = _money(option["amount_minor"], option["currency"], option.get("currency_exponent"))
             parts.append(
                 f"{plan['name']} {amount} {per}" + (f" ({', '.join(details)})" if details else "")
             )
+    if payg and payg.get("checkout_available") is not True:
+        payg = None
     for package in (payg or {}).get("packages") or []:
         amount = _money(package["price_cents"], package["currency"], package.get("currency_exponent"))
         line = f"pay as you go: {int(package['minutes']):,} minutes for {amount}"
@@ -81,7 +85,7 @@ def format_price_list(plans: list, payg: Optional[dict]) -> Optional[str]:
     return "Current prices (the live price list; quote only these): " + "; ".join(parts) + "."
 
 
-def ask_ai_fact_sheet(price_list: Optional[str]) -> str:
+def ask_ai_fact_sheet(price_list: str | None) -> str:
     """The demo's fact sheet with the live price list, or a pointer to the
     pricing page when that list couldn't be read: never a remembered price."""
     return f"{TALKY_PRODUCT_INFO}\n{price_list or _NO_PRICE_LIST}"
