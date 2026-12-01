@@ -3983,7 +3983,7 @@
       "reason": "Existing unresolved debt; tenant-scoping review required."
     },
     {
-      "id": "4bd12aaae8e3d98ad014cadfe7ad4497d94e431e817da7ac37e2e787950a504f",
+      "id": "21f2033aff8a0bb1d56408c92f848e26f593d18fff2bef5c6d8ecf0db41104a5",
       "file": "app/workers/dialer_worker.py",
       "function": "DialerWorker._update_lead_status",
       "line": 4229,
@@ -6626,7 +6626,7 @@
       "reason": "Existing unresolved debt; tenant-scoping review required."
     },
     {
-      "id": "bd918d3350ddbbc9128b889f7b79e1ea3176a9c86b46aeb7e7899c26a3a2cbc1",
+      "id": "164d0a2a379a7b028cb3d706ae6ac2d15328baaed8f4d1f9418d34401287f4a5",
       "file": "app/workers/dialer_worker.py",
       "function": "DialerWorker._release_intent_line_not_ready",
       "line": 3908,
@@ -9092,7 +9092,7 @@
       "category": "not_database_sql"
     },
     {
-      "id": "f8c6145a40176cdd8e2c44efa6a4dcffcf88b7919123edb0bc714cf42619f3cf",
+      "id": "fdb11281720976e151f4b6537ea8cd65831fb461d0c22f8c4fc71ebb17ea4bad",
       "file": "app/api/v1/endpoints/campaigns.py",
       "function": "start_campaign",
       "line": 1338,
@@ -9258,7 +9258,7 @@
       "category": "platform_admin"
     },
     {
-      "id": "a2607fff626ef1a0914166472bd8df172ac59ebeec58212a3a1f9d2f12b3c713",
+      "id": "27bf9bdcbca6944e8d7ccba3fcde9a52b5ef0686e41a1672796e898d3d6bec83",
       "file": "app/api/v1/endpoints/campaigns.py",
       "function": "create_campaign",
       "line": 888,
@@ -9826,7 +9826,7 @@
       "category": "platform_admin"
     },
     {
-      "id": "a11685a7b2f01597456a6cb25aa5fb1b59f16d47f2575585a0bb27912f1c49ec",
+      "id": "b9f108b82f8a0a6616b62c6b6ea69acc3111b54d4b555fa9aefc86f1395f81c1",
       "file": "app/api/v1/endpoints/campaigns.py",
       "function": "delete_campaign",
       "line": 1714,
@@ -10136,7 +10136,7 @@
       "category": "system_support_scheduler"
     },
     {
-      "id": "85402a2eda63b3fc99f95643d4e2d0e22f1214389a4207cf9bafcdb13113fa79",
+      "id": "65571294322d00ae4c6c846e7281dd1e0739a4e77eab016e43d0cd4c61560525",
       "file": "app/api/v1/endpoints/campaigns.py",
       "function": "update_contact_in_campaign",
       "line": 2474,
@@ -10307,7 +10307,7 @@
       "category": "system_retention_discovery"
     },
     {
-      "id": "214c45339056bd9c98b9b107ad35f357d259d255c2a6522450b5e85f83b453f3",
+      "id": "e997dda8d6645a4f118cda88db445f2b66a1f7d0a3640c67bf279810af83104e",
       "file": "app/api/v1/endpoints/campaigns.py",
       "function": "update_campaign",
       "line": 1165,
@@ -10405,7 +10405,7 @@
       "category": "not_database_sql"
     },
     {
-      "id": "1e7b6554b9534ba43751116772325d67fcfcb724f7c530a196b3c4f08d6e7528",
+      "id": "d8168580d267cd58e8a8ef29c84b14daef14f322956cfa128d1203f1370e33eb",
       "file": "app/api/v1/endpoints/campaigns.py",
       "function": "add_contact_to_campaign",
       "line": 2308,
