@@ -44,7 +44,7 @@ export function PricingAvailabilityNotice() {
   const pricing = useContext(PricingContext);
   if (!Object.values(pricing).includes(null)) return null;
   return <p className="mt-3 text-sm">Some current prices are unavailable.{" "}
-    <Link href="/contact/" className="underline underline-offset-4">Contact us about pricing.</Link>
+    <Link href="/contact" className="underline underline-offset-4">Contact us about pricing.</Link>
   </p>;
 }
 

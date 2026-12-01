@@ -81,7 +81,7 @@ export default async function PricingPage() {
         <>
           ElevenLabs voices are a separate premium add-on:{" "}
           <LocalAmount usd={ELEVENLABS_MONTHLY_USD} usdText={`$${ELEVENLABS_MONTHLY_USD}/month`} suffix="/month" />.{" "}
-          <Link href="/contact/" className="underline underline-offset-4">Contact us about availability and billing.</Link>
+          <Link href="/contact" className="underline underline-offset-4">Contact us about availability and billing.</Link>
         </>
       ),
     },
