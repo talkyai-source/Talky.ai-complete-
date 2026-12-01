@@ -918,10 +918,11 @@ export default function CallsPage() {
             const oldStatus = previous.get(call.id);
             return oldStatus && isActiveCallStatus(oldStatus) && !isActiveCallStatus(call.status);
         });
-        if (justEnded) {
+        // Only someone who can save a review is asked for one.
+        if (justEnded && canEdit) {
             setReviewCall((currentReview) => currentReview ?? justEnded);
         }
-    }, [allCalls]);
+    }, [allCalls, canEdit]);
 
     // The number filter is about the number that was called: inbound calls
     // only, read from `to_number` ("for inbound calls this is the called

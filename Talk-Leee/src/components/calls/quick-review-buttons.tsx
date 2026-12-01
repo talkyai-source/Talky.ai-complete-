@@ -33,6 +33,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Loader2, ThumbsDown, ThumbsUp } from "lucide-react";
 
 import { extendedApi, type ConversationReview } from "@/lib/extended-api";
+import { isApiClientError } from "@/lib/http-client";
 import { reviewQueryKey } from "./conversation-review-panel";
 
 /**
@@ -69,6 +70,10 @@ export function QuickReviewButtons({
     });
 
     const existing = mine.data ?? null;
+    // "No earlier review" is a 404 and arrives here as null (getMyReview). Any
+    // other failed read leaves the earlier tags and comment unknown, so a save
+    // then would send them empty and wipe them.
+    const readFailed = mine.isError;
 
     const save = useMutation({
         mutationFn: (rating: number) =>
@@ -78,6 +83,9 @@ export function QuickReviewButtons({
                 tags: existing?.tags ?? [],
                 comment: existing?.comment ?? null,
             }),
+        // The failure is shown in the line under the thumbs, so the app's toast
+        // would repeat it. A session that ended (401) keeps the app's handling.
+        meta: { inlineError: (err: unknown) => !(isApiClientError(err) && (err.code === "unauthorized" || err.status === 401)) },
         onSuccess: (saved: ConversationReview) => {
             queryClient.setQueryData(reviewQueryKey(callId), saved);
             void queryClient.invalidateQueries({ queryKey: ["conversationReviews", callId] });
@@ -95,10 +103,11 @@ export function QuickReviewButtons({
 
     const rate = useCallback(
         (rating: number) => {
+            if (readFailed) return;
             setError(null);
             save.mutate(rating);
         },
-        [save],
+        [readFailed, save],
     );
 
     const current = existing?.rating ?? 0;
@@ -116,7 +125,7 @@ export function QuickReviewButtons({
                 <button
                     type="button"
                     onClick={() => rate(THUMBS_UP_RATING)}
-                    disabled={busy}
+                    disabled={busy || readFailed}
                     aria-pressed={isUp}
                     aria-label={isUp ? "Rated good — click to keep" : "Rate this conversation good"}
                     title={
@@ -141,7 +150,7 @@ export function QuickReviewButtons({
                 <button
                     type="button"
                     onClick={() => rate(THUMBS_DOWN_RATING)}
-                    disabled={busy}
+                    disabled={busy || readFailed}
                     aria-pressed={isDown}
                     aria-label={
                         isDown ? "Rated poor — click to keep" : "Rate this conversation poor"
@@ -165,6 +174,19 @@ export function QuickReviewButtons({
                     )}
                 </button>
             </div>
+            {readFailed ? (
+                <>
+                    <p role="alert" className="max-w-44 text-[11px] leading-tight text-destructive">Your earlier review could not be loaded.</p>
+                    <button
+                        type="button"
+                        onClick={() => void mine.refetch()}
+                        disabled={mine.isFetching}
+                        className="inline-flex min-h-8 items-center rounded-lg border border-border bg-background px-3 text-xs font-semibold text-foreground transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:cursor-not-allowed disabled:opacity-50"
+                    >
+                        Try again
+                    </button>
+                </>
+            ) : null}
             {error ? <p role="alert" className="max-w-44 text-[11px] leading-tight text-destructive">{error}</p> : null}
         </div>
     );
