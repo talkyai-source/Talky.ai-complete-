@@ -224,8 +224,8 @@ The `code` field of an error from the inbound campaign API (`app/domain/services
 | Code | Customer title | Kind |
 |---|---|---|
 | `campaign_not_running` | Campaign is not running |  |
-| `out_of_minutes` | Out of plan minutes |  |
-| `metering_unavailable` | Plan minutes could not be checked |  |
+| `out_of_minutes` | Out of AI minutes |  |
+| `metering_unavailable` | AI minutes could not be checked |  |
 | `schedule_day_not_allowed` | Waiting for the next calling day | schedule wait |
 | `schedule_outside_window` | Waiting for the calling window to open | schedule wait |
 | `schedule_invalid` | Calling hours are invalid |  |
