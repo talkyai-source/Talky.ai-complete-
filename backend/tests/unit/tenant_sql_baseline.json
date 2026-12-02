@@ -303,10 +303,10 @@
       "reason": "Existing unresolved debt; tenant-scoping review required."
     },
     {
-      "id": "8da3076d6b6d882feba4c2849b456144f5be373a146c5ccf34940eb0f74225f8",
+      "id": "3995657e4c7f4e27b5d1b4c3bb6a3153127d2a84cf1656fd4e86f7eeb91f27b4",
       "file": "app/core/postgres_adapter.py",
       "function": "QueryBuilder._execute_select_with_relations",
-      "line": 622,
+      "line": 633,
       "method": "fetch",
       "tables": [],
       "sql": "SELECT {branch} FROM {Attribute(value=Name(id='rel', ctx=Load()), attr='table', ctx=Load())} WHERE id = ANY($1){branch}",
@@ -1002,10 +1002,10 @@
       "reason": "Existing unresolved debt; tenant-scoping review required."
     },
     {
-      "id": "94bda1e9609b23a8b4fcf831c3a482fbb318750db224c2957bf61436d03fe309",
+      "id": "f9a0765f83270cb2b02716aaf8dc077170d4643766d2f42d13f35d20764858d8",
       "file": "app/core/postgres_adapter.py",
       "function": "QueryBuilder._execute_select_with_relations",
-      "line": 559,
+      "line": 570,
       "method": "fetch",
       "tables": [],
       "sql": "SELECT {base_select} FROM {Attribute(value=Name(id='self', ctx=Load()), attr='table_name', ctx=Load())} {unpacked} {Call(func=Attribute(value=Name(id='self', ctx=Load()), attr='_build_order_clause', ctx=Load()), args=[], keywords=[])}",
@@ -1028,22 +1028,6 @@
       "scoped": false,
       "unresolved": false,
       "bypass": null,
-      "count": 1,
-      "reason": "Existing unresolved debt; tenant-scoping review required."
-    },
-    {
-      "id": "17222cb827d7192ef91652bb719f07bf0eec8240dc0622d55535c202b78b48f1",
-      "file": "app/domain/services/conversation_review_service.py",
-      "function": "ConversationReviewService.list_for_call",
-      "line": 222,
-      "method": "fetch",
-      "tables": [
-        "conversation_reviews"
-      ],
-      "sql": "SELECT id, tenant_id, call_id, campaign_id, user_id, rating, review_tags, comment, prompt_template, prompt_version, prompt_hash, llm_model, created_at, updated_at FROM conversation_reviews WHERE call_id = $1 ORDER BY created_at",
-      "scoped": false,
-      "unresolved": false,
-      "bypass": false,
       "count": 1,
       "reason": "Existing unresolved debt; tenant-scoping review required."
     },
@@ -1627,7 +1611,7 @@
       "reason": "Existing unresolved debt; tenant-scoping review required."
     },
     {
-      "id": "3529364dce10fa87d53f6cc451f47cd266ff6ce639f4ec55ae3cdff892acc04a",
+      "id": "30d0cf46f96b0b8bc94a888f688c0973db580a657a497dc46c1e442828b3c4ce",
       "file": "app/domain/services/conversation_review_service.py",
       "function": "ConversationReviewService.submit",
       "line": 251,
@@ -1635,7 +1619,7 @@
       "tables": [
         "conversation_reviews"
       ],
-      "sql": "INSERT INTO conversation_reviews ( tenant_id, call_id, campaign_id, user_id, rating, review_tags, comment, prompt_template, prompt_version, prompt_hash ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) ON CONFLICT (call_id, user_id) DO UPDATE SET rating = EXCLUDED.rating, review_tags = EXCLUDED.review_tags, comment = EXCLUDED.comment, updated_at = NOW() RETURNING id, tenant_id, call_id, campaign_id, user_id, rating, review_tags, comment, prompt_template, prompt_version, prompt_hash, llm_model, created_at, updated_at",
+      "sql": "INSERT INTO conversation_reviews ( tenant_id, call_id, campaign_id, user_id, rating, review_tags, comment, prompt_template, prompt_version, prompt_hash ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) ON CONFLICT (call_id, user_id) DO UPDATE SET rating = EXCLUDED.rating, review_tags = EXCLUDED.review_tags, comment = EXCLUDED.comment, updated_at = NOW() WHERE conversation_reviews.tenant_id = $1 RETURNING id, tenant_id, call_id, campaign_id, user_id, rating, review_tags, comment, prompt_template, prompt_version, prompt_hash, llm_model, created_at, updated_at",
       "scoped": false,
       "unresolved": false,
       "bypass": false,
@@ -1802,22 +1786,6 @@
       "reason": "Existing unresolved debt; tenant-scoping review required."
     },
     {
-      "id": "3bf9b0025137d27d7e40d9fd0b3f7574ff6a4a49ec72608ebe03a6374ea26594",
-      "file": "app/domain/services/conversation_review_service.py",
-      "function": "ConversationReviewService.reward_balance",
-      "line": 479,
-      "method": "fetchrow",
-      "tables": [
-        "review_reward_ledger"
-      ],
-      "sql": "SELECT COALESCE(SUM(points), 0)::int AS total, count(*)::int AS entries, count(*) FILTER ( WHERE awarded_at >= date_trunc('day', NOW() AT TIME ZONE 'utc') )::int AS today FROM review_reward_ledger WHERE user_id = $1",
-      "scoped": false,
-      "unresolved": false,
-      "bypass": false,
-      "count": 1,
-      "reason": "Existing unresolved debt; tenant-scoping review required."
-    },
-    {
       "id": "7ce71ba6c314bbc085fb68a652843d9acb4c33c24a82f22a603c2d718d92feb5",
       "file": "app/api/v1/endpoints/abuse_monitoring.py",
       "function": "get_abuse_statistics",
@@ -1830,22 +1798,6 @@
       "scoped": false,
       "unresolved": true,
       "bypass": null,
-      "count": 1,
-      "reason": "Existing unresolved debt; tenant-scoping review required."
-    },
-    {
-      "id": "3d47082b67d116d74a3f0be97b317e10d8a8d11d63e4295f532047ad4abbd5ea",
-      "file": "app/domain/services/conversation_review_service.py",
-      "function": "ConversationReviewService._maybe_award",
-      "line": 313,
-      "method": "fetchval",
-      "tables": [
-        "review_reward_ledger"
-      ],
-      "sql": "SELECT count(*) FROM review_reward_ledger WHERE user_id = $1 AND awarded_at >= date_trunc('day', NOW() AT TIME ZONE 'utc')",
-      "scoped": false,
-      "unresolved": false,
-      "bypass": false,
       "count": 1,
       "reason": "Existing unresolved debt; tenant-scoping review required."
     },
@@ -2371,10 +2323,10 @@
       "reason": "Existing unresolved debt; tenant-scoping review required."
     },
     {
-      "id": "4b50dd7ec14e2572ea5203784f5be557b80ee2a398c099ce74e3f404d121ae14",
+      "id": "ef60873df47646b7713055b3528dd39a6daa7868a68c1d16984c27c47164e239",
       "file": "app/core/postgres_adapter.py",
       "function": "QueryBuilder._execute_insert",
-      "line": 726,
+      "line": 737,
       "method": "fetchrow",
       "tables": [],
       "sql": "{branch}",
@@ -2859,22 +2811,6 @@
       "reason": "Existing unresolved debt; tenant-scoping review required."
     },
     {
-      "id": "630a9c7f7732f9eb6475d0446bddab3b72e8f7641361bd493601dca862bfb9b7",
-      "file": "app/domain/services/conversation_review_service.py",
-      "function": "ConversationReviewService._maybe_award",
-      "line": 304,
-      "method": "fetchval",
-      "tables": [
-        "review_reward_ledger"
-      ],
-      "sql": "SELECT 1 FROM review_reward_ledger WHERE review_id = $1",
-      "scoped": false,
-      "unresolved": false,
-      "bypass": false,
-      "count": 1,
-      "reason": "Existing unresolved debt; tenant-scoping review required."
-    },
-    {
       "id": "632784ea0987d64439a4b2a3b5dde3626e9b48e7fb4bbace1fe17dea1e0ae3fa",
       "file": "app/api/v1/endpoints/recordings.py",
       "function": "_recording_storage_row",
@@ -2892,10 +2828,10 @@
       "reason": "Existing unresolved debt; tenant-scoping review required."
     },
     {
-      "id": "268b5e1baf96aed4ec39e221369c9d9bbcead865b5635c4dfe018e02d2117bb9",
+      "id": "0ae18dd42d41e9cd7a92ab664993e37ab44ba37fb83da51c154a4359ca78f488",
       "file": "app/core/postgres_adapter.py",
       "function": "RpcBuilder._rpc_increment_quota_usage",
-      "line": 957,
+      "line": 968,
       "method": "execute",
       "tables": [
         "tenant_quota_usage"
@@ -3595,10 +3531,10 @@
       "reason": "Existing unresolved debt; tenant-scoping review required."
     },
     {
-      "id": "76f54a421574e6248bb94a9ef13fa86f59bbae9833437979daac15be09487277",
+      "id": "b2c72dda125161aeb752668fc89d35304d67cc778db125082258cffe55456c58",
       "file": "app/domain/services/conversation_review_service.py",
       "function": "ConversationReviewService.list_reviews",
-      "line": 398,
+      "line": 409,
       "method": "fetch",
       "tables": [
         "conversation_reviews"
@@ -3886,10 +3822,10 @@
       "reason": "Existing unresolved debt; tenant-scoping review required."
     },
     {
-      "id": "80f1e9d34ca0ab8e8d9a2a4bf24608fe30e66a937e880a2c034dddbf87aed849",
+      "id": "4b0f20e20e3ba97639a4d554bb403a973273ec7a05c5a23f7b8f32ca3543722d",
       "file": "app/domain/services/conversation_review_service.py",
       "function": "ConversationReviewService.summarise",
-      "line": 461,
+      "line": 472,
       "method": "fetchrow",
       "tables": [
         "conversation_reviews"
@@ -3962,13 +3898,13 @@
       "reason": "Existing unresolved debt; tenant-scoping review required."
     },
     {
-      "id": "1fea64c2b2c2b097d257efb3efeade97f6c5309170a248a3f421c1e82ab4dca5",
+      "id": "683c4432cab6b6f9718daffbba1babb70071fa33b73da0bb288abc660bc9797a",
       "file": "app/core/postgres_adapter.py",
       "function": "QueryBuilder._execute_async",
-      "line": 270,
+      "line": 281,
       "method": "execute",
       "tables": [],
-      "sql": "SET LOCAL app.current_tenant_id = '{Call(func=Name(id='get_current_tenant_id', ctx=Load()), args=[], keywords=[])}'",
+      "sql": "SET LOCAL app.current_tenant_id = '{Call(func=Name(id='_tenant_guc_value', ctx=Load()), args=[Name(id='tenant_id', ctx=Load())], keywords=[])}'",
       "scoped": false,
       "unresolved": true,
       "bypass": null,
@@ -4072,10 +4008,10 @@
       "reason": "Existing unresolved debt; tenant-scoping review required."
     },
     {
-      "id": "27e3ba8142d4c4f056e5c5479d8af2b26adb80981fbd447a9c8f61bafced1a83",
+      "id": "5b81f46c5ecf9ccbe941765bc815de5eb1be041188a784d19cb6ea2ffcec7cfe",
       "file": "app/core/postgres_adapter.py",
       "function": "QueryBuilder._execute_update",
-      "line": 753,
+      "line": 764,
       "method": "fetch",
       "tables": [],
       "sql": "UPDATE {Attribute(value=Name(id='self', ctx=Load()), attr='table_name', ctx=Load())} SET {Call(func=Attribute(value=Constant(value=', '), attr='join', ctx=Load()), args=[Name(id='set_parts', ctx=Load())], keywords=[])} {unpacked} RETURNING *",
@@ -4331,10 +4267,10 @@
       "reason": "Existing unresolved debt; tenant-scoping review required."
     },
     {
-      "id": "91330761f9e315a208ba39254471b0da5257bbb79aec1ad5a46b2300315d77e4",
+      "id": "6ed484bd63fca12e774a2801383854f624b669f74e8d892fcf3307f587261153",
       "file": "app/domain/services/conversation_review_service.py",
       "function": "ConversationReviewService.summarise",
-      "line": 453,
+      "line": 464,
       "method": "fetch",
       "tables": [
         "conversation_reviews"
@@ -4393,10 +4329,10 @@
       "reason": "Existing unresolved debt; tenant-scoping review required."
     },
     {
-      "id": "38ef942849721fd9cef5e0cd1c2c54a785407779f9b3c34d9c57f5bad42bd689",
+      "id": "c3db34c95592bf4a44eae0311f3e15a00502ad7e73810a1ca5f344e4c1c6c35c",
       "file": "app/core/postgres_adapter.py",
       "function": "QueryBuilder._execute_select",
-      "line": 691,
+      "line": 702,
       "method": "fetch",
       "tables": [],
       "sql": "SELECT {unpacked} FROM {Attribute(value=Name(id='self', ctx=Load()), attr='table_name', ctx=Load())} {unpacked} {Call(func=Attribute(value=Name(id='self', ctx=Load()), attr='_build_order_clause', ctx=Load()), args=[], keywords=[])} {IfExp(test=Compare(left=Attribute(value=Name(id='self', ctx=Load()), attr='limit_val', ctx=Load()), ops=[IsNot()], comparators=[Constant(value=None)]), body=JoinedStr(values=[Constant(value='LIMIT '), FormattedValue(value=Attribute(value=Name(id='self', ctx=Load()), attr='limit_val', ctx=Load()), conversion=-1)]), orelse=Constant(value=''))} {IfExp(test=Attribute(value=Name(id='self', ctx=Load()), attr='offset_val', ctx=Load()), body=JoinedStr(values=[Constant(value='OFFSET '), FormattedValue(value=Attribute(value=Name(id='self', ctx=Load()), attr='offset_val', ctx=Load()), conversion=-1)]), orelse=Constant(value=''))}",
@@ -4474,10 +4410,10 @@
       "reason": "Existing unresolved debt; tenant-scoping review required."
     },
     {
-      "id": "96124bb18add293c2f2863fea543715628b46bbd20f0c8f844ce8ee6b9486fb3",
+      "id": "23320ab65a488f6b8a0d1ab1e9d5c713e12630fd73111a3801caf2e53a745eb4",
       "file": "app/domain/services/conversation_review_service.py",
       "function": "ConversationReviewService.summarise",
-      "line": 441,
+      "line": 452,
       "method": "fetch",
       "tables": [
         "conversation_reviews"
@@ -4872,10 +4808,10 @@
       "reason": "Existing unresolved debt; tenant-scoping review required."
     },
     {
-      "id": "e7fe15e9c19ebcf973bed82cbe363b5571bb43f3fb814e6f41fdf3d1675ad0e2",
+      "id": "b076c293505c212f5ab542cc5453469126313cd3cedda90f032f5f2050a9f33e",
       "file": "app/core/postgres_adapter.py",
       "function": "RpcBuilder._rpc_increment_quota_usage",
-      "line": 959,
+      "line": 970,
       "method": "fetchval",
       "tables": [
         "tenant_quota_usage"
@@ -5075,10 +5011,10 @@
       "reason": "Existing unresolved debt; tenant-scoping review required."
     },
     {
-      "id": "813315dd1f21a61caece6a12e3119b013680f331eb68ac3a5c77ff31300fe5c1",
+      "id": "ffb300c2ed3c7d0d63a9a2c78e3048ec60d61aa72ae7392805496dcf2cbcdd7e",
       "file": "app/core/postgres_adapter.py",
       "function": "QueryBuilder._execute_select",
-      "line": 688,
+      "line": 699,
       "method": "fetchval",
       "tables": [],
       "sql": "SELECT COUNT(*) FROM {Attribute(value=Name(id='self', ctx=Load()), attr='table_name', ctx=Load())} {unpacked}",
@@ -5327,13 +5263,13 @@
       "reason": "Existing unresolved debt; tenant-scoping review required."
     },
     {
-      "id": "720ae93b0ffd91ca1f1be7497218e69376898e944a8fe5fd694fe570c23b6a1e",
+      "id": "a1bcd8f4e8cc6937bff3cdef9d2ff105de821b094268d5ccf7dd4c36798cd9fb",
       "file": "app/core/postgres_adapter.py",
       "function": "RpcBuilder._execute_async",
-      "line": 885,
+      "line": 896,
       "method": "execute",
       "tables": [],
-      "sql": "SET LOCAL app.current_tenant_id = '{Call(func=Name(id='get_current_tenant_id', ctx=Load()), args=[], keywords=[])}'",
+      "sql": "SET LOCAL app.current_tenant_id = '{Call(func=Name(id='_tenant_guc_value', ctx=Load()), args=[Name(id='tenant_id', ctx=Load())], keywords=[])}'",
       "scoped": false,
       "unresolved": true,
       "bypass": null,
@@ -6024,10 +5960,10 @@
       "reason": "Existing unresolved debt; tenant-scoping review required."
     },
     {
-      "id": "154907d4821a12182242f48ad1bc62b82e19258aa2c5c4e9501d6df71eb84b58",
+      "id": "76cb3dc9186f4d55fc87af1c69aba7b52566f31801d15cc2188e4558ce8c6ba7",
       "file": "app/core/postgres_adapter.py",
       "function": "QueryBuilder._execute_upsert",
-      "line": 797,
+      "line": 808,
       "method": "fetchrow",
       "tables": [],
       "sql": "INSERT INTO {Attribute(value=Name(id='self', ctx=Load()), attr='table_name', ctx=Load())} ({Call(func=Attribute(value=Constant(value=', '), attr='join', ctx=Load()), args=[Name(id='keys', ctx=Load())], keywords=[])}) VALUES ({Call(func=Attribute(value=Constant(value=', '), attr='join', ctx=Load()), args=[GeneratorExp(elt=JoinedStr(values=[Constant(value='$'), FormattedValue(value=BinOp(left=Name(id='i', ctx=Load()), op=Add(), right=Constant(value=1)), conversion=-1)]), generators=[comprehension(target=Name(id='i', ctx=Store()), iter=Call(func=Name(id='range', ctx=Load()), args=[Call(func=Name(id='len', ctx=Load()), args=[Name(id='args', ctx=Load())], keywords=[])], keywords=[]), ifs=[], is_async=0)])], keywords=[])}) ON CONFLICT ({Call(func=Attribute(value=Constant(value=', '), attr='join', ctx=Load()), args=[Name(id='conflict_cols', ctx=Load())], keywords=[])}) {branch} RETURNING *",
@@ -6052,26 +5988,10 @@
       "reason": "Existing unresolved debt; tenant-scoping review required."
     },
     {
-      "id": "ca3e98d671323c4d59a65a0f583cd15406c9ad56c03fa8ee1483b72670414aa7",
-      "file": "app/domain/services/conversation_review_service.py",
-      "function": "ConversationReviewService.get_my_review",
-      "line": 211,
-      "method": "fetchrow",
-      "tables": [
-        "conversation_reviews"
-      ],
-      "sql": "SELECT id, tenant_id, call_id, campaign_id, user_id, rating, review_tags, comment, prompt_template, prompt_version, prompt_hash, llm_model, created_at, updated_at FROM conversation_reviews WHERE call_id = $1 AND user_id = $2",
-      "scoped": false,
-      "unresolved": false,
-      "bypass": false,
-      "count": 1,
-      "reason": "Existing unresolved debt; tenant-scoping review required."
-    },
-    {
-      "id": "ca45c9aa9cc63b36901681c0838342ad4125bca840f46cc63a26309275b3bd3a",
+      "id": "8edb59abfd4a691a0ee826419f739f95ab1dfe2c14562015712d999a33c623a7",
       "file": "app/domain/services/conversation_review_service.py",
       "function": "ConversationReviewService.list_reviews",
-      "line": 395,
+      "line": 406,
       "method": "fetchval",
       "tables": [
         "conversation_reviews"
@@ -6831,10 +6751,10 @@
       "reason": "Existing unresolved debt; tenant-scoping review required."
     },
     {
-      "id": "2ec28d3701f77d1ae8bf634fb760ef6a67c01929367880eb46d3fa1b5193fe60",
+      "id": "d6c629244345bcb454bf5a1a55a70fc0d4a80255b2c63654331444a54bd1e05c",
       "file": "app/core/postgres_adapter.py",
       "function": "RpcBuilder._rpc_increment_campaign_counter",
-      "line": 938,
+      "line": 949,
       "method": "fetchrow",
       "tables": [
         "campaigns"
@@ -7239,10 +7159,10 @@
       "reason": "Existing unresolved debt; tenant-scoping review required."
     },
     {
-      "id": "1025989b54297787082922373ed4aadb7f80393f699229599c5e5894a2933f62",
+      "id": "79bd8ee04116c2d8e64d832d9500d9aac28f31b45ab8c34b317274f5349e1daa",
       "file": "app/core/postgres_adapter.py",
       "function": "QueryBuilder._execute_delete",
-      "line": 810,
+      "line": 821,
       "method": "fetch",
       "tables": [],
       "sql": "DELETE FROM {Attribute(value=Name(id='self', ctx=Load()), attr='table_name', ctx=Load())} {unpacked} RETURNING *",

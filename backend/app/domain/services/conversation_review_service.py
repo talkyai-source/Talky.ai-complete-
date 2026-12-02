@@ -104,7 +104,7 @@ def reward_points() -> int:
 
 
 def reward_daily_cap() -> int:
-    """Per user, per UTC day. The abuse control §3 asks for."""
+    """Per user and account, per UTC day. The abuse control §3 asks for."""
     try:
         return max(1, int(os.getenv("REVIEW_REWARD_DAILY_MAX", "20")))
     except (TypeError, ValueError):
@@ -210,8 +210,8 @@ class ConversationReviewService:
         async with acquire_with_tenant(self._pool, tenant_id) as conn:
             row = await conn.fetchrow(
                 f"SELECT {_COLUMNS} FROM conversation_reviews "
-                "WHERE call_id = $1 AND user_id = $2",
-                self._uuid(call_id), self._uuid(user_id),
+                "WHERE call_id = $1 AND user_id = $2 AND tenant_id = $3",
+                self._uuid(call_id), self._uuid(user_id), self._uuid(tenant_id),
             )
         return dict(row) if row else None
 
@@ -221,8 +221,8 @@ class ConversationReviewService:
         async with acquire_with_tenant(self._pool, tenant_id) as conn:
             rows = await conn.fetch(
                 f"SELECT {_COLUMNS} FROM conversation_reviews "
-                "WHERE call_id = $1 ORDER BY created_at",
-                self._uuid(call_id),
+                "WHERE call_id = $1 AND tenant_id = $2 ORDER BY created_at",
+                self._uuid(call_id), self._uuid(tenant_id),
             )
         return [dict(r) for r in rows]
 
@@ -260,6 +260,7 @@ class ConversationReviewService:
                        review_tags = EXCLUDED.review_tags,
                        comment = EXCLUDED.comment,
                        updated_at = NOW()
+                 WHERE conversation_reviews.tenant_id = $1
                 RETURNING {_COLUMNS}
                 """,
                 self._uuid(tenant_id), self._uuid(call_id),
@@ -267,6 +268,16 @@ class ConversationReviewService:
                 clean_rating, clean_tags, clean_comment,
                 call["prompt_template"], call["prompt_version"], call["prompt_hash"],
             )
+
+        if row is None:
+            # The conflict key names no tenant; a review row owned by another
+            # tenant is skipped by the guard, so nothing was written and the
+            # answer is the same as for an unknown call.
+            logger.warning(
+                "review_upsert_matched_another_account call=%s tenant=%s",
+                str(call_id)[:8], str(tenant_id)[:8],
+            )
+            raise ReviewCallNotFoundError("Call not found")
 
         review = dict(row)
         review["awarded_points"] = await self._maybe_award(
@@ -302,8 +313,8 @@ class ConversationReviewService:
         try:
             async with acquire_with_tenant(self._pool, tenant_id) as conn:
                 already = await conn.fetchval(
-                    "SELECT 1 FROM review_reward_ledger WHERE review_id = $1",
-                    self._uuid(review_id),
+                    "SELECT 1 FROM review_reward_ledger WHERE review_id = $1 AND tenant_id = $2",
+                    self._uuid(review_id), self._uuid(tenant_id),
                 )
                 if already:
                     # The edit case. Deliberately silent: this is the normal,
@@ -312,9 +323,9 @@ class ConversationReviewService:
 
                 today = await conn.fetchval(
                     """SELECT count(*) FROM review_reward_ledger
-                        WHERE user_id = $1
+                        WHERE user_id = $1 AND tenant_id = $2
                           AND awarded_at >= date_trunc('day', NOW() AT TIME ZONE 'utc')""",
-                    self._uuid(user_id),
+                    self._uuid(user_id), self._uuid(tenant_id),
                 )
                 cap = reward_daily_cap()
                 if today >= cap:
@@ -482,8 +493,8 @@ class ConversationReviewService:
                           count(*) FILTER (
                               WHERE awarded_at >= date_trunc('day', NOW() AT TIME ZONE 'utc')
                           )::int AS today
-                     FROM review_reward_ledger WHERE user_id = $1""",
-                self._uuid(user_id),
+                     FROM review_reward_ledger WHERE user_id = $1 AND tenant_id = $2""",
+                self._uuid(user_id), self._uuid(tenant_id),
             )
         return {
             "total_points": row["total"],

@@ -268,3 +268,56 @@ async def test_connector_reject_pending_and_update_config_are_account_scoped(wor
     await world.admin.execute("UPDATE connectors SET status='pending' WHERE id=$1::uuid", b.connector)
     await life.reject_pending(b.tenant, b.connector)
     assert (await row())["status"] == "error"
+
+
+# ------------------------------------------------------- call reviews ------
+async def test_call_review_statements_match_only_their_own_account(world, monkeypatch):
+    from app.domain.services import conversation_review_service as reviews
+
+    monkeypatch.setattr(reviews, "rewards_enabled", lambda: True)
+    monkeypatch.setattr(reviews, "reward_daily_cap", lambda: 1)
+    svc = reviews.ConversationReviewService(world.pool)
+    a, b = world.a, world.b
+    said = dict(tags=["good_conversation"], comment="clear and polite")
+
+    # the right account: saved and paid once; a second save updates the same row
+    first = await svc.submit(tenant_id=a.tenant, call_id=a.call, user_id=a.user, rating=5, **said)
+    again = await svc.submit(tenant_id=a.tenant, call_id=a.call, user_id=a.user, rating=4, **said)
+    assert first["awarded_points"] > 0 and again["awarded_points"] == 0
+    assert (again["id"], again["rating"]) == (first["id"], 4)
+    mine = await svc.get_my_review(tenant_id=a.tenant, call_id=a.call, user_id=a.user)
+    assert mine["id"] == first["id"]
+    assert [r["id"] for r in await svc.list_for_call(tenant_id=a.tenant, call_id=a.call)] == [first["id"]]
+    assert (await svc.reward_balance(tenant_id=a.tenant, user_id=a.user))["entries"] == 1
+
+    # the same user's points and daily count in ANOTHER account: none there, and
+    # the daily cap reached in A (1) does not stop the first award in B
+    assert (await svc.reward_balance(tenant_id=b.tenant, user_id=a.user))["entries"] == 0
+    in_b = await svc.submit(tenant_id=b.tenant, call_id=b.call, user_id=a.user, rating=5, **said)
+    assert in_b["awarded_points"] > 0
+    assert (await svc.reward_balance(tenant_id=b.tenant, user_id=a.user))["entries"] == 1
+    assert (await svc.reward_balance(tenant_id=a.tenant, user_id=a.user))["entries"] == 1
+
+    # inside one account the daily cap still holds: a second call reviewed by the
+    # same user in A on the same day is saved and not paid
+    second_call = uuid4()
+    await world.admin.execute(
+        "INSERT INTO calls(id,tenant_id,campaign_id,lead_id,phone_number,status,external_call_uuid) "
+        "VALUES($1,$2,$3,$4,$5,'completed',$6)",
+        second_call, UUID(a.tenant), UUID(a.campaign), UUID(a.lead), a.phone, f"talky-out-second-{uuid4().hex}")
+    capped = await svc.submit(tenant_id=a.tenant, call_id=str(second_call), user_id=a.user, rating=5, **said)
+    assert capped["awarded_points"] == 0 and capped["rating"] == 5
+    assert (await svc.reward_balance(tenant_id=a.tenant, user_id=a.user))["entries"] == 1
+
+    # with the call check taken away, the statements themselves refuse the other account
+    async def any_call(tenant_id, call_id):
+        return {"campaign_id": None, "prompt_template": None, "prompt_version": None, "prompt_hash": None}
+
+    monkeypatch.setattr(svc, "_require_call", any_call)
+    assert await svc.get_my_review(tenant_id=b.tenant, call_id=a.call, user_id=a.user) is None
+    assert await svc.list_for_call(tenant_id=b.tenant, call_id=a.call) == []
+    with pytest.raises(reviews.ReviewCallNotFoundError):
+        await svc.submit(tenant_id=b.tenant, call_id=a.call, user_id=a.user, rating=1, **said)
+    kept = await world.admin.fetchrow(
+        "SELECT tenant_id, rating FROM conversation_reviews WHERE id=$1", first["id"])
+    assert (str(kept["tenant_id"]), kept["rating"]) == (a.tenant, 4)

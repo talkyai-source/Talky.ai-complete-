@@ -20,6 +20,7 @@ import json
 import logging
 import os
 import re
+import uuid
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Dict, Iterable, List, Optional, Tuple, Union
@@ -40,6 +41,16 @@ _DATABASE_URL = os.getenv(
 _SYNC_EXECUTOR = concurrent.futures.ThreadPoolExecutor(max_workers=4)
 _IDENT_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 _TABLE_COLUMN_TYPES_CACHE: Dict[str, Dict[str, str]] = {}
+
+
+def _tenant_guc_value(tenant_id: Any) -> str:
+    """The tenant id as a canonical UUID string; ValueError for anything else.
+
+    SET LOCAL takes no bind parameters, so the value is interpolated into the
+    SQL text. Only a parsed UUID (hex digits and hyphens) may go there, as in
+    db_utils.acquire_with_tenant.
+    """
+    return str(uuid.UUID(str(tenant_id)))
 
 
 class _NoopAsyncContext:
@@ -267,7 +278,7 @@ class QueryBuilder:
                     await conn.execute("SET LOCAL app.bypass_rls = 'true'")
                     await conn.execute(f"SET LOCAL app.current_tenant_id = '{_NIL_UUID}'")
                 elif tenant_id:
-                    await conn.execute(f"SET LOCAL app.current_tenant_id = '{tenant_id}'")
+                    await conn.execute(f"SET LOCAL app.current_tenant_id = '{_tenant_guc_value(tenant_id)}'")
                     await conn.execute("SET LOCAL app.bypass_rls = 'false'")
                 else:
                     from app.core.security.rls_context_guard import note_missing_context
@@ -882,7 +893,7 @@ class RpcBuilder:
                     await conn.execute("SET LOCAL app.bypass_rls = 'true'")
                     await conn.execute(f"SET LOCAL app.current_tenant_id = '{_NIL_UUID}'")
                 elif tenant_id:
-                    await conn.execute(f"SET LOCAL app.current_tenant_id = '{tenant_id}'")
+                    await conn.execute(f"SET LOCAL app.current_tenant_id = '{_tenant_guc_value(tenant_id)}'")
                     await conn.execute("SET LOCAL app.bypass_rls = 'false'")
                 else:
                     from app.core.security.rls_context_guard import note_missing_context
