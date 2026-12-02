@@ -609,6 +609,23 @@ async def test_settle_with_a_mismatching_amount_is_review(env):
     assert e.value.code == "review" and topups.credits == []
 
 
+async def test_a_zero_price_order_is_never_credited_and_is_handled_as_a_mismatch(env):
+    svc, client, topups, store = env
+    row = add_order(store)
+    row["price_cents"] = 0
+    client.capture_answer = pp_order(row)  # provider reports a completed 0.00 capture
+    with pytest.raises(PayPalTopupError) as e:
+        await svc.capture_for_tenant(tenant_id=TENANT, order_id=row["id"])
+    assert e.value.code == "review" and topups.credits == []
+    assert row["status"] == "pending"
+    assert f"local:review:{row['id']}:order_has_no_price" in store["review_rows"]
+    # the webhook/settle path ends the same way
+    client.order_answer = pp_order(row)
+    with pytest.raises(PayPalTopupError) as e2:
+        await svc.settle_paypal_order(paypal_order_id=PP_ORDER)
+    assert e2.value.code == "review" and topups.credits == []
+
+
 # -- reverse_capture ---------------------------------------------------------------------
 
 
