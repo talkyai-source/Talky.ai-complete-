@@ -20,22 +20,6 @@
       "reason": "Existing unresolved debt; tenant-scoping review required."
     },
     {
-      "id": "01222d75ec593031865e98dc96ab195ba95591b47283846aa2d3515f64a9b0e4",
-      "file": "app/services/connector_lifecycle.py",
-      "function": "ConnectorLifecycle.update_config",
-      "line": 551,
-      "method": "execute",
-      "tables": [
-        "connectors"
-      ],
-      "sql": "UPDATE connectors SET config=$2::jsonb WHERE id=$1",
-      "scoped": false,
-      "unresolved": false,
-      "bypass": null,
-      "count": 1,
-      "reason": "Existing unresolved debt; tenant-scoping review required."
-    },
-    {
       "id": "013cfba48f72a8b5696b2ad6421d7a822d49e6347a6517ff16cb74662c7bd3e9",
       "file": "app/services/scripts/prompts/bodies.py",
       "function": "list_versions",
@@ -66,10 +50,10 @@
       "reason": "Existing unresolved debt; tenant-scoping review required."
     },
     {
-      "id": "2d8a79cd53306bec9bf82a8add623b4f2b9e29c52721c863550cc79554da4298",
+      "id": "a9ea4ffdd9295d4b3df1614e8b9f92ef855b283a7ebd628b58278bf2bde0a9a3",
       "file": "app/api/v1/endpoints/security_events.py",
       "function": "get_open_alerts",
-      "line": 438,
+      "line": 446,
       "method": "fetch",
       "tables": [
         "security_events"
@@ -336,7 +320,7 @@
       "id": "09271bb5fb58b7115b19faf06b2ffe892c8e258b11c3452685b769fa6fe425ec",
       "file": "app/workers/dialer_worker.py",
       "function": "DialerWorker._create_call_intent",
-      "line": 3088,
+      "line": 3120,
       "method": "fetchrow",
       "tables": [
         "call_legs",
@@ -1032,23 +1016,6 @@
       "reason": "Existing unresolved debt; tenant-scoping review required."
     },
     {
-      "id": "052bc8442a497e091c039770c430407b14bc4c97831fd86afb10c3ec47a4cd9e",
-      "file": "app/workers/dialer_worker.py",
-      "function": "DialerWorker._get_lead_attempts_today",
-      "line": 2768,
-      "method": "fetchval",
-      "tables": [
-        "calls",
-        "leads"
-      ],
-      "sql": "SELECT COUNT(*) FROM calls c JOIN leads l ON l.id = $1 WHERE c.tenant_id = l.tenant_id AND c.phone_number = l.phone_number AND c.created_at >= now() - interval '24 hours' AND NOT c.is_test AND NOT (c.provider_call_id IS NULL AND COALESCE(c.failure_reason, '') IN ('line_not_ready', 'telephony_unavailable', 'platform_at_capacity', 'stale_payload:contact_permission_missing'))",
-      "scoped": false,
-      "unresolved": false,
-      "bypass": null,
-      "count": 1,
-      "reason": "Existing unresolved debt; tenant-scoping review required."
-    },
-    {
       "id": "1705aa325736c5250b9508b98545e23678081484faec418340253b425c278bcf",
       "file": "app/core/security/refresh_tokens.py",
       "function": "rotate_refresh_token",
@@ -1084,7 +1051,7 @@
       "id": "1932d77adb490c8554c84be0f3a7d8556dc3795ca145191a722c44b3c9ad77d1",
       "file": "app/workers/dialer_worker.py",
       "function": "DialerWorker._create_call_intent",
-      "line": 3009,
+      "line": 3041,
       "method": "execute",
       "tables": [
         "call_legs"
@@ -1266,22 +1233,6 @@
         "topup_orders"
       ],
       "sql": "SELECT o.id, o.package_code, o.minutes, o.price_cents, o.currency, o.status, o.created_at, o.paid_at, o.provider_payment_id, s.projection AS refund_projection, s.captured_at AS refund_captured_at, s.source_event_id AS refund_source_event_id FROM topup_orders o LEFT JOIN LATERAL ( SELECT projection,captured_at,source_event_id FROM billing_refund_snapshots s WHERE s.order_id=o.id AND s.tenant_id=o.tenant_id ORDER BY s.id DESC LIMIT 1 ) s ON TRUE WHERE o.tenant_id = $1::uuid ORDER BY o.created_at DESC LIMIT $2",
-      "scoped": false,
-      "unresolved": false,
-      "bypass": null,
-      "count": 1,
-      "reason": "Existing unresolved debt; tenant-scoping review required."
-    },
-    {
-      "id": "21ff2d747b61b97dd54c457b1e23432f4a28e38a080baed1cc34474bfbf79e29",
-      "file": "app/services/connector_lifecycle.py",
-      "function": "ConnectorLifecycle.reject_pending",
-      "line": 531,
-      "method": "fetchval",
-      "tables": [
-        "connectors"
-      ],
-      "sql": "UPDATE connectors SET status='error' WHERE id=$1 AND status='pending' RETURNING id",
       "scoped": false,
       "unresolved": false,
       "bypass": null,
@@ -1627,22 +1578,6 @@
       "reason": "Existing unresolved debt; tenant-scoping review required."
     },
     {
-      "id": "30f43b2bcb1d0980e26d85305e0e3a46397ebe3a0be9d478d4f1aaa854e5003b",
-      "file": "app/workers/dialer_worker.py",
-      "function": "DialerWorker._get_campaign_calling_config",
-      "line": 2526,
-      "method": "fetchval",
-      "tables": [
-        "campaigns"
-      ],
-      "sql": "SELECT calling_config FROM campaigns WHERE id = $1",
-      "scoped": false,
-      "unresolved": false,
-      "bypass": null,
-      "count": 1,
-      "reason": "Existing unresolved debt; tenant-scoping review required."
-    },
-    {
       "id": "31ac452775c17ab9d48d7403188a959d2999b93a220081a0f0b7a1b740700fe9",
       "file": "app/domain/services/call_service.py",
       "function": "CallService._handle_job_completion_pooled",
@@ -1679,7 +1614,7 @@
       "id": "34c984f4cbf6624761342f61220515f8b887cdc0f488833efb4ec187c6c35e48",
       "file": "app/services/connector_lifecycle.py",
       "function": "ConnectorLifecycle.activate",
-      "line": 513,
+      "line": 620,
       "method": "fetchrow",
       "tables": [
         "connector_accounts"
@@ -1744,7 +1679,7 @@
       "id": "3703ed4d5cef73e13a0043ab6270e6c5415d7574280d93aa94b425943bb3964b",
       "file": "app/workers/dialer_worker.py",
       "function": "DialerWorker._create_call_intent",
-      "line": 2983,
+      "line": 3015,
       "method": "fetchrow",
       "tables": [
         "calls"
@@ -1819,10 +1754,10 @@
       "reason": "Existing unresolved debt; tenant-scoping review required."
     },
     {
-      "id": "3626903d9964b894b0b92874d25c1270f87be7a67c1130bb30b01f82626b5712",
+      "id": "5ca27732ffee3261033582034d851514b423e20e6ac1b34055c0c37e80932dae",
       "file": "app/api/v1/endpoints/security_events.py",
       "function": "resolve_security_event",
-      "line": 396,
+      "line": 404,
       "method": "fetchrow",
       "tables": [
         "security_events"
@@ -1963,22 +1898,6 @@
       "reason": "Existing unresolved debt; tenant-scoping review required."
     },
     {
-      "id": "3e931bf97a43ccffec869282e31a38b5857e1236b5097869efef3bb3b6d91594",
-      "file": "app/domain/services/recording_service.py",
-      "function": "RecordingService._update_call_recording_url",
-      "line": 1411,
-      "method": "execute",
-      "tables": [
-        "calls"
-      ],
-      "sql": "UPDATE calls SET recording_url = $1, updated_at = NOW() WHERE id = $2",
-      "scoped": false,
-      "unresolved": false,
-      "bypass": null,
-      "count": 1,
-      "reason": "Existing unresolved debt; tenant-scoping review required."
-    },
-    {
       "id": "3e9983ac2a7439603a9179ef038970c06ef783ccd0d181d8ba3493932070b0fe",
       "file": "app/domain/services/topup_service.py",
       "function": "TopupService.credit_paid_order",
@@ -2044,17 +1963,17 @@
       "reason": "Existing unresolved debt; tenant-scoping review required."
     },
     {
-      "id": "a056117c2c9fa92fd7e802df7539c5b0668cd93985cb0ab905e435af55acaf2b",
+      "id": "3ae90748c18e00a45a4aaca75adf4920107601a0a9c4586e4e0646fd15a4cc8c",
       "file": "app/api/v1/endpoints/calls.py",
       "function": "list_call_issues",
-      "line": 1215,
+      "line": 1220,
       "method": "fetch",
       "tables": [
         "calls",
         "campaigns",
         "dialer_jobs"
       ],
-      "sql": "SELECT DISTINCT ON (dj.phone_number) dj.id, dj.phone_number, dj.campaign_id, dj.lead_id, dj.status, dj.last_outcome, dj.last_error, dj.failure_category, dj.failure_reason, dj.attempt_number, dj.updated_at, camp.name AS campaign_name, camp.status AS campaign_status, camp.calling_config AS calling_config FROM dialer_jobs dj LEFT JOIN campaigns camp ON camp.id = dj.campaign_id WHERE dj.tenant_id = $1 AND dj.updated_at >= NOW() - make_interval(mins => $2) AND dj.status NOT IN ('completed', 'goal_achieved') AND (dj.failure_reason IS NOT NULL OR dj.last_error IS NOT NULL) AND COALESCE(dj.failure_reason, dj.last_error, '') NOT IN ('call_gap', 'batch_capacity', 'tenant_gap', 'platform_gap', 'platform_at_capacity', 'call_guard_throttled', 'call_guard_queued', 'destination_busy', 'contact_permission_missing') AND NOT EXISTS ( SELECT 1 FROM calls c2 WHERE c2.lead_id = dj.lead_id AND c2.created_at > dj.updated_at ) {branch} ORDER BY dj.phone_number, dj.updated_at DESC",
+      "sql": "SELECT DISTINCT ON (dj.phone_number) dj.id, dj.phone_number, dj.campaign_id, dj.lead_id, dj.status, dj.last_outcome, dj.last_error, dj.failure_category, dj.failure_reason, dj.attempt_number, dj.updated_at, camp.name AS campaign_name, camp.status AS campaign_status, camp.calling_config AS calling_config FROM dialer_jobs dj LEFT JOIN campaigns camp ON camp.id = dj.campaign_id AND camp.tenant_id = dj.tenant_id WHERE dj.tenant_id = $1 AND dj.updated_at >= NOW() - make_interval(mins => $2) AND dj.status NOT IN ('completed', 'goal_achieved') AND (dj.failure_reason IS NOT NULL OR dj.last_error IS NOT NULL) AND COALESCE(dj.failure_reason, dj.last_error, '') NOT IN ('call_gap', 'batch_capacity', 'tenant_gap', 'platform_gap', 'platform_at_capacity', 'call_guard_throttled', 'call_guard_queued', 'destination_busy', 'contact_permission_missing') AND NOT EXISTS ( SELECT 1 FROM calls c2 WHERE c2.lead_id = dj.lead_id AND c2.tenant_id = dj.tenant_id AND c2.created_at > dj.updated_at ) {branch} ORDER BY dj.phone_number, dj.updated_at DESC",
       "scoped": false,
       "unresolved": true,
       "bypass": null,
@@ -2228,7 +2147,7 @@
       "id": "4535123439c117fa963d367c1efd7de0d8bb84ff7ec8526fa2000980251f875c",
       "file": "app/domain/services/recording_service.py",
       "function": "RecordingService._mark_upload_failed",
-      "line": 1511,
+      "line": 1526,
       "method": "execute",
       "tables": [
         "recordings_s3"
@@ -2354,22 +2273,6 @@
       "reason": "Existing unresolved debt; tenant-scoping review required."
     },
     {
-      "id": "487e1b5192d85f5114fdefaa5f12a6420d06d9830b69191efe80a9d8f607c62c",
-      "file": "app/workers/dialer_worker.py",
-      "function": "DialerWorker._get_lead_last_called",
-      "line": 2715,
-      "method": "fetchval",
-      "tables": [
-        "leads"
-      ],
-      "sql": "SELECT last_called_at FROM leads WHERE id = $1",
-      "scoped": false,
-      "unresolved": false,
-      "bypass": null,
-      "count": 1,
-      "reason": "Existing unresolved debt; tenant-scoping review required."
-    },
-    {
       "id": "4a2377ad22c11d47a833411dffdb0ee759beb5a79081e01dcc3d698d0683f172",
       "file": "app/core/telephony_observability.py",
       "function": "_fetch_transfer_metrics",
@@ -2380,38 +2283,6 @@
         "calls"
       ],
       "sql": "WITH scoped_legs AS ( SELECT parent.id AS parent_call_id, leg.status, leg.metadata FROM call_legs leg JOIN calls parent ON parent.id = leg.call_id WHERE leg.created_at >= $1::timestamptz AND parent.created_at >= $1::timestamptz AND leg.leg_type = 'transfer' AND parent.direction = 'inbound' AND NOT parent.is_test AND parent.tenant_id = $2::uuid AND parent.called_did = ('+' || $3) AND COALESCE( parent.route_snapshot #>> '{inbound_config,id}', parent.route_snapshot #>> '{route,config_id}' ) = $4 ) SELECT COUNT(DISTINCT parent_call_id)::int AS attempts, COUNT(DISTINCT parent_call_id) FILTER ( WHERE COALESCE(metadata->>'handoff_persisted', 'false') = 'true' )::int AS successes, COUNT(DISTINCT parent_call_id) FILTER ( WHERE status IN ('initiated', 'ringing') OR ( status = 'answered' AND COALESCE(metadata->>'handoff_persisted', 'false') <> 'true' ) )::int AS inflight FROM scoped_legs",
-      "scoped": false,
-      "unresolved": false,
-      "bypass": null,
-      "count": 1,
-      "reason": "Existing unresolved debt; tenant-scoping review required."
-    },
-    {
-      "id": "4a94f09e5821c9c8770a4dd39e2e3d3586c0afbb91a35afe7ae35cf434508449",
-      "file": "app/domain/services/call_feedback_service.py",
-      "function": "CallFeedbackRepository.replace",
-      "line": 434,
-      "method": "fetchrow",
-      "tables": [
-        "call_feedback"
-      ],
-      "sql": "DELETE FROM call_feedback WHERE call_id = $1 AND id = $2 RETURNING audio_storage_provider, audio_bucket, audio_key",
-      "scoped": false,
-      "unresolved": false,
-      "bypass": false,
-      "count": 1,
-      "reason": "Existing unresolved debt; tenant-scoping review required."
-    },
-    {
-      "id": "4ade25424bc1a3e0f75739755e72548af3e3c7f946f7b1b6f89e46b1357a8945",
-      "file": "app/workers/dialer_worker.py",
-      "function": "DialerWorker._campaign_inflight_calls",
-      "line": 2580,
-      "method": "fetchval",
-      "tables": [
-        "calls"
-      ],
-      "sql": "SELECT count(*) FROM calls WHERE campaign_id = $1 AND ( status IN ('answered', 'in_call') OR ( status IN ('dialing', 'ringing', 'initiated') AND created_at > now() - make_interval(secs => $2::int) ) ) AND NOT is_test",
       "scoped": false,
       "unresolved": false,
       "bypass": null,
@@ -2530,7 +2401,7 @@
       "reason": "Existing unresolved debt; tenant-scoping review required."
     },
     {
-      "id": "9c58d94258d7b565f89ce64fe63958a59c55af3ce6c5ff0ed7b78b3ceb73e862",
+      "id": "ced8dbeb5d106f35805228c3cdf1d9ca0a98def8ce4c27ba4e339715d9036c8b",
       "file": "app/api/v1/endpoints/recordings.py",
       "function": "list_recordings",
       "line": 384,
@@ -2539,7 +2410,7 @@
         "calls",
         "recordings_s3"
       ],
-      "sql": "SELECT r.id, r.call_id, r.created_at, r.duration_seconds, r.file_size_bytes, r.status, c.phone_number, EXISTS ( SELECT 1 FROM suspension_events se WHERE se.suspension_type = 'COMPLIANCE' AND se.is_active = TRUE AND se.restored_at IS NULL AND (se.suspended_until IS NULL OR se.suspended_until > NOW()) AND ( (se.target_type = 'tenant' AND se.target_id = r.tenant_id) OR ( se.target_type = 'partner' AND EXISTS ( SELECT 1 FROM tenants held_tenant WHERE held_tenant.id = r.tenant_id AND held_tenant.white_label_partner_id = se.target_id ) ) ) ) AS legal_hold FROM recordings_s3 r LEFT JOIN calls c ON c.id = r.call_id WHERE {Call(func=Attribute(value=Constant(value=' AND '), attr='join', ctx=Load()), args=[Name(id='conditions', ctx=Load())], keywords=[])} ORDER BY r.created_at DESC LIMIT ${branch} OFFSET ${branch}{Constant(value=1)}",
+      "sql": "SELECT r.id, r.call_id, r.created_at, r.duration_seconds, r.file_size_bytes, r.status, c.phone_number, EXISTS ( SELECT 1 FROM suspension_events se WHERE se.suspension_type = 'COMPLIANCE' AND se.is_active = TRUE AND se.restored_at IS NULL AND (se.suspended_until IS NULL OR se.suspended_until > NOW()) AND ( (se.target_type = 'tenant' AND se.target_id = r.tenant_id) OR ( se.target_type = 'partner' AND EXISTS ( SELECT 1 FROM tenants held_tenant WHERE held_tenant.id = r.tenant_id AND held_tenant.white_label_partner_id = se.target_id ) ) ) ) AS legal_hold FROM recordings_s3 r LEFT JOIN calls c ON c.id = r.call_id AND c.tenant_id = r.tenant_id WHERE {Call(func=Attribute(value=Constant(value=' AND '), attr='join', ctx=Load()), args=[Name(id='conditions', ctx=Load())], keywords=[])} ORDER BY r.created_at DESC LIMIT ${branch} OFFSET ${branch}{Constant(value=1)}",
       "scoped": false,
       "unresolved": true,
       "bypass": false,
@@ -2659,22 +2530,6 @@
       "reason": "Existing unresolved debt; tenant-scoping review required."
     },
     {
-      "id": "538daeeb2763782f162c8784abe1ae39f0a54968873a9f360b010085a6c7eec5",
-      "file": "app/services/connector_lifecycle.py",
-      "function": "ConnectorLifecycle.activate",
-      "line": 520,
-      "method": "execute",
-      "tables": [
-        "connectors"
-      ],
-      "sql": "UPDATE connectors SET status='active',config=$2::jsonb, provider_revocation_status='not_requested' WHERE id=$1",
-      "scoped": false,
-      "unresolved": false,
-      "bypass": null,
-      "count": 1,
-      "reason": "Existing unresolved debt; tenant-scoping review required."
-    },
-    {
       "id": "53967c9a4f138d0f31c44c045a9846060bce363bc10ef71297a5b54c910ac142",
       "file": "app/domain/services/formal_enforcement.py",
       "function": "_calls",
@@ -2700,22 +2555,6 @@
       "sql": "{query}",
       "scoped": false,
       "unresolved": true,
-      "bypass": null,
-      "count": 1,
-      "reason": "Existing unresolved debt; tenant-scoping review required."
-    },
-    {
-      "id": "55946d61b857a13071f79980232feb2e3293c6bcf1e05fa996c177063185be9d",
-      "file": "app/workers/dialer_worker.py",
-      "function": "DialerWorker._get_lead_timezone",
-      "line": 2741,
-      "method": "fetchval",
-      "tables": [
-        "leads"
-      ],
-      "sql": "SELECT timezone FROM leads WHERE id = $1",
-      "scoped": false,
-      "unresolved": false,
       "bypass": null,
       "count": 1,
       "reason": "Existing unresolved debt; tenant-scoping review required."
@@ -2799,7 +2638,7 @@
       "reason": "Existing unresolved debt; tenant-scoping review required."
     },
     {
-      "id": "2b61be07dff59b7c673bc24d2328e777493386ea5cf217154f8b4596d7b94246",
+      "id": "ff8566809ec7f7b9ead99e94ee93ff93c28d108b246676e8ac297ab158708b93",
       "file": "app/domain/services/lead_capture_service.py",
       "function": "LeadCaptureService.fields_for_campaign",
       "line": 211,
@@ -2946,7 +2785,7 @@
       "id": "5f9b82e40498a7df8992ba5c19b12602225d936901f5f7b9d10da9ab679dd29e",
       "file": "app/workers/dialer_worker.py",
       "function": "DialerWorker._load_existing_call_intent",
-      "line": 2884,
+      "line": 2916,
       "method": "fetchrow",
       "tables": [
         "call_legs",
@@ -3115,10 +2954,10 @@
       "reason": "Existing unresolved debt; tenant-scoping review required."
     },
     {
-      "id": "26cd2dcf8ef4e45110c1fcad2ad67f4d1f25fbe6b9810a3c341d0ad34d5c7ae9",
+      "id": "6cf0b733a7424a623f07037669b75177856a161b7b318581248136d14fa252cb",
       "file": "app/api/v1/endpoints/security_events.py",
       "function": "update_security_event",
-      "line": 349,
+      "line": 357,
       "method": "fetchrow",
       "tables": [
         "security_events"
@@ -3710,28 +3549,12 @@
       "id": "763e98b964ecb1b8370605e159dd56fd770a870ba8e771f9cecd5b382edefc7f",
       "file": "app/domain/services/recording_service.py",
       "function": "RecordingService._discard_unregistered_object",
-      "line": 1437,
+      "line": 1452,
       "method": "fetchval",
       "tables": [
         "recordings_s3"
       ],
       "sql": "SELECT EXISTS ( SELECT 1 FROM recordings_s3 WHERE tenant_id = $1 AND s3_bucket = $2 AND s3_key = $3 )",
-      "scoped": false,
-      "unresolved": false,
-      "bypass": null,
-      "count": 1,
-      "reason": "Existing unresolved debt; tenant-scoping review required."
-    },
-    {
-      "id": "765bdc2ebdc4e91da66f8146cb0f64ed1ea22c600707eec03b4b33c7c1e7b85f",
-      "file": "app/domain/services/call_status.py",
-      "function": "record_call_state",
-      "line": 362,
-      "method": "fetchval",
-      "tables": [
-        "calls"
-      ],
-      "sql": "SELECT 1 FROM calls WHERE id = $1",
       "scoped": false,
       "unresolved": false,
       "bypass": null,
@@ -3871,7 +3694,7 @@
       "id": "782bd5a3321c3ab0dfc79d78ab7634c187ba9191f87e698e2cb89360e76987b5",
       "file": "app/workers/dialer_worker.py",
       "function": "DialerWorker._get_active_tenant_ids",
-      "line": 2128,
+      "line": 2140,
       "method": "fetch",
       "tables": [
         "campaigns"
@@ -3983,10 +3806,10 @@
       "reason": "Existing unresolved debt; tenant-scoping review required."
     },
     {
-      "id": "21f2033aff8a0bb1d56408c92f848e26f593d18fff2bef5c6d8ecf0db41104a5",
+      "id": "f062459442d13d7ea22fc2e4f98e4ef03b94b1309858db04872d506edbcd3d11",
       "file": "app/workers/dialer_worker.py",
       "function": "DialerWorker._update_lead_status",
-      "line": 4229,
+      "line": 4265,
       "method": "execute",
       "tables": [
         "leads"
@@ -4188,7 +4011,7 @@
       "id": "846b0c6d66c0c9f4ec6d237aca4753fc00004d818c2311d5408e2d69b7b2da23",
       "file": "app/workers/dialer_worker.py",
       "function": "DialerWorker._attempt_settled_failed_unanswered",
-      "line": 3674,
+      "line": 3710,
       "method": "fetchrow",
       "tables": [
         "calls",
@@ -4266,7 +4089,7 @@
       "id": "8830896a63cb3773d0fc563826ebdb85a5a1f3ab69e60df47631d557f819d47e",
       "file": "app/domain/services/lead_capture_service.py",
       "function": "LeadCaptureService.capture",
-      "line": 380,
+      "line": 389,
       "method": "fetchrow",
       "tables": [
         "call_lead_details",
@@ -5004,7 +4827,7 @@
       "id": "a1b9751685d701a3e78c01ee999fca8012c790e4b3a0d8d2f72fab2c3e59f3c4",
       "file": "app/workers/dialer_worker.py",
       "function": "DialerWorker._create_call_intent",
-      "line": 3034,
+      "line": 3066,
       "method": "execute",
       "tables": [
         "call_events"
@@ -5036,7 +4859,7 @@
       "id": "a345e4856e73f82534509aff07e61ed4c8d684aced80686ec43b5d115f870e09",
       "file": "app/workers/dialer_worker.py",
       "function": "DialerWorker._bind_call_intent",
-      "line": 3817,
+      "line": 3853,
       "method": "execute",
       "tables": [
         "call_legs"
@@ -5488,7 +5311,7 @@
       "reason": "Existing unresolved debt; tenant-scoping review required."
     },
     {
-      "id": "198db28e366211c37062418c5dcb28379a8885d8661e688b82b6b408e7f2338b",
+      "id": "8828cd3e41e3456fb19ae0a9a1e64dbe600a4009ae430039482e824c98f21fe7",
       "file": "app/api/v1/endpoints/security_events.py",
       "function": "list_security_events",
       "line": 215,
@@ -5518,23 +5341,6 @@
       "reason": "Existing unresolved debt; tenant-scoping review required."
     },
     {
-      "id": "b1e375590025c17d851db33ef95d9c8e6a8f46cfa827d4b5f9739f68b5d32cce",
-      "file": "app/domain/services/lead_capture_service.py",
-      "function": "LeadCaptureService.missing_required",
-      "line": 702,
-      "method": "fetch",
-      "tables": [
-        "calls",
-        "campaign_lead_fields"
-      ],
-      "sql": "SELECT f.field_key, f.field_type FROM calls c JOIN campaign_lead_fields f ON f.campaign_id=c.campaign_id WHERE c.id = $2::uuid AND c.tenant_id=$1::uuid AND f.is_required ORDER BY f.sort_order, f.field_key",
-      "scoped": false,
-      "unresolved": false,
-      "bypass": null,
-      "count": 1,
-      "reason": "Existing unresolved debt; tenant-scoping review required."
-    },
-    {
       "id": "b21a561939f901ae2c9e5578742f47e38dc939d16b00b73f3972383c4b683f84",
       "file": "app/domain/services/secrets_manager.py",
       "function": "SecretsManager.mark_compromised",
@@ -5544,22 +5350,6 @@
         "tenant_secrets"
       ],
       "sql": "UPDATE tenant_secrets SET is_active = FALSE, is_compromised = TRUE, revoked_at = NOW(), revoked_reason = $1 WHERE secret_id = $2",
-      "scoped": false,
-      "unresolved": false,
-      "bypass": null,
-      "count": 1,
-      "reason": "Existing unresolved debt; tenant-scoping review required."
-    },
-    {
-      "id": "b413f8f43c7cda8e13884d38f6e07c795c62eb8d99f3d27b6295e117abc410b8",
-      "file": "app/api/v1/endpoints/lead_details.py",
-      "function": "set_lead_fields",
-      "line": 279,
-      "method": "execute",
-      "tables": [
-        "campaign_lead_fields"
-      ],
-      "sql": "DELETE FROM campaign_lead_fields WHERE campaign_id = $1::uuid",
       "scoped": false,
       "unresolved": false,
       "bypass": null,
@@ -5873,7 +5663,7 @@
       "id": "c1fd75a4915b6aabe45433890d55d5804a3573f7dafe9ecf7081e18bc709142e",
       "file": "app/workers/dialer_worker.py",
       "function": "DialerWorker._create_call_intent",
-      "line": 3057,
+      "line": 3089,
       "method": "execute",
       "tables": [
         "call_events"
@@ -5918,17 +5708,17 @@
       "reason": "Existing unresolved debt; tenant-scoping review required."
     },
     {
-      "id": "7d9afc7a51ce9ba4efc885631f7dfc4729d09219b0599f3e12b0f43965dab740",
+      "id": "f1e8d3d97a5973326d45688e68e88c34c1791723c5d001ecc5bded6f37b1f321",
       "file": "app/api/v1/endpoints/calls.py",
       "function": "list_rejected_inbound_calls",
-      "line": 1087,
+      "line": 1090,
       "method": "fetch",
       "tables": [
         "calls",
         "campaigns",
         "inbound_rejections"
       ],
-      "sql": "WITH rejected AS ( SELECT r.id, 'pre_row'::text AS source, r.occurred_at, 'denied'::text AS status, r.reason, r.provider, r.provider_call_id, r.caller_ani, r.caller_ani_private, r.called_did, r.campaign_id, camp.name AS campaign_name, r.inbound_config_id, r.assignment_id FROM inbound_rejections r LEFT JOIN campaigns camp ON camp.id=r.campaign_id WHERE r.tenant_id=$1 AND r.retention_until >= NOW() UNION ALL SELECT c.id, 'call'::text AS source, COALESCE(c.ended_at, c.updated_at, c.created_at) AS occurred_at, CASE WHEN c.admission_reason='after_hours_closed' THEN 'after_hours' ELSE 'denied' END AS status, COALESCE(c.admission_reason, 'admission_denied') AS reason, c.provider, c.provider_call_id, c.caller_ani, c.caller_ani_private, c.called_did, c.campaign_id, camp.name AS campaign_name, NULL::uuid AS inbound_config_id, c.assignment_id FROM calls c LEFT JOIN campaigns camp ON camp.id=c.campaign_id WHERE c.tenant_id=$1 AND c.direction='inbound' AND ( c.admission_status='denied' OR c.admission_reason='after_hours_closed' ) ) SELECT rejected.*, COUNT(*) OVER() AS total_rows FROM rejected {branch} ORDER BY rejected.occurred_at DESC, rejected.id LIMIT ${BinOp(left=Call(func=Name(id='len', ctx=Load()), args=[Name(id='params', ctx=Load())], keywords=[]), op=Sub(), right=Constant(value=1))} OFFSET ${Call(func=Name(id='len', ctx=Load()), args=[Name(id='params', ctx=Load())], keywords=[])}",
+      "sql": "WITH rejected AS ( SELECT r.id, 'pre_row'::text AS source, r.occurred_at, 'denied'::text AS status, r.reason, r.provider, r.provider_call_id, r.caller_ani, r.caller_ani_private, r.called_did, r.campaign_id, camp.name AS campaign_name, r.inbound_config_id, r.assignment_id FROM inbound_rejections r LEFT JOIN campaigns camp ON camp.id=r.campaign_id AND camp.tenant_id=r.tenant_id WHERE r.tenant_id=$1 AND r.retention_until >= NOW() UNION ALL SELECT c.id, 'call'::text AS source, COALESCE(c.ended_at, c.updated_at, c.created_at) AS occurred_at, CASE WHEN c.admission_reason='after_hours_closed' THEN 'after_hours' ELSE 'denied' END AS status, COALESCE(c.admission_reason, 'admission_denied') AS reason, c.provider, c.provider_call_id, c.caller_ani, c.caller_ani_private, c.called_did, c.campaign_id, camp.name AS campaign_name, NULL::uuid AS inbound_config_id, c.assignment_id FROM calls c LEFT JOIN campaigns camp ON camp.id=c.campaign_id AND camp.tenant_id=c.tenant_id WHERE c.tenant_id=$1 AND c.direction='inbound' AND ( c.admission_status='denied' OR c.admission_reason='after_hours_closed' ) ) SELECT rejected.*, COUNT(*) OVER() AS total_rows FROM rejected {branch} ORDER BY rejected.occurred_at DESC, rejected.id LIMIT ${BinOp(left=Call(func=Name(id='len', ctx=Load()), args=[Name(id='params', ctx=Load())], keywords=[]), op=Sub(), right=Constant(value=1))} OFFSET ${Call(func=Name(id='len', ctx=Load()), args=[Name(id='params', ctx=Load())], keywords=[])}",
       "scoped": false,
       "unresolved": true,
       "bypass": false,
@@ -6119,10 +5909,10 @@
       "reason": "Existing unresolved debt; tenant-scoping review required."
     },
     {
-      "id": "c7443a5761d634808432f27cfb75fe924083c75b06e6dfa20e0581193b3999a7",
+      "id": "e6cc2acb589fa514c1c4665416446b1f0fa5e0b30b455a51f8f5c2b6fa33c6e8",
       "file": "app/domain/services/call_status.py",
       "function": "record_call_state",
-      "line": 353,
+      "line": 359,
       "method": "execute",
       "tables": [],
       "sql": "{branch}",
@@ -6513,22 +6303,6 @@
       "reason": "Existing unresolved debt; tenant-scoping review required."
     },
     {
-      "id": "d14f06254b7ac136a7a481b18bf2b1c2ef57bebebea6aa199d1971c93c0fee9b",
-      "file": "app/domain/services/credential_resolver.py",
-      "function": "CredentialResolver._resolve_tenant",
-      "line": 323,
-      "method": "execute",
-      "tables": [
-        "tenant_ai_credentials"
-      ],
-      "sql": "UPDATE tenant_ai_credentials SET last_used_at = NOW() WHERE id = $1",
-      "scoped": false,
-      "unresolved": false,
-      "bypass": false,
-      "count": 1,
-      "reason": "Existing unresolved debt; tenant-scoping review required."
-    },
-    {
       "id": "d181817806f3837d9baf89185a8541eeb2d8690777fa5bb9c95f636b25e75b27",
       "file": "app/api/v1/endpoints/admin/media.py",
       "function": "_resume_media_deletion_intent",
@@ -6578,22 +6352,6 @@
       "reason": "Existing unresolved debt; tenant-scoping review required."
     },
     {
-      "id": "d370c718fa96490e5215192bcbecee39257ff66b2fa551b8e3b25d665444a6a1",
-      "file": "app/domain/services/recording_service.py",
-      "function": "RecordingService._resolve_call_uuid",
-      "line": 1281,
-      "method": "fetchrow",
-      "tables": [
-        "calls"
-      ],
-      "sql": "SELECT id FROM calls WHERE external_call_uuid = $1 AND ($2::uuid IS NULL OR tenant_id = $2) ORDER BY created_at DESC LIMIT 1",
-      "scoped": false,
-      "unresolved": false,
-      "bypass": null,
-      "count": 1,
-      "reason": "Existing unresolved debt; tenant-scoping review required."
-    },
-    {
       "id": "d5228cc971d4fada52b70126bbf89bbbb5ad66239fb3d9b449a83dab1fb472da",
       "file": "app/domain/services/secrets_manager.py",
       "function": "SecretsManager.mark_compromised",
@@ -6626,10 +6384,10 @@
       "reason": "Existing unresolved debt; tenant-scoping review required."
     },
     {
-      "id": "164d0a2a379a7b028cb3d706ae6ac2d15328baaed8f4d1f9418d34401287f4a5",
+      "id": "4d445f53c528b3454a151e061bedaa0641c371acfd06f7f401a21abc0cd31151",
       "file": "app/workers/dialer_worker.py",
       "function": "DialerWorker._release_intent_line_not_ready",
-      "line": 3908,
+      "line": 3944,
       "method": "execute",
       "tables": [
         "calls"
@@ -6935,7 +6693,7 @@
       "id": "e02f660a1ad4afab04eefc10636476a738cca4c9a7b561e823efd7ff3de4fa9b",
       "file": "app/api/v1/endpoints/security_events.py",
       "function": "get_security_event",
-      "line": 239,
+      "line": 247,
       "method": "fetchrow",
       "tables": [
         "security_events"
@@ -6980,23 +6738,7 @@
       "reason": "Existing unresolved debt; tenant-scoping review required."
     },
     {
-      "id": "e1c01f42984ae803e15f159c8fcfa040a0d6a5c1f4ff5bdf1866ec1ac1c8b406",
-      "file": "app/services/connector_lifecycle.py",
-      "function": "ConnectorLifecycle.disable",
-      "line": 423,
-      "method": "execute",
-      "tables": [
-        "connectors"
-      ],
-      "sql": "UPDATE connectors SET provider_revocation_status='pending' WHERE id=$1",
-      "scoped": false,
-      "unresolved": false,
-      "bypass": null,
-      "count": 1,
-      "reason": "Existing unresolved debt; tenant-scoping review required."
-    },
-    {
-      "id": "46caeb651435b6f699686e85999e559e602362a4b4dc27a96f82f5fca4efc183",
+      "id": "8a47e0e6c9444a697789accdb8aac9122f99588337a520f0b1ad6baa6e3b0c56",
       "file": "app/api/v1/endpoints/calls.py",
       "function": "_list_inbound_call_issues",
       "line": 482,
@@ -7108,7 +6850,7 @@
       "id": "ece13001b1efb87b82d4c481eb1b85f990a5277eb8d65427c92a990a24a2f84a",
       "file": "app/services/connector_lifecycle.py",
       "function": "ConnectorLifecycle.refresh",
-      "line": 309,
+      "line": 368,
       "method": "fetchval",
       "tables": [
         "connectors"
@@ -7172,38 +6914,6 @@
       "sql": "{branch} LIMIT 1",
       "scoped": false,
       "unresolved": true,
-      "bypass": null,
-      "count": 1,
-      "reason": "Existing unresolved debt; tenant-scoping review required."
-    },
-    {
-      "id": "eeb4f9c7ac1cca87025a36962645c481db06bd52af1435e50c2b96b303bc8327",
-      "file": "app/domain/services/call_feedback_service.py",
-      "function": "CallFeedbackRepository.begin_initial_attempt",
-      "line": 481,
-      "method": "fetchrow",
-      "tables": [
-        "call_feedback"
-      ],
-      "sql": "UPDATE call_feedback SET transcription_attempts = transcription_attempts + 1, transcription_started_at = NOW(), transcript_error = NULL, updated_at = NOW() WHERE id = $1 AND transcript_status = 'pending' AND transcription_attempts = 0 RETURNING id, tenant_id, call_id, created_by, audio_storage_provider, audio_bucket, audio_key, audio_mime_type, audio_size_bytes, audio_sha256, duration_seconds, transcript, transcript_status, transcript_error, transcription_attempts, transcript_provider, transcript_provider_request_id, transcription_started_at, transcribed_at, created_at, updated_at",
-      "scoped": false,
-      "unresolved": false,
-      "bypass": false,
-      "count": 1,
-      "reason": "Existing unresolved debt; tenant-scoping review required."
-    },
-    {
-      "id": "ef25cea65bfa178265845ddafaf76685520aefd99b267f7eadd819369aabe02b",
-      "file": "app/api/v1/endpoints/campaign_test_ws.py",
-      "function": "_finalise_test_call",
-      "line": 459,
-      "method": "execute",
-      "tables": [
-        "calls"
-      ],
-      "sql": "UPDATE calls SET status = 'completed', duration_seconds = $2, ended_at = NOW() WHERE id = $1",
-      "scoped": false,
-      "unresolved": false,
       "bypass": null,
       "count": 1,
       "reason": "Existing unresolved debt; tenant-scoping review required."
@@ -7344,7 +7054,7 @@
       "id": "f314ccbcf229348fd598ef3b2f111cadc3f9356a02c7dc1fa7c54244013a89ba",
       "file": "app/workers/dialer_worker.py",
       "function": "DialerWorker._lead_has_live_or_answered_call",
-      "line": 4304,
+      "line": 4340,
       "method": "fetchval",
       "tables": [
         "calls"
@@ -7389,10 +7099,10 @@
       "reason": "Existing unresolved debt; tenant-scoping review required."
     },
     {
-      "id": "c7ae0a5bb753de95d34db6471d206d0d411bcb0739c9014d340ab93cdea4d89f",
+      "id": "79f20a68a3cba638e3d5d8f50f5e42541b1a5ea3b6efa8d83b55e2ba0755a576",
       "file": "app/api/v1/endpoints/security_events.py",
       "function": "get_overdue_alerts",
-      "line": 473,
+      "line": 481,
       "method": "fetch",
       "tables": [
         "security_events"
@@ -7435,7 +7145,7 @@
       "reason": "Existing unresolved debt; tenant-scoping review required."
     },
     {
-      "id": "11be75a2829e30cb345d2c6480f17382ede1d2768445fb19430e5b28c5eed5c5",
+      "id": "7e448f41e10802b1fe07bea8b28f6a12647cb8a868d6c8cf728d4748a448afec",
       "file": "app/api/v1/endpoints/recordings.py",
       "function": "list_recordings",
       "line": 418,
@@ -7668,17 +7378,17 @@
       "reason": "Existing unresolved debt; tenant-scoping review required."
     },
     {
-      "id": "d79828b50716c992f6b79e0f7ac876e1b35b6795f3e8384c0fd8f2190bfe140f",
+      "id": "a8e7137fccfbb267dd304a9cfcc825836aee128d5f06054b5f8e507e26c69057",
       "file": "app/api/v1/endpoints/calls.py",
       "function": "list_live_calls",
-      "line": 942,
+      "line": 943,
       "method": "fetch",
       "tables": [
         "call_legs",
         "calls",
         "campaigns"
       ],
-      "sql": "SELECT c.id, c.talklee_call_id, c.phone_number AS to_number, c.status, c.started_at, c.answered_at, c.ended_at, c.duration_seconds, c.outcome, c.campaign_id, c.lead_id, camp.name AS campaign_name, (SELECT leg.from_number FROM call_legs leg WHERE leg.call_id = c.id AND leg.direction = 'outbound' AND NULLIF(BTRIM(leg.from_number), '') IS NOT NULL ORDER BY leg.created_at, leg.id LIMIT 1) AS caller_id, c.direction, c.caller_ani, c.caller_ani_private, c.called_did, c.admission_status, c.consent_status, c.processing_status, c.updated_at FROM calls c LEFT JOIN campaigns camp ON camp.id = c.campaign_id WHERE c.tenant_id = ${Call(func=Name(id='len', ctx=Load()), args=[Name(id='_LIVE_STATUSES', ctx=Load())], keywords=[])}{Constant(value=1)} AND c.is_test IS NOT TRUE AND ( (c.status IN ({Call(func=Attribute(value=Constant(value=', '), attr='join', ctx=Load()), args=[GeneratorExp(elt=JoinedStr(values=[Constant(value='$'), FormattedValue(value=BinOp(left=Name(id='i', ctx=Load()), op=Add(), right=Constant(value=1)), conversion=-1)]), generators=[comprehension(target=Name(id='i', ctx=Store()), iter=Call(func=Name(id='range', ctx=Load()), args=[Call(func=Name(id='len', ctx=Load()), args=[Name(id='_LIVE_STATUSES', ctx=Load())], keywords=[])], keywords=[]), ifs=[], is_async=0)])], keywords=[])}) AND COALESCE(c.started_at, c.created_at) >= NOW() - make_interval(mins => {Constant(value=30)})) OR (c.ended_at IS NOT NULL AND c.ended_at >= NOW() - make_interval(secs => ${Call(func=Name(id='len', ctx=Load()), args=[Name(id='_LIVE_STATUSES', ctx=Load())], keywords=[])}{Constant(value=2)})) ) {Call(func=Attribute(value=Constant(value=''), attr='join', ctx=Load()), args=[GeneratorExp(elt=JoinedStr(values=[Constant(value=' AND '), FormattedValue(value=Name(id='condition', ctx=Load()), conversion=-1)]), generators=[comprehension(target=Name(id='condition', ctx=Store()), iter=Name(id='extra_filters', ctx=Load()), ifs=[], is_async=0)])], keywords=[])} ORDER BY COALESCE(c.started_at, c.created_at) DESC LIMIT 100",
+      "sql": "SELECT c.id, c.talklee_call_id, c.phone_number AS to_number, c.status, c.started_at, c.answered_at, c.ended_at, c.duration_seconds, c.outcome, c.campaign_id, c.lead_id, camp.name AS campaign_name, (SELECT leg.from_number FROM call_legs leg WHERE leg.call_id = c.id AND leg.direction = 'outbound' AND NULLIF(BTRIM(leg.from_number), '') IS NOT NULL ORDER BY leg.created_at, leg.id LIMIT 1) AS caller_id, c.direction, c.caller_ani, c.caller_ani_private, c.called_did, c.admission_status, c.consent_status, c.processing_status, c.updated_at FROM calls c LEFT JOIN campaigns camp ON camp.id = c.campaign_id AND camp.tenant_id = c.tenant_id WHERE c.tenant_id = ${Call(func=Name(id='len', ctx=Load()), args=[Name(id='_LIVE_STATUSES', ctx=Load())], keywords=[])}{Constant(value=1)} AND c.is_test IS NOT TRUE AND ( (c.status IN ({Call(func=Attribute(value=Constant(value=', '), attr='join', ctx=Load()), args=[GeneratorExp(elt=JoinedStr(values=[Constant(value='$'), FormattedValue(value=BinOp(left=Name(id='i', ctx=Load()), op=Add(), right=Constant(value=1)), conversion=-1)]), generators=[comprehension(target=Name(id='i', ctx=Store()), iter=Call(func=Name(id='range', ctx=Load()), args=[Call(func=Name(id='len', ctx=Load()), args=[Name(id='_LIVE_STATUSES', ctx=Load())], keywords=[])], keywords=[]), ifs=[], is_async=0)])], keywords=[])}) AND COALESCE(c.started_at, c.created_at) >= NOW() - make_interval(mins => {Constant(value=30)})) OR (c.ended_at IS NOT NULL AND c.ended_at >= NOW() - make_interval(secs => ${Call(func=Name(id='len', ctx=Load()), args=[Name(id='_LIVE_STATUSES', ctx=Load())], keywords=[])}{Constant(value=2)})) ) {Call(func=Attribute(value=Constant(value=''), attr='join', ctx=Load()), args=[GeneratorExp(elt=JoinedStr(values=[Constant(value=' AND '), FormattedValue(value=Name(id='condition', ctx=Load()), conversion=-1)]), generators=[comprehension(target=Name(id='condition', ctx=Store()), iter=Name(id='extra_filters', ctx=Load()), ifs=[], is_async=0)])], keywords=[])} ORDER BY COALESCE(c.started_at, c.created_at) DESC LIMIT 100",
       "scoped": false,
       "unresolved": true,
       "bypass": false,
@@ -7825,7 +7535,7 @@
       "id": "06a60e970bfacd95d2f19eb6dde05a89439c6bf29a9d3bf4c33309d2de0de517",
       "file": "app/core/security/emergency_access.py",
       "function": "EmergencyAccess.get_request",
-      "line": 529,
+      "line": 625,
       "method": "fetchrow",
       "tables": [
         "emergency_access_requests"
@@ -8040,7 +7750,7 @@
       "id": "0e1d79878c5ef16e51d2252b3ce62ab1a2d0e1275d5be463f4163e3d7461b688",
       "file": "app/core/security/emergency_access.py",
       "function": "EmergencyAccess.deny",
-      "line": 314,
+      "line": 404,
       "method": "execute",
       "tables": [
         "emergency_access_requests"
@@ -8367,7 +8077,7 @@
       "id": "1a86cd90f9bfa993f272674aa2c153a9e4dbbdf0e4a0a7724b836291350087b9",
       "file": "app/api/v1/endpoints/calls.py",
       "function": "get_call",
-      "line": 1822,
+      "line": 1827,
       "method": "fetch",
       "tables": [
         "call_legs"
@@ -8377,14 +8087,14 @@
       "unresolved": false,
       "bypass": true,
       "count": 1,
-      "reason": "Parent call selection binds c.id=$1 and c.tenant_id=$2 from authentication. Recording/campaign/billing children bind c.tenant_id; nullable transcripts require the owned call and NULL or matching tenant. Tenantless call_legs is fetched only after that parent is authorized. Parent ran foreign-child, legacy-NULL and foreign-parent regressions. Exact reviewed operation: fetch; app/api/v1/endpoints/calls.py:1822.",
+      "reason": "Parent call selection binds c.id=$1 and c.tenant_id=$2 from authentication. Recording/campaign/billing children bind c.tenant_id; nullable transcripts require the owned call and NULL or matching tenant. Tenantless call_legs is fetched only after that parent is authorized. Parent ran foreign-child, legacy-NULL and foreign-parent regressions. Exact reviewed operation: fetch; app/api/v1/endpoints/calls.py:1827.",
       "category": "reviewed_tenant_scoped"
     },
     {
-      "id": "0c9b4f47088f4d91a2dc2a8f3948ebfc7c00c360302b09e9bf47785620f512f7",
+      "id": "b36f298bb8c50857fe6fa8c4cd4c0211020c18c58661b76251b5de2c393f2669",
       "file": "app/api/v1/endpoints/calls.py",
       "function": "get_call",
-      "line": 1764,
+      "line": 1769,
       "method": "fetchrow",
       "tables": [
         "call_legs",
@@ -8404,15 +8114,15 @@
       "category": "reviewed_tenant_scoped"
     },
     {
-      "id": "1f43c1a53c4c42719bbbb52514746cb61aeac50211a72896dd185ae023cd6749",
+      "id": "1b131165fc6902c8c9d2227ca1c4fe73154c7e159f51ff21fdfe3d0622e1fa22",
       "file": "app/core/security/emergency_access.py",
       "function": "EmergencyAccess.approve",
-      "line": 215,
+      "line": 240,
       "method": "fetchrow",
       "tables": [
         "emergency_access_requests"
       ],
-      "sql": "SELECT * FROM emergency_access_requests WHERE request_id = $1",
+      "sql": "SELECT * FROM emergency_access_requests WHERE request_id = $1 FOR UPDATE",
       "scoped": false,
       "unresolved": false,
       "bypass": null,
@@ -8728,7 +8438,7 @@
       "id": "2bd59c1bd9aa9866402e41b0d32c2c0a92ffb1d90a95f3def3eae637bc271f13",
       "file": "app/core/security/emergency_access.py",
       "function": "EmergencyAccess.get_pending_requests",
-      "line": 510,
+      "line": 606,
       "method": "fetch",
       "tables": [
         "emergency_access_requests"
@@ -9144,7 +8854,7 @@
       "id": "430f4373303ded6e842f7cace3deec4b9a4b0c9ecb2809ea53b30b20ad304bbc",
       "file": "app/core/security/emergency_access.py",
       "function": "EmergencyAccess.validate_session",
-      "line": 404,
+      "line": 500,
       "method": "fetchrow",
       "tables": [
         "emergency_access_requests"
@@ -9426,10 +9136,10 @@
       "category": "reviewed_tenant_scoped"
     },
     {
-      "id": "92acdde41e673a8ed8127a15c1c1490979a219cb5e5d83686057abfe6a85d9bf",
+      "id": "a96dbf7a005cbf1e43ad6f6fc3dc60990abecabdb71c1ac4a698bcac0cc6a983",
       "file": "app/api/v1/endpoints/security_events.py",
       "function": "escalate_event",
-      "line": 510,
+      "line": 518,
       "method": "fetchrow",
       "tables": [
         "security_events"
@@ -9439,7 +9149,7 @@
       "unresolved": true,
       "bypass": false,
       "count": 1,
-      "reason": "resolve_tenant_scope refuses tenantless/non-owner ordinary callers and appends tenant_id=$3 to the UPDATE. Only PLATFORM_ADMIN may resolve a NULL scope and deliberately administer events across tenants. New fingerprint preserves the literal newline bytes in the escalation note; no scope was removed. Exact reviewed operation: fetchrow; app/api/v1/endpoints/security_events.py:510.",
+      "reason": "resolve_tenant_scope refuses tenantless/non-owner ordinary callers and appends tenant_id=$3 to the UPDATE. Only PLATFORM_ADMIN may resolve a NULL scope and deliberately administer events across tenants. New fingerprint preserves the literal newline bytes in the escalation note; no scope was removed. Exact reviewed operation: fetchrow; app/api/v1/endpoints/security_events.py:518.",
       "category": "reviewed_tenant_scoped"
     },
     {
@@ -9514,7 +9224,7 @@
       "id": "5379abd8b5f000174586eb8f6fc4b6e30d22da009cba20167219c947b6d68308",
       "file": "app/core/security/emergency_access.py",
       "function": "EmergencyAccess.create_session",
-      "line": 364,
+      "line": 460,
       "method": "execute",
       "tables": [
         "emergency_access_requests"
@@ -9893,7 +9603,7 @@
       "id": "69211fc2ffc8f3f313f8145647bb03f7484c7cc320a7d31404496d4ea830d5d0",
       "file": "app/core/security/emergency_access.py",
       "function": "EmergencyAccess.approve",
-      "line": 268,
+      "line": 329,
       "method": "execute",
       "tables": [
         "emergency_access_requests"
@@ -9926,7 +9636,7 @@
       "id": "6af0ec5f45b34209079224ffdbdc838f7182879b2d27bdf3126b80ab76243a05",
       "file": "app/core/security/emergency_access.py",
       "function": "EmergencyAccess.approve",
-      "line": 278,
+      "line": 339,
       "method": "execute",
       "tables": [
         "emergency_access_requests"
@@ -10576,7 +10286,7 @@
       "id": "8afe61a291468b2ed6b0eec01736f6840e5fa367fa5d6b72c045574680751c29",
       "file": "app/core/security/emergency_access.py",
       "function": "EmergencyAccess.complete_review",
-      "line": 494,
+      "line": 590,
       "method": "execute",
       "tables": [
         "emergency_access_requests"
@@ -10820,7 +10530,7 @@
       "id": "95b2b6a913e83c3f6ad1522d4fa196a6fe1e9fdd18a5ef08b12171266d740b80",
       "file": "app/core/security/emergency_access.py",
       "function": "EmergencyAccess.log_action",
-      "line": 472,
+      "line": 568,
       "method": "execute",
       "tables": [
         "emergency_access_requests"
@@ -10933,15 +10643,15 @@
       "category": "platform_supplier_evidence"
     },
     {
-      "id": "9cca8b1bfd022f8d80b5e80e3f4c18e39eafab6ecdc52c0cb4db737931eead34",
+      "id": "e59304681052c9dddfcc1a16cefacf67fd458e7a622ce9961973f8adccf12865",
       "file": "app/core/security/emergency_access.py",
       "function": "EmergencyAccess.create_session",
-      "line": 342,
+      "line": 433,
       "method": "fetchrow",
       "tables": [
         "emergency_access_requests"
       ],
-      "sql": "SELECT * FROM emergency_access_requests WHERE request_id = $1",
+      "sql": "SELECT * FROM emergency_access_requests WHERE request_id = $1 FOR UPDATE",
       "scoped": false,
       "unresolved": false,
       "bypass": null,
@@ -11016,10 +10726,10 @@
       "category": "platform_admin"
     },
     {
-      "id": "15d7d543099b93a9ffccfc6a56f1712aa1048823580c5938ab40e8e658393edc",
+      "id": "946e637fb917d73b63a14b22c06cc2e2544987eb94cddf3c304465929380e9dd",
       "file": "app/api/v1/endpoints/calls.py",
       "function": "list_calls",
-      "line": 1578,
+      "line": 1583,
       "method": "fetchval",
       "tables": [
         "calls"
@@ -11234,7 +10944,7 @@
       "id": "b21c6a901a415cf3229519f3d2645628d8305fff89dce92b5be8b4b373dcb7e5",
       "file": "app/core/security/emergency_access.py",
       "function": "EmergencyAccess.approve",
-      "line": 227,
+      "line": 255,
       "method": "execute",
       "tables": [
         "emergency_access_requests"
@@ -11786,7 +11496,7 @@
       "id": "d568125b94e71f8885ecf5524e94a6037b7cd74d57b4d930a01f3e4ab48bc837",
       "file": "app/core/security/emergency_access.py",
       "function": "EmergencyAccess.terminate_session",
-      "line": 438,
+      "line": 534,
       "method": "execute",
       "tables": [
         "emergency_access_requests"
@@ -11850,10 +11560,10 @@
       "category": "platform_admin"
     },
     {
-      "id": "7cd4f22f3ac57f49f08b4d5a9968eb27f6505c21e37c9c2c61b2beb7278e74ad",
+      "id": "5f4e75a078b1121e2aa34f24b07bdfe9da882f83195d572f699ab60c351004eb",
       "file": "app/api/v1/endpoints/calls.py",
       "function": "list_calls",
-      "line": 1524,
+      "line": 1529,
       "method": "fetch",
       "tables": [
         "call_feedback",
@@ -12096,7 +11806,7 @@
       "id": "ed4d8c22f0143080645488cc16a5124576d94942d2972e710b90486b333a551c",
       "file": "app/core/security/emergency_access.py",
       "function": "EmergencyAccess.request",
-      "line": 159,
+      "line": 167,
       "method": "execute",
       "tables": [
         "emergency_access_requests"
@@ -12535,7 +12245,7 @@
       "id": "d7b7b3373a5d2dfdddca782928dc0ede7004ed96cd4b459edbf6be77699c96ec",
       "file": "app/workers/dialer_worker.py",
       "function": "DialerWorker._stale_payload_reason",
-      "line": 2384,
+      "line": 2396,
       "method": "fetchrow",
       "tables": [
         "contact_lists",
@@ -12547,7 +12257,7 @@
       "unresolved": false,
       "bypass": null,
       "count": 1,
-      "reason": "One read of the queued job, its contact and the contact's list before a dial. Each of the three tables is joined with its own tenant predicate on the job's tenant ($2): j.tenant_id, l.tenant_id and cl.tenant_id, on a connection opened with acquire_with_tenant for that tenant. The scanner cannot mark it scoped because the predicates sit in LEFT JOIN conditions (a missing row must read as NULL, not drop the result). A list belonging to another tenant can never satisfy the join. Exact reviewed operation: fetchrow; app/workers/dialer_worker.py:2384.",
+      "reason": "One read of the queued job, its contact and the contact's list before a dial. Each of the three tables is joined with its own tenant predicate on the job's tenant ($2): j.tenant_id, l.tenant_id and cl.tenant_id, on a connection opened with acquire_with_tenant for that tenant. The scanner cannot mark it scoped because the predicates sit in LEFT JOIN conditions (a missing row must read as NULL, not drop the result). A list belonging to another tenant can never satisfy the join. Exact reviewed operation: fetchrow; app/workers/dialer_worker.py:2396.",
       "category": "reviewed_tenant_scoped"
     },
     {
