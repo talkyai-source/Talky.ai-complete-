@@ -307,3 +307,32 @@ async def test_notification_outcomes_are_recorded_and_never_raise(support_db, mo
     outcomes = {row["from_value"]: row["to_value"] for row in rows}
     assert outcomes["email:ticket_created"] == "skipped"
     assert outcomes["slack:staff_new_ticket"] in {"skipped", "failed"}
+
+
+async def test_staff_alert_limit_counts_one_accounts_attempts_in_the_last_hour(support_db):
+    db = support_db
+    ticket = UUID((await _ticket(db))["id"])
+    tenant_a, tenant_b = str(db.tenants["a"]), str(db.tenants["b"])
+    limit = notifications.STAFF_ALERT_EMAILS_PER_TENANT_PER_HOUR
+
+    async def record(kind, outcome, times=1, minutes_ago=0):
+        for _ in range(times):
+            await db.owner.execute(
+                "INSERT INTO support_ticket_events (ticket_id, tenant_id, type, from_value, to_value, created_at) "
+                "VALUES ($1, $2, 'notification', $3, $4, now() - $5::interval)",
+                ticket, db.tenants["a"], kind, outcome, timedelta(minutes=minutes_ago))
+
+    # these do not count: customer emails, Slack, suppressed alerts, alerts older than an hour
+    await record("email:ticket_created", "sent", limit)
+    await record("slack:staff_new_ticket", "sent", limit)
+    await record("email:staff_new_ticket", "suppressed", limit)
+    await record("email:sla_resolution", "sent", limit, minutes_ago=61)
+    assert await notifications._staff_alert_budget_left(db.pool, tenant_a) is True
+    # these count: a staff alert email that was sent or that failed, of any of the three kinds
+    await record("email:staff_new_ticket", "sent", limit - 2)
+    await record("email:sla_first_response", "failed")
+    assert await notifications._staff_alert_budget_left(db.pool, tenant_a) is True
+    await record("email:sla_resolution", "sent")
+    assert await notifications._staff_alert_budget_left(db.pool, tenant_a) is False
+    # another account keeps its own budget
+    assert await notifications._staff_alert_budget_left(db.pool, tenant_b) is True

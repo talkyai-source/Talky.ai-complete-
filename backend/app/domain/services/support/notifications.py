@@ -20,6 +20,9 @@ from app.domain.services.support.vocabulary import ticket_display_number
 
 logger = logging.getLogger(__name__)
 
+STAFF_ALERT_EMAILS_PER_TENANT_PER_HOUR = 10
+_STAFF_ALERT_KINDS = ("staff_new_ticket", "sla_first_response", "sla_resolution")
+
 _TEMPLATES = (
     EmailTemplate(
         name="support_ticket_created", variables=["number", "subject", "link"],
@@ -61,6 +64,19 @@ _TEMPLATES = (
         body_html_template=("<p><strong>{{ headline }}: {{ number }}</strong></p><p>Priority: {{ priority }}<br>"
                             "Category: {{ category }}<br>Tenant: {{ tenant }}<br>Subject: {{ subject }}</p>"
                             "<p><a href=\"{{ link }}\">Open in the staff console</a></p><p>{{ brand_name }} Support</p>")),
+    EmailTemplate(
+        name="support_staff_alert_minimal", variables=["number", "priority", "headline", "link"],
+        description="Staff: urgent/high ticket or missed deadline, sent to the operations address: no customer text.",
+        subject_template="[{{ priority | upper }}] {{ headline }}: {{ number }}",
+        body_template=("{{ headline }}: {{ number }}\nPriority: {{ priority }}\n\n{{ link }}\n\n"
+                       "No staff alert address is set for the help centre, so this short note went to the "
+                       "operations alert address. It leaves out the customer's words on purpose.\n\n"
+                       "{{ brand_name }} Support"),
+        body_html_template=("<p><strong>{{ headline }}: {{ number }}</strong></p><p>Priority: {{ priority }}</p>"
+                            "<p><a href=\"{{ link }}\">Open in the staff console</a></p>"
+                            "<p>No staff alert address is set for the help centre, so this short note went to the "
+                            "operations alert address. It leaves out the customer's words on purpose.</p>"
+                            "<p>{{ brand_name }} Support</p>")),
 )
 
 
@@ -117,9 +133,36 @@ async def _email_customer(pool, ticket_id: UUID, tenant_id: str, template: str, 
     return outcome
 
 
+async def _staff_alert_budget_left(pool, tenant_id: str) -> bool:
+    """False once this account has caused the hourly limit of staff alert email attempts.
+
+    The emails leave through the platform's own mailbox, the one that also sends
+    sign-up codes and outage alerts; one account must not be able to flood it.
+    Counted from the ticket events this module records: an email that was sent and
+    one that failed both count, because each opens a connection to the mailbox. If
+    the count cannot be read, no email is sent.
+    """
+    try:
+        async with acquire_with_tenant(pool, tenant_id) as conn:
+            count = await conn.fetchval(
+                """SELECT count(*) FROM support_ticket_events
+                    WHERE tenant_id = $1
+                      AND type = 'notification'
+                      AND from_value = ANY($2::text[])
+                      AND to_value IN ('sent', 'failed')
+                      AND created_at > now() - interval '1 hour'""",
+                UUID(str(tenant_id)), [f"email:{k}" for k in _STAFF_ALERT_KINDS])
+        return count < STAFF_ALERT_EMAILS_PER_TENANT_PER_HOUR
+    except Exception as exc:
+        logger.warning("support_staff_alert_budget_read_failed error_type=%s", type(exc).__name__)
+        return False
+
+
 async def alert_staff(pool, ticket_id: UUID, tenant_id: str, headline: str, settings: SupportSettings,
                       *, kind: str) -> None:
-    """Slack (when configured) and the staff alert address (when set)."""
+    """Slack when configured; then, within an hourly per-account limit, the full email to the
+    staff address, or else (only if Slack did not deliver) a short email without the
+    customer's words to the operations alert address."""
     contact = await _contact(pool, ticket_id, tenant_id)
     if contact is None:
         return
@@ -136,17 +179,31 @@ async def alert_staff(pool, ticket_id: UUID, tenant_id: str, headline: str, sett
         logger.warning("support_slack_failed error_type=%s", type(exc).__name__)
         slack = "failed"
     await _record(pool, ticket_id, tenant_id, f"slack:{kind}", slack)
+    fallback = getattr(settings, "fallback_alert_email", None)
     if settings.staff_alert_email:
+        destination = settings.staff_alert_email
         rendered = _register_templates().render_email(
             "support_staff_alert", number=number, priority=contact["priority"], category=contact["category"],
             headline=headline, link=link, tenant=contact.get("tenant") or "", subject=contact["subject"][:150])
-        try:
-            email = _outcome(await service.send_email(settings.staff_alert_email, rendered.subject,
-                                                      rendered.body_html, text_body=rendered.body))
-        except Exception as exc:
-            logger.warning("support_staff_email_failed error_type=%s", type(exc).__name__)
-            email = "failed"
-        await _record(pool, ticket_id, tenant_id, f"email:{kind}", email)
+    elif slack != "sent" and fallback:
+        destination = fallback
+        rendered = _register_templates().render_email(
+            "support_staff_alert_minimal", number=number, priority=contact["priority"],
+            headline=headline, link=link)
+    else:
+        return
+    if not await _staff_alert_budget_left(pool, tenant_id):
+        logger.warning("support_staff_alert_suppressed tenant=%s kind=%s limit=%s", str(tenant_id)[:8], kind,
+                       STAFF_ALERT_EMAILS_PER_TENANT_PER_HOUR)
+        await _record(pool, ticket_id, tenant_id, f"email:{kind}", "suppressed")
+        return
+    try:
+        email = _outcome(await service.send_email(destination, rendered.subject,
+                                                  rendered.body_html, text_body=rendered.body))
+    except Exception as exc:
+        logger.warning("support_staff_email_failed error_type=%s", type(exc).__name__)
+        email = "failed"
+    await _record(pool, ticket_id, tenant_id, f"email:{kind}", email)
 
 
 async def ticket_created(pool, ticket_id: UUID, tenant_id: str, priority: str, settings: SupportSettings) -> None:
