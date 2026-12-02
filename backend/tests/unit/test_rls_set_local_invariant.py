@@ -378,8 +378,10 @@ _ANY_SET_CONFIG = re.compile(r"set_config\s*\(\s*['\"]app\.", re.IGNORECASE)
 # and current platform-only permission admission. This is not tenant debt.
 _KNOWN_NO_GUC: dict[str, str] = {
     "core/security/emergency_access.py::EmergencyAccess.approve": (
-        "Platform recovery approver reads one request UUID and records distinct approvals/expiry; "
-        "emergency:approve admits platform admins today. Only the tenantless emergency request table is accessed."
+        "Platform recovery approver reads one request UUID and records distinct approvals/expiry, "
+        "reads/updates the approver's own user_mfa row (TOTP proof), and records a refused code in "
+        "login_attempts (the sign-in lockout counter) under the signed-in approver's own e-mail; "
+        "emergency:approve admits platform admins today. The request table is tenantless."
     ),
     "core/security/emergency_access.py::EmergencyAccess.complete_review": (
         "Platform emergency admin records reviewer identity and notes on one request UUID after an incident; "

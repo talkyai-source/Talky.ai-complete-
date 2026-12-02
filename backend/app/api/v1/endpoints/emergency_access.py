@@ -4,7 +4,7 @@ Emergency Access API Endpoints
 Break-glass dual-control access for critical incidents.
 """
 from datetime import datetime
-from typing import Optional
+from typing import Literal, Optional
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query
@@ -15,6 +15,7 @@ from app.core.security.emergency_access import (
     EmergencyAccess,
     EmergencyScenario,
 )
+from app.core.error_handlers import safe_exception_message
 from app.domain.services.audit_logger import AuditEvent, AuditLogger
 
 router = APIRouter(prefix="/admin/emergency", tags=["Emergency Access"])
@@ -29,7 +30,8 @@ class EmergencyRequest(BaseModel):
 
 class EmergencyApproveRequest(BaseModel):
     """Emergency approval request"""
-    method: str = Field(default="totp", enum=["sms", "email", "totp", "in_person"])
+    # sms / email / in_person are not implemented: only a TOTP code is verified.
+    method: Literal["totp"] = "totp"
     verification_code: Optional[str] = None
 
 
@@ -87,12 +89,33 @@ async def approve_emergency_request(
     audit_logger: AuditLogger = Depends(get_audit_logger),
 ):
     """Approve an emergency access request"""
-    result = await emergency_access.approve(
-        request_id=request_id,
-        approver_id=current_user["id"],
-        method=data.method,
-        verification_code=data.verification_code,
-    )
+    try:
+        result = await emergency_access.approve(
+            request_id=request_id,
+            approver_id=current_user["id"],
+            method=data.method,
+            verification_code=data.verification_code,
+            approver_email=current_user["email"],
+        )
+    except ValueError as exc:
+        # A refused approval (wrong/used code, no MFA, own request, ...) is a
+        # client error; the message never echoes the submitted code. The
+        # failed attempt itself is recorded by EmergencyAccess in login_attempts
+        # (what feeds the sign-in lockout); the audit trail gets it here too.
+        await audit_logger.log(
+            event_type=AuditEvent.EMERGENCY_ACCESS_APPROVED,  # same trail as deny
+            action="emergency_access_approval_refused",
+            actor_id=current_user["id"],
+            resource_type="emergency_request",
+            resource_id=request_id,
+            metadata={"reason": str(exc)},
+        )
+        # The reason stays in the audit entry above and in the correlated server
+        # log; the client gets a fixed sentence (exception text never leaves).
+        raise HTTPException(
+            status_code=400,
+            detail=safe_exception_message(exc, "The approval was refused."),
+        ) from exc
 
     if result["fully_approved"]:
         await audit_logger.log(
@@ -150,7 +173,15 @@ async def create_emergency_session(
     if str(request.requestor_id) != current_user["id"]:
         raise HTTPException(status_code=403, detail="Only the requestor can create the session")
 
-    session = await emergency_access.create_session(request_id=request_id)
+    try:
+        session = await emergency_access.create_session(request_id=request_id)
+    except ValueError as exc:
+        # Not approved / expired / already created: a client error, not a 500.
+        conflict = "already created" in str(exc)
+        raise HTTPException(
+            status_code=409 if conflict else 400,
+            detail=safe_exception_message(exc, "The emergency session could not be created."),
+        ) from exc
 
     await audit_logger.log(
         event_type=AuditEvent.EMERGENCY_ACCESS_USED,

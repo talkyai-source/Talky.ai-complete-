@@ -4,6 +4,7 @@ Emergency Access Module - Break-glass dual-control access
 import hashlib
 import json
 import secrets
+from contextlib import asynccontextmanager
 from datetime import datetime, timedelta, timezone
 from enum import Enum
 from typing import Any, Optional
@@ -12,6 +13,13 @@ from uuid import UUID, uuid4
 import redis.asyncio as aioredis
 import asyncpg
 from pydantic import BaseModel
+
+from app.core.security.lockout import check_account_locked, record_login_attempt
+from app.core.security.totp import decrypt_totp_secret, verify_totp_step
+
+TOTP_VERIFICATION = "totp_step_up"
+# login_attempts.ip_address is NOT NULL; the approval has no client address here.
+APPROVAL_ATTEMPT_SOURCE = "emergency-access"
 
 
 class EmergencyScenario(str, Enum):
@@ -36,8 +44,8 @@ class ApprovalInfo(BaseModel):
     """Approval information"""
     approver_id: UUID
     approved_at: datetime
-    method: str  # sms, email, totp, in_person
-    verification_code: Optional[str]
+    method: str  # only "totp" is implemented
+    verification: Optional[str] = None
 
 
 class EmergencyAccessRequest(BaseModel):
@@ -193,17 +201,24 @@ class EmergencyAccess:
         self,
         request_id: UUID | str,
         approver_id: UUID | str,
-        method: str = "totp",  # sms, email, totp, in_person
+        method: str = "totp",  # only "totp" is implemented
         verification_code: Optional[str] = None,
+        approver_email: Optional[str] = None,
     ) -> dict:
         """
         Approve an emergency access request.
 
+        The approver must prove possession of their enabled TOTP authenticator
+        (same verifier and replay high-water mark as the sign-in step-up). The
+        code is verified, never stored; the approval records only a marker.
+
         Args:
             request_id: Request being approved
             approver_id: Admin providing approval
-            method: Verification method used
-            verification_code: Optional verification code
+            method: Verification method; only "totp" is implemented
+            verification_code: Current TOTP code of the approver
+            approver_email: The authenticated approver's e-mail: the key of
+                sign-in's account lockout (login_attempts)
 
         Returns:
             Approval result with current status
@@ -211,74 +226,122 @@ class EmergencyAccess:
         request_uuid = UUID(request_id) if isinstance(request_id, str) else request_id
         approver_uuid = UUID(approver_id) if isinstance(approver_id, str) else approver_id
 
+        if method != "totp":
+            raise ValueError("Only TOTP approval is supported")
+        if not verification_code or not verification_code.strip():
+            raise ValueError("A current TOTP code is required")
+        if not approver_email:
+            raise ValueError("Approver e-mail is required")
+
+        expired = False
+        pending: dict = {}  # a refusal to record once the transaction has ended
         async with self.db_pool.acquire() as conn:
-            row = await conn.fetchrow(
-                "SELECT * FROM emergency_access_requests WHERE request_id = $1",
-                request_uuid
-            )
-
-            if not row:
-                raise ValueError("Request not found")
-
-            if row["status"] not in [EmergencyStatus.PENDING.value, EmergencyStatus.APPROVED.value]:
-                raise ValueError(f"Request cannot be approved (status: {row['status']})")
-
-            if row["expires_at"] < datetime.now(timezone.utc):
-                await conn.execute(
-                    "UPDATE emergency_access_requests SET status = $1 WHERE request_id = $2",
-                    EmergencyStatus.EXPIRED.value, request_uuid
+            async with self._refusal_recorded(conn, pending), conn.transaction():
+                row = await conn.fetchrow(
+                    "SELECT * FROM emergency_access_requests WHERE request_id = $1 FOR UPDATE",
+                    request_uuid
                 )
-                raise ValueError("Request has expired")
 
-            # Check if approver is the requestor (can't approve own request)
-            if row["requestor_id"] == approver_uuid:
-                raise ValueError("Cannot approve your own emergency request")
+                if not row:
+                    raise ValueError("Request not found")
 
-            # Load existing approvals. The pool's jsonb codec (app.core.db)
-            # already decodes this to a list; guard covers pools/paths
-            # that still hand back a raw JSON string.
-            raw_approvals = row["approvals"]
-            approvals = raw_approvals if isinstance(raw_approvals, list) else (
-                json.loads(raw_approvals) if raw_approvals else []
-            )
+                if row["status"] == EmergencyStatus.APPROVED.value:
+                    # Already fully approved: a late approval must not re-time it.
+                    raise ValueError("Request is already approved")
+                if row["status"] != EmergencyStatus.PENDING.value:
+                    raise ValueError(f"Request cannot be approved (status: {row['status']})")
 
-            # Check if already approved by this person
-            if any(a["approver_id"] == str(approver_uuid) for a in approvals):
-                raise ValueError("You have already approved this request")
+                if row["expires_at"] < datetime.now(timezone.utc):
+                    await conn.execute(
+                        "UPDATE emergency_access_requests SET status = $1 WHERE request_id = $2",
+                        EmergencyStatus.EXPIRED.value, request_uuid
+                    )
+                    expired = True
+                else:
+                    # Check if approver is the requestor (can't approve own request)
+                    if row["requestor_id"] == approver_uuid:
+                        raise ValueError("Cannot approve your own emergency request")
 
-            # Add approval
-            approval = {
-                "approver_id": str(approver_uuid),
-                "approved_at": datetime.now(timezone.utc).isoformat(),
-                "method": method,
-                "verification_code": verification_code,
-            }
-            approvals.append(approval)
+                    # Load existing approvals. The pool's jsonb codec (app.core.db)
+                    # already decodes this to a list; guard covers pools/paths
+                    # that still hand back a raw JSON string.
+                    raw_approvals = row["approvals"]
+                    approvals = raw_approvals if isinstance(raw_approvals, list) else (
+                        json.loads(raw_approvals) if raw_approvals else []
+                    )
+                    # Legacy rows kept the typed code in plain text and never
+                    # verified it: drop the code and never count them as proof.
+                    approvals = [{k: v for k, v in a.items() if k != "verification_code"}
+                                 for a in approvals]
 
-            # Check if fully approved
-            approvers_required = row["approvers_required"]
-            is_fully_approved = len(approvals) >= approvers_required
+                    # Check if already approved by this person
+                    if any(a["approver_id"] == str(approver_uuid)
+                           and a.get("verification") == TOTP_VERIFICATION for a in approvals):
+                        raise ValueError("You have already approved this request")
 
-            if is_fully_approved:
-                # Calculate session expiration
-                scenario = EmergencyScenario(row["scenario"])
-                session_ttl_hours = self.SESSION_TTL.get(scenario, 4)
-                new_expires_at = datetime.now(timezone.utc) + timedelta(hours=session_ttl_hours)
+                    mfa = await conn.fetchrow(
+                        "SELECT totp_secret_enc, enabled, last_used_at FROM user_mfa "
+                        "WHERE user_id = $1 FOR UPDATE",
+                        str(approver_uuid),
+                    )
+                    if not mfa or not mfa["enabled"]:
+                        raise ValueError("Enabled TOTP MFA is required for emergency approval")
+                    # Same account lockout as sign-in (keyed by e-mail, counted
+                    # from login_attempts) is checked before any code is tried.
+                    email = approver_email
+                    if await check_account_locked(conn, email) is not None:
+                        pending.update(email=email, user_id=str(approver_uuid), reason="account_locked")
+                        raise ValueError("Account is temporarily locked; try again later")
+                    matched_step = verify_totp_step(
+                        decrypt_totp_secret(mfa["totp_secret_enc"]),
+                        verification_code,
+                        last_used_at=mfa["last_used_at"],
+                    )
+                    if matched_step is None:
+                        pending.update(email=email, user_id=str(approver_uuid),
+                                       reason="emergency_approval_mfa_failed")
+                        raise ValueError("Invalid or already used TOTP code")
 
-                await conn.execute(
-                    """
-                    UPDATE emergency_access_requests
-                    SET approvals = $1, status = $2, approved_at = $3, expires_at = $4
-                    WHERE request_id = $5
-                    """,
-                    approvals, EmergencyStatus.APPROVED.value,
-                    datetime.now(timezone.utc), new_expires_at, request_uuid
-                )
-            else:
-                await conn.execute(
-                    "UPDATE emergency_access_requests SET approvals = $1 WHERE request_id = $2",
-                    approvals, request_uuid
-                )
+                    await conn.execute(
+                        "UPDATE user_mfa SET last_used_at = $2 WHERE user_id = $1",
+                        str(approver_uuid), matched_step,
+                    )
+
+                    # Add approval (marker only, never the code)
+                    approvals.append({
+                        "approver_id": str(approver_uuid),
+                        "approved_at": datetime.now(timezone.utc).isoformat(),
+                        "method": method,
+                        "verification": TOTP_VERIFICATION,
+                    })
+
+                    # Check if fully approved (verified approvals only)
+                    approvers_required = row["approvers_required"]
+                    verified_count = len(self._verified_approver_ids(approvals, row["requestor_id"]))
+                    is_fully_approved = verified_count >= approvers_required
+
+                    if is_fully_approved:
+                        # Calculate session expiration
+                        scenario = EmergencyScenario(row["scenario"])
+                        session_ttl_hours = self.SESSION_TTL.get(scenario, 4)
+                        new_expires_at = datetime.now(timezone.utc) + timedelta(hours=session_ttl_hours)
+
+                        await conn.execute(
+                            """
+                            UPDATE emergency_access_requests
+                            SET approvals = $1, status = $2, approved_at = $3, expires_at = $4
+                            WHERE request_id = $5
+                            """,
+                            approvals, EmergencyStatus.APPROVED.value,
+                            datetime.now(timezone.utc), new_expires_at, request_uuid
+                        )
+                    else:
+                        await conn.execute(
+                            "UPDATE emergency_access_requests SET approvals = $1 WHERE request_id = $2",
+                            approvals, request_uuid
+                        )
+        if expired:
+            raise ValueError("Request has expired")
 
         # Notify requestor if fully approved
         if is_fully_approved and self.redis:
@@ -287,7 +350,7 @@ class EmergencyAccess:
                 json.dumps({
                     "type": "request_approved",
                     "request_id": str(request_uuid),
-                    "approvals_received": len(approvals),
+                    "approvals_received": verified_count,
                     "session_ready": True
                 })
             )
@@ -296,8 +359,35 @@ class EmergencyAccess:
             "request_id": request_uuid,
             "approved": True,
             "fully_approved": is_fully_approved,
-            "approvals_received": len(approvals),
+            "approvals_received": verified_count,
             "approvals_required": approvers_required,
+        }
+
+    @asynccontextmanager
+    async def _refusal_recorded(self, conn, pending: dict):
+        """Enter OUTSIDE ``conn.transaction()``. When the approval raises, the
+        transaction has already rolled back and released its row locks by the
+        time this runs; the refusal in ``pending`` (reason, user_id, email) is
+        then recorded in login_attempts on the SAME connection, as sign-in does
+        for a failed MFA step. Never a second connection, never under a lock."""
+        try:
+            yield
+        except ValueError:
+            if pending:
+                await record_login_attempt(
+                    conn, email=pending["email"], user_id=pending["user_id"],
+                    ip_address=APPROVAL_ATTEMPT_SOURCE, success=False,
+                    failure_reason=pending["reason"],
+                )
+            raise
+
+    @staticmethod
+    def _verified_approver_ids(approvals: list, requestor_id) -> set:
+        """Distinct non-requestor approvers whose approval carries the TOTP marker."""
+        return {
+            str(a["approver_id"]) for a in approvals
+            if a.get("verification") == TOTP_VERIFICATION and a.get("method") == "totp"
+            and str(a["approver_id"]) != str(requestor_id)
         }
 
     async def deny(
@@ -339,37 +429,43 @@ class EmergencyAccess:
         request_uuid = UUID(request_id) if isinstance(request_id, str) else request_id
 
         async with self.db_pool.acquire() as conn:
-            row = await conn.fetchrow(
-                "SELECT * FROM emergency_access_requests WHERE request_id = $1",
-                request_uuid
-            )
+            async with conn.transaction():
+                row = await conn.fetchrow(
+                    "SELECT * FROM emergency_access_requests WHERE request_id = $1 FOR UPDATE",
+                    request_uuid
+                )
 
-            if not row:
-                raise ValueError("Request not found")
+                if not row:
+                    raise ValueError("Request not found")
 
-            if row["status"] != EmergencyStatus.APPROVED.value:
-                raise ValueError("Request not approved")
+                if row["status"] != EmergencyStatus.APPROVED.value:
+                    raise ValueError("Request not approved")
 
-            if row["expires_at"] < datetime.now(timezone.utc):
-                raise ValueError("Approval has expired")
+                if row["expires_at"] < datetime.now(timezone.utc):
+                    raise ValueError("Approval has expired")
 
-            if row["session_created_at"]:
-                raise ValueError("Session already created")
+                if row["session_created_at"]:
+                    raise ValueError("Session already created")
 
-            # Generate session token
-            session_token = secrets.token_urlsafe(64)
-            token_hash = hashlib.sha256(session_token.encode()).hexdigest()
+                raw = row["approvals"]
+                approvals = raw if isinstance(raw, list) else (json.loads(raw) if raw else [])
+                if len(self._verified_approver_ids(approvals, row["requestor_id"])) < row["approvers_required"]:
+                    raise ValueError("Verified approvals are required; create a new request")
 
-            # Update request
-            await conn.execute(
-                """
-                UPDATE emergency_access_requests
-                SET session_created_at = $1, session_token_hash = $2, status = $3
-                WHERE request_id = $4
-                """,
-                datetime.now(timezone.utc), token_hash, EmergencyStatus.USED.value,
-                request_uuid
-            )
+                # Generate session token
+                session_token = secrets.token_urlsafe(64)
+                token_hash = hashlib.sha256(session_token.encode()).hexdigest()
+
+                # Update request
+                await conn.execute(
+                    """
+                    UPDATE emergency_access_requests
+                    SET session_created_at = $1, session_token_hash = $2, status = $3
+                    WHERE request_id = $4
+                    """,
+                    datetime.now(timezone.utc), token_hash, EmergencyStatus.USED.value,
+                    request_uuid
+                )
 
         # Publish emergency access used alert
         if self.redis:
@@ -544,7 +640,7 @@ class EmergencyAccess:
                 approver_id=a["approver_id"],
                 approved_at=a["approved_at"],
                 method=a["method"],
-                verification_code=a.get("verification_code")
+                verification=a.get("verification")
             )
             for a in approvals_data
         ]

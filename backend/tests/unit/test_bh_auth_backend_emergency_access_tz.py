@@ -18,7 +18,13 @@ class FakeConn:
         self.row = row
         self.writes = []
 
+    @asynccontextmanager
+    async def transaction(self):
+        yield
+
     async def fetchrow(self, sql, *args):
+        if "FROM user_mfa" in sql:
+            return {"enabled": True, "totp_secret_enc": "test", "last_used_at": None}
         return self.row
 
     async def execute(self, sql, *args):
@@ -38,13 +44,26 @@ def _row(status, **over):
     row = {
         "request_id": uuid4(), "requestor_id": uuid4(),
         "scenario": EmergencyScenario.SECURITY_INCIDENT.value,
-        "status": status, "approvers_required": 1, "approvals": [],
+        "status": status, "approvers_required": 1,
+        "approvals": ([{"approver_id": str(uuid4()), "method": "totp", "verification": "totp_step_up"}]
+                      if status == EmergencyStatus.APPROVED.value else []),
         # asyncpg returns timestamptz as tz-aware datetimes
         "expires_at": datetime.now(timezone.utc) + timedelta(minutes=30),
         "session_created_at": None, "requested_access": ["platform:admin"],
     }
     row.update(over)
     return row
+
+
+@pytest.fixture(autouse=True)
+def _verified_totp(monkeypatch):
+    from app.core.security import emergency_access as module
+    monkeypatch.setattr(module, "decrypt_totp_secret", lambda enc: "test")
+    async def _not_locked(conn, email):
+        return None
+
+    monkeypatch.setattr(module, "check_account_locked", _not_locked)
+    monkeypatch.setattr(module, "verify_totp_step", lambda *a, **k: datetime.now(timezone.utc))
 
 
 def _no_naive(args):
@@ -55,7 +74,8 @@ def _no_naive(args):
 
 async def test_approve_works_with_timezone_aware_expiry():
     pool = FakePool(_row(EmergencyStatus.PENDING.value))
-    result = await EmergencyAccess(pool).approve(str(uuid4()), str(uuid4()))
+    result = await EmergencyAccess(pool).approve(str(uuid4()), str(uuid4()), verification_code="123456",
+                                                  approver_email="a@example.test")
     assert result["approved"] is True and result["fully_approved"] is True
     for args in pool.conn.writes:
         _no_naive(args)
@@ -66,7 +86,8 @@ async def test_approve_expires_a_lapsed_request_instead_of_crashing():
                expires_at=datetime.now(timezone.utc) - timedelta(minutes=1))
     pool = FakePool(row)
     with pytest.raises(ValueError, match="expired"):
-        await EmergencyAccess(pool).approve(str(uuid4()), str(uuid4()))
+        await EmergencyAccess(pool).approve(str(uuid4()), str(uuid4()), verification_code="123456",
+                                          approver_email="a@example.test")
 
 
 async def test_create_session_works_with_timezone_aware_expiry():
