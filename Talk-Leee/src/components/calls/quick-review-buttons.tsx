@@ -24,9 +24,12 @@
  * IT MUST NOT DESTROY A WRITTEN REVIEW
  * -------------------------------------
  * `submitReview` is a PUT of the whole review. A naive quick-thumb would send
- * `tags: []` and `comment: null` and silently wipe a colleague's carefully
- * tagged assessment — the reviewer would have no idea. So the existing tags and
- * comment are read back and resent unchanged; a thumb edits the RATING only.
+ * `tags: []` and `comment: null` and silently wipe the reviewer's own carefully
+ * tagged assessment (a review belongs to one user) — they would have no idea.
+ * So the existing tags and comment are read back and resent unchanged; a thumb
+ * edits the RATING only. They are read FRESH from the server at the moment of
+ * the click, not from the cached answer: another tab or device may have added
+ * tags or a comment since this one loaded. If that read fails, nothing is saved.
  */
 import { useCallback, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -47,6 +50,13 @@ import { reviewQueryKey } from "./conversation-review-panel";
  */
 const THUMBS_UP_RATING = 5;
 const THUMBS_DOWN_RATING = 2;
+
+/** The read of the earlier review, made just before a save, failed: nothing was sent. */
+class FreshReadFailed extends Error {
+    constructor(cause: unknown) {
+        super("The earlier review could not be read", { cause });
+    }
+}
 
 export function QuickReviewButtons({
     callId,
@@ -76,13 +86,30 @@ export function QuickReviewButtons({
     const readFailed = mine.isError;
 
     const save = useMutation({
-        mutationFn: (rating: number) =>
-            extendedApi.submitReview(callId, {
+        mutationFn: async (rating: number) => {
+            // Read the earlier review fresh, not from the cached answer: another
+            // tab or device may have added tags or a comment since this one
+            // loaded, and the save replaces the whole review.
+            let latest: ConversationReview | null;
+            try {
+                latest = await queryClient.fetchQuery({
+                    queryKey: reviewQueryKey(callId),
+                    queryFn: () => extendedApi.getMyReview(callId),
+                    staleTime: 0,
+                    retry: false,
+                });
+            } catch (err) {
+                // The failed fetch puts the query in error, which shows the
+                // "could not be loaded" state with Try again. Nothing is saved.
+                throw new FreshReadFailed(err);
+            }
+            return extendedApi.submitReview(callId, {
                 rating,
                 // Preserve, never clobber — see the file header.
-                tags: existing?.tags ?? [],
-                comment: existing?.comment ?? null,
-            }),
+                tags: latest?.tags ?? [],
+                comment: latest?.comment ?? null,
+            });
+        },
         // The failure is shown in the line under the thumbs, so the app's toast
         // would repeat it. A session that ended (401) keeps the app's handling.
         meta: { inlineError: (err: unknown) => !(isApiClientError(err) && (err.code === "unauthorized" || err.status === 401)) },
@@ -97,8 +124,11 @@ export function QuickReviewButtons({
             setError(null);
             onSaved?.(saved);
         },
-        onError: (err: unknown) =>
-            setError(err instanceof Error ? err.message : "Couldn't save your rating"),
+        onError: (err: unknown) => {
+            // A failed fresh read is shown by the "could not be loaded" state.
+            if (err instanceof FreshReadFailed) return;
+            setError(err instanceof Error ? err.message : "Couldn't save your rating");
+        },
     });
 
     const rate = useCallback(
