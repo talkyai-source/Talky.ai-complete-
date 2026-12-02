@@ -419,7 +419,7 @@ for (const viewport of VIEWPORTS) {
         test("W9a-T2 the hero Get Started button reaches the sign-up page", async ({ page }) => {
             await installBackend(page, { signedIn: false });
             await page.goto("/ai-voice-dialer/", { waitUntil: "domcontentloaded" });
-            // The first "Get Started" in the page order is the hero's (ai-voice-dialer/page.tsx:209); later ones are further down and the footer's.
+            // The first "Get Started" in the page order is the hero's (ai-voice-dialer/page.tsx:208); later ones are further down and the footer's.
             await page.getByRole("link", { name: "Get Started", exact: true }).first().click();
             await expectSignUpPage(page);
         });
@@ -549,7 +549,7 @@ for (const viewport of VIEWPORTS) {
         test("W9a-T5 View Pricing opens the pricing page", async ({ page }) => {
             await installBackend(page, { signedIn: false });
             await page.goto("/ai-voice-dialer/", { waitUntil: "domcontentloaded" });
-            await page.getByRole("link", { name: "View Pricing", exact: true }).click(); // ai-voice-dialer/page.tsx:469
+            await page.getByRole("link", { name: "View Pricing", exact: true }).click(); // ai-voice-dialer/page.tsx:433
             await page.waitForURL((url) => samePath(url.pathname, "/pricing"));
             expect(new URL(page.url()).origin).toBe(baseOrigin());
             await expect(page.getByRole("heading", { level: 1, name: "Pricing" })).toBeVisible();

@@ -32,7 +32,6 @@ export default function AIVoiceAgentPage() {
   const buttonSizeClassName = "rounded-full h-12 sm:h-14 px-8 sm:px-10 text-sm sm:text-base font-semibold";
   const primaryButtonClassName = `${buttonSizeClassName} bg-blue-600 hover:bg-blue-700 text-white`;
   const outlineButtonClassName = `${buttonSizeClassName} bg-blue-950 hover:bg-blue-950 text-white hover:text-white border-blue-950 hover:border-blue-950 dark:bg-blue-900 dark:hover:bg-blue-900 dark:text-white dark:hover:text-white dark:border-blue-900 dark:hover:border-blue-900`;
-  const centeredCtaClassName = "mt-10 flex justify-center";
   // The frame lifts on hover and carries the strip that keeps the pointer on it (see components/ui/card.tsx).
   // Its picture is clipped by the wrapper inside it, at the frame's inner edge, so the strip is not clipped too.
   const imageFrameClassName =
@@ -403,13 +402,6 @@ export default function AIVoiceAgentPage() {
           <p className={bodyClassName}>
             Configure how your inbound campaign should handle calls during business hours and after closing, once inbound calling is enabled for the account.
           </p>
-          <div className={centeredCtaClassName}>
-            <Button asChild size="lg" className={primaryButtonClassName}>
-              <Link href="/auth/register">
-                Get Started
-              </Link>
-            </Button>
-          </div>
         </section>
 
         <section className="mt-14">
@@ -502,13 +494,6 @@ export default function AIVoiceAgentPage() {
           <p className="mt-8 text-center text-base sm:text-lg font-semibold text-primary dark:text-foreground">
             Choose the questions and approved actions in your campaign brief.
           </p>
-          <div className={centeredCtaClassName}>
-            <Button asChild size="lg" className={primaryButtonClassName}>
-              <Link href="/auth/register">
-                Get Started
-              </Link>
-            </Button>
-          </div>
         </section>
 
         <section className="mt-14">
@@ -523,13 +508,6 @@ export default function AIVoiceAgentPage() {
                 <p className={cardBodyClassName}>{industry.description}</p>
               </div>
             ))}
-          </div>
-          <div className={centeredCtaClassName}>
-            <Button asChild size="lg" variant="outline" className={outlineButtonClassName}>
-              <Link href="/book-a-demo">
-                Book a Demo
-              </Link>
-            </Button>
           </div>
         </section>
 
@@ -597,13 +575,6 @@ export default function AIVoiceAgentPage() {
           <p className={`${bodyClassName} font-semibold text-primary dark:text-foreground`}>
             The caller has described the service they need. Your team can review the request in Call History and decide how to follow up.
           </p>
-          <div className={centeredCtaClassName}>
-            <Button asChild size="lg" variant="outline" className={outlineButtonClassName}>
-              <Link href="/book-a-demo">
-                Book a Demo
-              </Link>
-            </Button>
-          </div>
           <div className="mt-10 flex justify-center">
             <div className={imageFrameClassName}>
               <div className={imageClipClassName}>

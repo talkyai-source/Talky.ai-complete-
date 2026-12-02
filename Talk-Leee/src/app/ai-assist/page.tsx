@@ -247,13 +247,6 @@ export default function AIAssistPage() {
               </div>
             ))}
           </div>
-          <div className={centeredCtaClassName}>
-            <Button asChild size="lg" className={primaryButtonClassName}>
-              <Link href="/auth/register">
-                Get Started
-              </Link>
-            </Button>
-          </div>
         </section>
 
         <section className="mt-14">
@@ -302,13 +295,6 @@ export default function AIAssistPage() {
           <p className={bodyClassName}>
             Once signed in, ask the assistant how many AI minutes you have left.
           </p>
-          <div className={centeredCtaClassName}>
-            <Button asChild size="lg" className={primaryButtonClassName}>
-              <Link href="/auth/register">
-                Get Started
-              </Link>
-            </Button>
-          </div>
         </section>
 
         <section className="mt-14">

@@ -92,7 +92,7 @@ const PAGES: PageSpec[] = [
     // use-cases/*/page.tsx: the hero's first (primary) button is "Book a Demo" on both.
     { path: "/use-cases/automated-lead-qualification/", cta: { kind: "named", role: "link", name: "Book a Demo" } },
     { path: "/use-cases/customer-services-support/", cta: { kind: "named", role: "link", name: "Book a Demo" } },
-    // ai-voice-dialer/page.tsx:208, ai-assist/page.tsx:172, ai-voice-agent/page.tsx:375: the primary button is "Get Started".
+    // ai-voice-dialer/page.tsx:207, ai-assist/page.tsx:172, ai-voice-agent/page.tsx:374: the primary button is "Get Started".
     { path: "/ai-voice-dialer/", cta: { kind: "named", role: "link", name: "Get Started" } },
     { path: "/ai-assist/", cta: { kind: "named", role: "link", name: "Get Started" } },
     { path: "/ai-voice-agent/", cta: { kind: "named", role: "link", name: "Get Started" } },
