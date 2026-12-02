@@ -73,10 +73,14 @@ async def get_ticket(ticket_id: UUID, actor: SupportActor = Depends(customer_act
 
 
 @router.post("/support/tickets/{ticket_id}/messages", status_code=201)
-async def reply(ticket_id: UUID, body: schemas.TicketMessage, actor: SupportActor = Depends(customer_actor),
-                pool: asyncpg.Pool = Depends(get_db_pool)):
-    return respond(await run(tickets.add_customer_message(pool, actor, ticket_id, request_id=body.request_id,
-                                                          body=body.body, attachment_ids=body.attachment_ids)))
+async def reply(ticket_id: UUID, body: schemas.TicketMessage, background: BackgroundTasks,
+                actor: SupportActor = Depends(customer_actor), pool: asyncpg.Pool = Depends(get_db_pool),
+                settings: SupportSettings = Depends(settings_dep)):
+    result = await run(tickets.add_customer_message(pool, actor, ticket_id, request_id=body.request_id,
+                                                    body=body.body, attachment_ids=body.attachment_ids))
+    if not result.replayed:
+        background.add_task(notifications.customer_replied, pool, ticket_id, actor.require_tenant(), settings)
+    return respond(result)
 
 
 @router.post("/support/tickets/{ticket_id}/resolve")

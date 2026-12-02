@@ -59,6 +59,8 @@ class ReminderWorker:
     POLL_INTERVAL = 30.0  # Seconds between queue scans
     MAX_CONSECUTIVE_ERRORS = 10
     BATCH_SIZE = 50  # Max reminders to process per scan
+    PAYPAL_TOPUP_SWEEP_SECONDS = 300.0
+    PAYPAL_TOPUP_SWEEP_TIMEOUT = 240.0
 
     # Retry configuration
     MAX_RETRIES = 3
@@ -136,6 +138,7 @@ class ReminderWorker:
         billing_task = asyncio.create_task(self._billing_delivery_loop())
         topup_usage_task = asyncio.create_task(self._topup_usage_loop())
         paypal_plans_task = asyncio.create_task(self._paypal_plans_loop())
+        paypal_topups_task = asyncio.create_task(self._paypal_topups_loop())
         connector_refresh_task = asyncio.create_task(self._connector_refresh_loop())
         campaign_alert_task = asyncio.create_task(self._campaign_alert_loop())
 
@@ -187,6 +190,11 @@ class ReminderWorker:
             paypal_plans_task.cancel()
             try:
                 await paypal_plans_task
+            except (asyncio.CancelledError, Exception):
+                pass
+            paypal_topups_task.cancel()
+            try:
+                await paypal_topups_task
             except (asyncio.CancelledError, Exception):
                 pass
             topup_usage_task.cancel()
@@ -284,6 +292,33 @@ class ReminderWorker:
             except Exception as exc:
                 logger.warning("PayPal plans sweep failed: %s", type(exc).__name__)
             await asyncio.sleep(300)
+
+    async def _paypal_topups_loop(self):
+        """Finish PayPal bundle orders that were paid but never completed here.
+
+        The gate is "PayPal is configured", not the bundles on/off switch: orders paid
+        in the last 7 days must still be repaired with buying switched off.
+        """
+        from app.domain.services.paypal_mode import paypal_provider_mode
+        from app.domain.services.paypal_topup_sweep import sweep_paypal_topups
+        passes = 0
+        while self.running:
+            started = time.monotonic()
+            try:
+                if paypal_provider_mode() is not None:
+                    result = await asyncio.wait_for(
+                        sweep_paypal_topups(self._db_pool), timeout=self.PAYPAL_TOPUP_SWEEP_TIMEOUT
+                    )
+                    if passes % 12 == 0:
+                        logger.info(
+                            "PayPal bundles sweep alive: accounts=%s checked=%s paid=%s reviews=%s stopped=%s",
+                            result.get("accounts"), result.get("checked"), result.get("paid"),
+                            result.get("reviews"), result.get("stopped"),
+                        )
+                    passes += 1
+            except Exception as exc:
+                logger.warning("PayPal bundles sweep failed: %s", type(exc).__name__)
+            await asyncio.sleep(max(1.0, self.PAYPAL_TOPUP_SWEEP_SECONDS - (time.monotonic() - started)))
 
     async def _voice_callback_loop(self):
         from app.services.voice_callback_service import drain_voice_callbacks

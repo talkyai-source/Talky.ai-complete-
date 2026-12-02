@@ -594,3 +594,9 @@ def test_the_routes_are_mounted_under_admin_billing():
     paths = {(m, r.path) for r in iter_route_contexts(router.routes) for m in (r.methods or ())}
     assert ("GET", "/admin/billing/payment-reviews") in paths
     assert ("POST", "/admin/billing/payment-reviews/close") in paths
+
+
+def test_the_paypal_bundle_sweep_rules_have_specific_words():
+    for rule in ("capture_pending", "sweep_settle_error"):
+        text = pr().reason_text("paypal", "needs_review", rule)
+        assert text != pr()._FALLBACK

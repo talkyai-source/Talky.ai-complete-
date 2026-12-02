@@ -11,13 +11,14 @@ import logging
 import os
 from dataclasses import dataclass, field
 from datetime import timedelta
+from urllib.parse import urlsplit
 from uuid import UUID
 
 logger = logging.getLogger(__name__)
 
 BOT_TIMEOUT_SECONDS = 20.0
 BOT_MAX_TOOL_CALLS = 3
-BOT_MAX_OUTPUT_TOKENS = 600
+BOT_MAX_OUTPUT_TOKENS = 1600
 
 _SLA_DEFAULT_MINUTES = {
     "urgent": (60, 8 * 60),
@@ -86,6 +87,7 @@ class SupportSettings:
     app_base_url: str
     sla: dict[str, tuple[timedelta, timedelta]] = field(default_factory=dict)
     fallback_alert_email: str | None = None
+    staff_console_url: str | None = None
 
     def enabled_for_tenant(self, tenant_id: str | None) -> bool:
         if not self.enabled or not self.allowlist_valid or not tenant_id:
@@ -99,6 +101,27 @@ class SupportSettings:
 
     def ticket_url(self, ticket_id: object) -> str:
         return f"{self.app_base_url}/support/tickets/{ticket_id}"
+
+
+_console_url_warned = False
+
+
+def _staff_console_url() -> str | None:
+    global _console_url_warned
+    raw = (os.getenv("SUPPORT_STAFF_CONSOLE_URL") or "").strip()
+    if not raw:
+        return None
+    try:
+        parts = urlsplit(raw)
+        valid = parts.scheme == "https" and bool(parts.hostname) and not parts.query and not parts.fragment
+    except ValueError:
+        valid = False
+    if valid:
+        return raw.rstrip("/")
+    if not _console_url_warned:
+        _console_url_warned = True
+        logger.warning("support_staff_console_url_ignored")
+    return None
 
 
 def load_settings() -> SupportSettings:
@@ -132,6 +155,7 @@ def load_settings() -> SupportSettings:
         app_base_url=base_url,
         sla=sla,
         fallback_alert_email=fallback_email,
+        staff_console_url=_staff_console_url(),
     )
 
 

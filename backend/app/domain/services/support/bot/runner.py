@@ -30,7 +30,7 @@ HISTORY_LIMIT = 12
 APOLOGY = ("Sorry, I could not look into this just now. I can pass this to a person on our team "
            "who will follow up with you.")
 _FINAL_INSTRUCTION = (
-    "Now reply with ONE JSON object only, with keys: answer, sources (slugs of help articles you used), "
+    "Do not call any tool now. Now reply with ONE JSON object only, with keys: answer, sources (slugs of help articles you used), "
     "resolution_prompt, needs_clarification, propose_escalation, escalation_reason, category."
 )
 
@@ -86,13 +86,38 @@ async def _tool_loop(client: Any, adapt: Any, request: BotRequest, executor: Too
             return
 
 
+def _model_args(model: str) -> dict:
+    return {"reasoning_effort": "low"} if model.startswith("openai/gpt-oss") else {}
+
+
+def _provider_error_code(exc: Exception) -> Any:
+    code = getattr(exc, "code", None)
+    if code:
+        return code
+    body = getattr(exc, "body", None)
+    if isinstance(body, dict):
+        error = body.get("error")
+        if isinstance(error, dict):
+            return error.get("code")
+    return None
+
+
 async def _final(client: Any, adapt: Any, request: BotRequest, messages: list[dict[str, Any]],
                  state: _State) -> str:
-    resp = await client.chat.completions.create(**adapt({
+    args = {
         "model": request.model, "messages": messages + [{"role": "user", "content": _FINAL_INSTRUCTION}],
         "temperature": 0.2, "max_tokens": BOT_MAX_OUTPUT_TOKENS,
         "response_format": response_format_for(request.model, properties=FINAL_PROPERTIES,
-                                               name="support_reply")}))
+                                               name="support_reply")}
+    try:
+        resp = await client.chat.completions.create(**adapt(args))
+    except Exception as exc:  # noqa: BLE001 - only one provider fault is retried
+        if getattr(exc, "status_code", None) != 400 or _provider_error_code(exc) != "tool_use_failed":
+            raise
+        logger.info("support_bot_final_retry reason=tool_use_failed")
+        args = {**args, "messages": args["messages"] + [
+            {"role": "user", "content": "Reply with the JSON object only. No tool calls."}]}
+        resp = await client.chat.completions.create(**adapt(args))
     return str(_field(_field(_field(resp, "choices")[0], "message"), "content") or "")
 
 
@@ -107,9 +132,14 @@ async def run_turn(request: BotRequest, *, executor: ToolExecutor, client_factor
                        latency_ms=int((time.monotonic() - started) * 1000))
 
     try:
-        client, adapt = client_factory(request.model)
+        client, provider_adapt = client_factory(request.model)
     except ValueError:
         return failed("not_configured")
+    extra = _model_args(request.model)
+
+    def adapt(args: dict) -> dict:  # reasoning effort goes into every call's arguments, tool loop and final
+        return provider_adapt({**args, **extra})
+
     route = (request.page_context or {}).get("route")
     messages: list[dict[str, Any]] = [{"role": "system", "content": build_system_prompt(
         page_route=route if isinstance(route, str) else None, today=date.today())}]
@@ -123,7 +153,8 @@ async def run_turn(request: BotRequest, *, executor: ToolExecutor, client_factor
     except TimeoutError:
         return failed("timeout")
     except Exception as exc:  # noqa: BLE001 - kind only
-        logger.warning("support_bot_provider_error type=%s", type(exc).__name__)
+        logger.warning("support_bot_provider_error type=%s status=%s code=%s", type(exc).__name__,
+                       getattr(exc, "status_code", None), _provider_error_code(exc))
         return failed("provider_error")
     try:
         fields = parse_final_result(raw, allowed_sources=state.sources)

@@ -1530,7 +1530,7 @@
       "reason": "Existing unresolved debt; tenant-scoping review required."
     },
     {
-      "id": "2ea35a05b2c8e6827d981921eb06942de851eaaabdcb9dbf62e981652e75a44c",
+      "id": "a840d76427800847ad542e7ceb2e32fce46eb89eee6fb1d744d8492853343756",
       "file": "app/domain/services/support/bot/runner.py",
       "function": "_tool_loop",
       "line": 75,
@@ -3566,7 +3566,7 @@
       "id": "7758b2edf4240150cc61eb9cc2900de7215d123319c8efeca5120bf45ca7e70c",
       "file": "app/workers/reminder_worker.py",
       "function": "ReminderWorker._process_reminder",
-      "line": 385,
+      "line": 480,
       "method": "execute",
       "tables": [
         "reminders"
@@ -5202,7 +5202,7 @@
       "id": "b05aaa3a9ef5bb9434c045590eff7496f808942c68ec1a32391f91c146a39844",
       "file": "app/workers/reminder_worker.py",
       "function": "ReminderWorker._process_reminder",
-      "line": 454,
+      "line": 549,
       "method": "execute",
       "tables": [
         "reminders"
@@ -6471,7 +6471,7 @@
       "id": "dd36ae25588e67c3fa772713085d4e631b00e85f6f5ebb61f44bd3df311d777a",
       "file": "app/workers/reminder_worker.py",
       "function": "ReminderWorker._process_reminder",
-      "line": 487,
+      "line": 582,
       "method": "execute",
       "tables": [
         "reminders"
@@ -7006,7 +7006,7 @@
       "id": "f3a1001209d3bf5f42c7c6cc24a730624edddd0ea44ffccafda89c581f2698e9",
       "file": "app/workers/reminder_worker.py",
       "function": "ReminderWorker._process_reminder",
-      "line": 506,
+      "line": 601,
       "method": "execute",
       "tables": [
         "reminders"
@@ -9589,7 +9589,7 @@
       "id": "6bc9d2d576a745fe3d677eb0729051beeadc7e2cd0149a5dcd7e01d1ed863511",
       "file": "app/domain/services/support/notifications.py",
       "function": "_contact",
-      "line": 82,
+      "line": 107,
       "method": "fetchrow",
       "tables": [
         "support_tickets",
@@ -9600,7 +9600,7 @@
       "unresolved": false,
       "bypass": true,
       "count": 1,
-      "reason": "The ticket SELECT binds both ticket ID and tenant ID. requester_user_id was recorded from the authenticated SupportActor by ticket_service.create_ticket; user_profiles represents that global account, which may have memberships in more than one tenant. The joined account is the ticket requester, not an arbitrary caller-supplied recipient. Exact reviewed operation: fetchrow; app/domain/services/support/notifications.py:82.",
+      "reason": "The ticket SELECT binds both ticket ID and tenant ID. requester_user_id was recorded from the authenticated SupportActor by ticket_service.create_ticket; user_profiles represents that global account, which may have memberships in more than one tenant. The joined account is the ticket requester, not an arbitrary caller-supplied recipient. Exact reviewed operation: fetchrow; app/domain/services/support/notifications.py:107.",
       "category": "account_identity_boundary"
     },
     {
@@ -10498,7 +10498,7 @@
       "id": "99f8762e0645e19ae4aa4196b8c1cadcbc2eb34a1ad12d6b2c742023885f8bda",
       "file": "app/workers/reminder_worker.py",
       "function": "ReminderWorker._process_due_reminders",
-      "line": 277,
+      "line": 372,
       "method": "fetch",
       "tables": [
         "leads",
@@ -10510,7 +10510,7 @@
       "unresolved": false,
       "bypass": true,
       "count": 1,
-      "reason": "The internal worker discovers due reminders across tenants. Its meeting and lead joins both bind the reminder tenant, and _process_reminder derives tenant identity from that saved reminder; no customer request chooses arbitrary foreign contact details. Exact reviewed operation: fetch; app/workers/reminder_worker.py:277.",
+      "reason": "The internal worker discovers due reminders across tenants. Its meeting and lead joins both bind the reminder tenant, and _process_reminder derives tenant identity from that saved reminder; no customer request chooses arbitrary foreign contact details. Exact reviewed operation: fetch; app/workers/reminder_worker.py:372.",
       "category": "system_discovery"
     },
     {
@@ -12677,7 +12677,7 @@
       "id": "487664a710b847348dab9a269c88326e2510161e6eaa424cca1eab371800a194",
       "file": "app/domain/services/payment_reviews.py",
       "function": "list_payment_reviews",
-      "line": 258,
+      "line": 270,
       "method": "fetch",
       "tables": [
         "paypal_subscriptions",
@@ -12689,14 +12689,14 @@
       "unresolved": false,
       "bypass": null,
       "count": 1,
-      "reason": "Reached only from the platform-admin routes in app/api/v1/endpoints/admin/payment_reviews.py (require_platform_admin, plus a check of the signed-in session's role on the same connection). Lists the PayPal receipts that need a person: state 'needs_review', or 'failed'/'received' for more than an hour, the same rows the health watch counts. paypal_webhook_events has no tenant column; the account is found by joining exactly one order (by our own order id, else by the PayPal id this product stored on the order, with provider = 'paypal') or exactly one plan (by the PayPal subscription id this product stored). Read-only. Exact reviewed operation: fetch; app/domain/services/payment_reviews.py:258.",
+      "reason": "Reached only from the platform-admin routes in app/api/v1/endpoints/admin/payment_reviews.py (require_platform_admin, plus a check of the signed-in session's role on the same connection). Lists the PayPal receipts that need a person: state 'needs_review', or 'failed'/'received' for more than an hour, the same rows the health watch counts. paypal_webhook_events has no tenant column; the account is found by joining exactly one order (by our own order id, else by the PayPal id this product stored on the order, with provider = 'paypal') or exactly one plan (by the PayPal subscription id this product stored). Read-only. Exact reviewed operation: fetch; app/domain/services/payment_reviews.py:270.",
       "category": "operator_billing_reconciliation"
     },
     {
       "id": "915a832e645413baebf9953e27302530b61da3c0f1337f0164b6201b361395a6",
       "file": "app/domain/services/payment_reviews.py",
       "function": "close_payment_review",
-      "line": 345,
+      "line": 357,
       "method": "execute",
       "tables": [
         "paypal_webhook_review_log"
@@ -12706,14 +12706,14 @@
       "unresolved": false,
       "bypass": null,
       "count": 1,
-      "reason": "Reached only from the platform-admin routes in app/api/v1/endpoints/admin/payment_reviews.py (require_platform_admin, plus a check of the signed-in session's role on the same connection). The close route also runs require_platform_admin_mutation and writes an audit row in the same transaction; the operator is the signed-in admin, never a value sent by the client. Closing never grants, refunds or changes a ledger. Records who closed ONE PayPal receipt, why, and the attempt count they saw; the log is a platform table keyed by the receipt's event id. Exact reviewed operation: execute; app/domain/services/payment_reviews.py:345.",
+      "reason": "Reached only from the platform-admin routes in app/api/v1/endpoints/admin/payment_reviews.py (require_platform_admin, plus a check of the signed-in session's role on the same connection). The close route also runs require_platform_admin_mutation and writes an audit row in the same transaction; the operator is the signed-in admin, never a value sent by the client. Closing never grants, refunds or changes a ledger. Records who closed ONE PayPal receipt, why, and the attempt count they saw; the log is a platform table keyed by the receipt's event id. Exact reviewed operation: execute; app/domain/services/payment_reviews.py:357.",
       "category": "operator_billing_reconciliation"
     },
     {
       "id": "1630b8939b88966d17a77b1700136a0ba4a057448cd5a27cc2f0be94f47319ce",
       "file": "app/domain/services/payment_reviews.py",
       "function": "close_payment_review",
-      "line": 348,
+      "line": 360,
       "method": "fetch",
       "tables": [
         "paypal_webhook_events"
@@ -12723,14 +12723,14 @@
       "unresolved": false,
       "bypass": null,
       "count": 1,
-      "reason": "Reached only from the platform-admin routes in app/api/v1/endpoints/admin/payment_reviews.py (require_platform_admin, plus a check of the signed-in session's role on the same connection). The close route also runs require_platform_admin_mutation and writes an audit row in the same transaction; the operator is the signed-in admin, never a value sent by the client. Closing never grants, refunds or changes a ledger. Closes ONE PayPal receipt, only if its state and attempt count are still the ones just locked and shown to the admin; exactly one row must change or the transaction is rolled back. Exact reviewed operation: fetch; app/domain/services/payment_reviews.py:348.",
+      "reason": "Reached only from the platform-admin routes in app/api/v1/endpoints/admin/payment_reviews.py (require_platform_admin, plus a check of the signed-in session's role on the same connection). The close route also runs require_platform_admin_mutation and writes an audit row in the same transaction; the operator is the signed-in admin, never a value sent by the client. Closing never grants, refunds or changes a ledger. Closes ONE PayPal receipt, only if its state and attempt count are still the ones just locked and shown to the admin; exactly one row must change or the transaction is rolled back. Exact reviewed operation: fetch; app/domain/services/payment_reviews.py:360.",
       "category": "operator_billing_reconciliation"
     },
     {
       "id": "c8f1ed73b571b3153b2cd70f1b8d061de9f801f35d49ff3b7229cf62956be73c",
       "file": "app/domain/services/payment_reviews.py",
       "function": "list_payment_reviews",
-      "line": 257,
+      "line": 269,
       "method": "fetch",
       "tables": [
         "processed_webhook_events"
@@ -12740,14 +12740,14 @@
       "unresolved": false,
       "bypass": null,
       "count": 1,
-      "reason": "Reached only from the platform-admin routes in app/api/v1/endpoints/admin/payment_reviews.py (require_platform_admin, plus a check of the signed-in session's role on the same connection). Lists the Stripe receipts that need a person: state 'needs_review', or 'failed'/'pending' for more than 6 hours, the same rows the health watch counts. A receipt's tenant_id is NULL until it is processed, so a tenant filter would hide exactly these rows. Read-only; the stored payload is used only to pick the object id, the account hint, the purpose and the amount, and neither the payload nor a provider customer id leaves the service. Exact reviewed operation: fetch; app/domain/services/payment_reviews.py:257.",
+      "reason": "Reached only from the platform-admin routes in app/api/v1/endpoints/admin/payment_reviews.py (require_platform_admin, plus a check of the signed-in session's role on the same connection). Lists the Stripe receipts that need a person: state 'needs_review', or 'failed'/'pending' for more than 6 hours, the same rows the health watch counts. A receipt's tenant_id is NULL until it is processed, so a tenant filter would hide exactly these rows. Read-only; the stored payload is used only to pick the object id, the account hint, the purpose and the amount, and neither the payload nor a provider customer id leaves the service. Exact reviewed operation: fetch; app/domain/services/payment_reviews.py:269.",
       "category": "operator_billing_reconciliation"
     },
     {
       "id": "8a4680d9b71b94873a50c16a997535a5f1e79f5c4d169d7189ab10eeac140f4a",
       "file": "app/domain/services/payment_reviews.py",
       "function": "close_payment_review",
-      "line": 331,
+      "line": 343,
       "method": "fetchrow",
       "tables": [
         "paypal_webhook_events"
@@ -12757,14 +12757,14 @@
       "unresolved": false,
       "bypass": null,
       "count": 1,
-      "reason": "Reached only from the platform-admin routes in app/api/v1/endpoints/admin/payment_reviews.py (require_platform_admin, plus a check of the signed-in session's role on the same connection). The close route also runs require_platform_admin_mutation and writes an audit row in the same transaction; the operator is the signed-in admin, never a value sent by the client. Closing never grants, refunds or changes a ledger. Locks ONE PayPal receipt by its event id before deciding whether it may be closed (a merely stuck one only 4 days after it arrived, when PayPal no longer resends it; its detail tells the two plan rules that the sweep records again on every tick); the table has no tenant column. Exact reviewed operation: fetchrow; app/domain/services/payment_reviews.py:331.",
+      "reason": "Reached only from the platform-admin routes in app/api/v1/endpoints/admin/payment_reviews.py (require_platform_admin, plus a check of the signed-in session's role on the same connection). The close route also runs require_platform_admin_mutation and writes an audit row in the same transaction; the operator is the signed-in admin, never a value sent by the client. Closing never grants, refunds or changes a ledger. Locks ONE PayPal receipt by its event id before deciding whether it may be closed (a merely stuck one only 4 days after it arrived, when PayPal no longer resends it; its detail tells the two plan rules that the sweep records again on every tick); the table has no tenant column. Exact reviewed operation: fetchrow; app/domain/services/payment_reviews.py:343.",
       "category": "operator_billing_reconciliation"
     },
     {
       "id": "1744c0435d3f20b0614ba06c59a26652dcadab01266ac5b327d49e8f823942f0",
       "file": "app/domain/services/payment_reviews.py",
       "function": "close_payment_review",
-      "line": 355,
+      "line": 367,
       "method": "fetchrow",
       "tables": [
         "processed_webhook_events"
@@ -12774,7 +12774,7 @@
       "unresolved": false,
       "bypass": null,
       "count": 1,
-      "reason": "Reached only from the platform-admin routes in app/api/v1/endpoints/admin/payment_reviews.py (require_platform_admin, plus a check of the signed-in session's role on the same connection). The close route also runs require_platform_admin_mutation and writes an audit row in the same transaction; the operator is the signed-in admin, never a value sent by the client. Closing never grants, refunds or changes a ledger. Locks ONE Stripe receipt by its event id, after the per-event advisory lock, to compare the attempt count with the one the admin saw and to refuse a merely stuck receipt younger than 4 days (Stripe may still resend it) before dismiss_receipt applies its own rules; a receipt's tenant_id is NULL until it is processed. Exact reviewed operation: fetchrow; app/domain/services/payment_reviews.py:355.",
+      "reason": "Reached only from the platform-admin routes in app/api/v1/endpoints/admin/payment_reviews.py (require_platform_admin, plus a check of the signed-in session's role on the same connection). The close route also runs require_platform_admin_mutation and writes an audit row in the same transaction; the operator is the signed-in admin, never a value sent by the client. Closing never grants, refunds or changes a ledger. Locks ONE Stripe receipt by its event id, after the per-event advisory lock, to compare the attempt count with the one the admin saw and to refuse a merely stuck receipt younger than 4 days (Stripe may still resend it) before dismiss_receipt applies its own rules; a receipt's tenant_id is NULL until it is processed. Exact reviewed operation: fetchrow; app/domain/services/payment_reviews.py:367.",
       "category": "operator_billing_reconciliation"
     }
   ]

@@ -265,7 +265,9 @@ async def test_missed_deadlines_are_marked_once_and_alerted(support_db, monkeypa
     first = await jobs.mark_missed_deadlines(db.pool, settings)
     second = await jobs.mark_missed_deadlines(db.pool, settings)
     assert first["first_response"] >= 1 and second["first_response"] == 0
-    assert [kind for tid, kind in alerts if str(tid) == ticket["id"]] == ["sla_first_response"]
+    # Every new ticket alerts staff once when it is created; the missed deadline
+    # then alerts once, and the second pass adds nothing.
+    assert [kind for tid, kind in alerts if str(tid) == ticket["id"]] == ["staff_new_ticket", "sla_first_response"]
     events = await db.owner.fetch("SELECT to_value FROM support_ticket_events WHERE ticket_id = $1 AND type = "
                                   "'sla_breached'", UUID(ticket["id"]))
     assert [e["to_value"] for e in events] == ["first_response"]
@@ -328,7 +330,8 @@ async def test_staff_alert_limit_counts_one_accounts_attempts_in_the_last_hour(s
     await record("email:staff_new_ticket", "suppressed", limit)
     await record("email:sla_resolution", "sent", limit, minutes_ago=61)
     assert await notifications._staff_alert_budget_left(db.pool, tenant_a) is True
-    # these count: a staff alert email that was sent or that failed, of any of the three kinds
+    # these count: a staff alert email that was sent or that failed, of the four staff alert kinds
+    # (new ticket, customer reply, two deadlines); a reply alert counts all four, the others not replies
     await record("email:staff_new_ticket", "sent", limit - 2)
     await record("email:sla_first_response", "failed")
     assert await notifications._staff_alert_budget_left(db.pool, tenant_a) is True
@@ -336,3 +339,21 @@ async def test_staff_alert_limit_counts_one_accounts_attempts_in_the_last_hour(s
     assert await notifications._staff_alert_budget_left(db.pool, tenant_a) is False
     # another account keeps its own budget
     assert await notifications._staff_alert_budget_left(db.pool, tenant_b) is True
+
+
+async def test_staff_slack_limit_counts_one_accounts_posts_in_the_last_hour(support_db):
+    db = support_db
+    ticket = UUID((await _ticket(db))["id"])
+    tenant_a, tenant_b = str(db.tenants["a"]), str(db.tenants["b"])
+    limit = notifications.STAFF_ALERT_SLACK_POSTS_PER_TENANT_PER_HOUR
+    for _ in range(limit):
+        await db.owner.execute(
+            "INSERT INTO support_ticket_events (ticket_id, tenant_id, type, from_value, to_value, created_at) "
+            "VALUES ($1, $2, 'notification', 'slack:staff_new_ticket', 'sent', now() - $3::interval)",
+            ticket, db.tenants["a"], timedelta(minutes=0))
+    assert await notifications._staff_alert_budget_left(
+        db.pool, tenant_a, "staff_new_ticket", channel="slack") is False
+    assert await notifications._staff_alert_budget_left(
+        db.pool, tenant_b, "staff_new_ticket", channel="slack") is True
+    assert await notifications._staff_alert_budget_left(
+        db.pool, tenant_a, "staff_new_ticket", channel="email") is True

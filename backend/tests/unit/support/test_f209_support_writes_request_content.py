@@ -272,6 +272,7 @@ class _Harness:
             monkeypatch.setattr(module, "require_platform_admin_mutation", nothing)
         monkeypatch.setattr(notifications, "ticket_resolved", nothing)
         monkeypatch.setattr(notifications, "staff_replied", nothing)
+        monkeypatch.setattr(notifications, "customer_replied", nothing)
         monkeypatch.setattr(limiter, "enabled", False)
         monkeypatch.setenv("SUPPORT_ENABLED", "true")
         monkeypatch.delenv("SUPPORT_TENANT_ALLOWLIST", raising=False)

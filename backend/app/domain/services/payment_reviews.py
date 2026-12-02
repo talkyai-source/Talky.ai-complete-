@@ -110,6 +110,14 @@ _PP_TEXTS = {
         "Check it at PayPal and refund any payment."
     ),
     "refund_review": "PayPal shows a refund we could not match in full. The minutes were not taken back.",
+    "capture_pending": (
+        "PayPal has held this payment as pending for an hour or more. The minutes were not given. "
+        "Check it at PayPal: it may need you to accept the payment."
+    ),
+    "sweep_settle_error": (
+        "PayPal may have taken this payment but it could not be finished here. "
+        "The minutes were not given. Check it at PayPal."
+    ),
     "reversal_review": _PP_REVERSED_TEXT,
     "dispute_created": _PP_REVERSED_TEXT,
     "dispute_escalated": _PP_REVERSED_TEXT,
