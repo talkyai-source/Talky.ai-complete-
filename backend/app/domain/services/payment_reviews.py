@@ -105,6 +105,10 @@ _PP_REVERSED_TEXT = "PayPal took money back for an order that was never credited
 _PP_TEXTS = {
     "payload_changed": _CHANGED_PAIR,
     "service_review": _PP_ORDER_TEXT,
+    "order_has_no_price": (
+        "This PayPal order was for a bundle with no price. The minutes were not given. "
+        "Check it at PayPal and refund any payment."
+    ),
     "refund_review": "PayPal shows a refund we could not match in full. The minutes were not taken back.",
     "reversal_review": _PP_REVERSED_TEXT,
     "dispute_created": _PP_REVERSED_TEXT,
