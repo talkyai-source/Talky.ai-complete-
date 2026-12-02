@@ -412,6 +412,45 @@ def test_init_wires_scrub_hooks_and_pii_off(monkeypatch: pytest.MonkeyPatch):
 # Built at run time so the words never sit in a source line the SDK attaches.
 _SPEECH = " ".join(["my", "card", "number", "is", "4111", "1111", "1111", "1111"])
 
+# Fields the SDK fills by itself with clock readings and random ids. They are not content, and a
+# short run of digits such as "4111" turns up in them by chance: on 2 Dec 2026 a timestamp ending
+# "...29.834111Z" failed the search below on an unrelated pull request. They are left out of the
+# text that is searched. Every field that carries content (messages, parameters, breadcrumbs,
+# exception values, extra, tags, contexts) stays in, so the search is as strict as it was.
+_SDK_GENERATED_KEYS = frozenset(
+    {"timestamp", "start_timestamp", "sent_at", "event_id", "trace_id", "span_id", "parent_span_id"}
+)
+
+
+def _content_only(node):
+    """The same structure without the SDK's own clock and id fields."""
+    if isinstance(node, dict):
+        return {key: _content_only(value) for key, value in node.items() if key not in _SDK_GENERATED_KEYS}
+    if isinstance(node, (list, tuple)):
+        return [_content_only(value) for value in node]
+    return node
+
+
+def test_the_search_skips_the_sdks_clock_and_ids_but_not_content():
+    by_chance = [{
+        "timestamp": "2026-12-02T01:19:29.834111Z",
+        "event_id": "5dfefe4c4efe41114e6f4dedda4d7f85",
+        "contexts": {"trace": {"trace_id": "0041110000000000", "span_id": "bc48e4b176406012", "parent_span_id": None}},
+        "breadcrumbs": {"values": [{"type": "log", "timestamp": "2026-12-02T01:19:29.411100Z", "message": "ok"}]},
+        "logentry": {"message": "stt failed text=%s", "params": ["[redacted]"]},
+    }]
+    assert "4111" in json.dumps(by_chance, default=str)  # the false alarm, as it happened
+    assert "4111" not in json.dumps(_content_only(by_chance), default=str)
+    # Content is still searched wherever it sits, including inside a breadcrumb and a context.
+    for leak in (
+        [{"logentry": {"message": "card 4111", "params": []}}],
+        [{"breadcrumbs": {"values": [{"timestamp": "x", "message": "4111 1111"}]}}],
+        [{"contexts": {"call": {"heard": "4111"}}}],
+        [{"extra": {"note": "4111"}}, {"timestamp": "2026-12-02T00:00:00.000000Z"}],
+        [{"exception": {"values": [{"value": "cannot bill 4111"}]}}],
+    ):
+        assert "4111" in json.dumps(_content_only(leak), default=str), leak
+
 
 def test_real_sdk_round_trip_sends_nothing_sensitive():
     sentry_sdk = pytest.importorskip("sentry_sdk")
@@ -448,7 +487,7 @@ def test_real_sdk_round_trip_sends_nothing_sensitive():
     sentry_sdk.get_client().close()
 
     assert len(sent) >= 2
-    blob = json.dumps(sent, default=str)
+    blob = json.dumps(_content_only(sent), default=str)
     for secret in ("4111", "442071234567", "abcdefghijklmnop", "card number", "my card number",
                    "CARD NUMBER"):
         assert secret not in blob
