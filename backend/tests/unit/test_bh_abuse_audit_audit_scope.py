@@ -380,15 +380,29 @@ async def test_security_get_platform_admin_reads_another_tenants_event(pool):
     assert row.event_id == b
 
 
-async def test_security_get_tenant_admin_cross_tenant_still_403(pool):
+async def test_security_get_tenant_admin_cross_tenant_is_not_found(pool):
+    """Another tenant's event does not exist for a tenant admin.
+
+    The statement names the caller's tenant, so the other tenant's row is never
+    read. The answer is the same as for an id that does not exist (it used to
+    be a 403, which told the caller that the id was real). The caller's own
+    event is still read.
+    """
+    a = await _seed_security_event(pool, TENANT_A)
     b = await _seed_security_event(pool, TENANT_B)
+    user = _user("tenant_admin", TENANT_A)
 
-    with pytest.raises(HTTPException) as exc:
-        await se.get_security_event(
-            event_id=b, current_user=_user("tenant_admin", TENANT_A), db_pool=pool,
-        )
+    with pytest.raises(HTTPException) as other_tenant:
+        await se.get_security_event(event_id=b, current_user=user, db_pool=pool)
+    with pytest.raises(HTTPException) as no_such_id:
+        await se.get_security_event(event_id=uuid.uuid4(), current_user=user, db_pool=pool)
+    own = await se.get_security_event(event_id=a, current_user=user, db_pool=pool)
 
-    assert exc.value.status_code == 403
+    assert other_tenant.value.status_code == 404
+    assert (other_tenant.value.status_code, other_tenant.value.detail) == (
+        no_such_id.value.status_code, no_such_id.value.detail,
+    )
+    assert own.event_id == a
 
 
 async def test_security_update_resolve_escalate_reach_another_tenant_for_platform_admin(pool):
