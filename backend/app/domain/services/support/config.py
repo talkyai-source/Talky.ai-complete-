@@ -85,6 +85,7 @@ class SupportSettings:
     staff_alert_email: str | None
     app_base_url: str
     sla: dict[str, tuple[timedelta, timedelta]] = field(default_factory=dict)
+    fallback_alert_email: str | None = None
 
     def enabled_for_tenant(self, tenant_id: str | None) -> bool:
         if not self.enabled or not self.allowlist_valid or not tenant_id:
@@ -109,6 +110,13 @@ def load_settings() -> SupportSettings:
         resolution = _bounded_int(f"SUPPORT_SLA_{key}_RESOLUTION_MINUTES", resolution_default, 5, 60 * 24 * 90)
         sla[priority] = (timedelta(minutes=first), timedelta(minutes=max(first, resolution)))
     base_url = (os.getenv("FRONTEND_URL") or "http://localhost:3000").strip().rstrip("/")
+    try:
+        from app.core.config import get_settings
+
+        fallback_email = (getattr(get_settings(), "talky_alert_email_to", None) or "").strip() or None
+    except Exception as exc:
+        logger.warning("support_fallback_alert_read_failed error_type=%s", type(exc).__name__)
+        fallback_email = None
     return SupportSettings(
         enabled=_flag("SUPPORT_ENABLED", False),
         bot_enabled=_flag("SUPPORT_BOT_ENABLED", True),
@@ -123,6 +131,7 @@ def load_settings() -> SupportSettings:
         staff_alert_email=(os.getenv("SUPPORT_STAFF_ALERT_EMAIL") or "").strip() or None,
         app_base_url=base_url,
         sla=sla,
+        fallback_alert_email=fallback_email,
     )
 
 
