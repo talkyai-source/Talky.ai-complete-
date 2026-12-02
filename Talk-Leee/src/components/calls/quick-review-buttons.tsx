@@ -86,6 +86,7 @@ export function QuickReviewButtons({
     const readFailed = mine.isError;
 
     const save = useMutation({
+        mutationKey: ["quickReviewSave", callId],
         mutationFn: async (rating: number) => {
             // Read the earlier review fresh, not from the cached answer: another
             // tab or device may have added tags or a comment since this one

@@ -30,7 +30,7 @@
  * Without that, whichever control you used last would silently erase the other.
  */
 import { useCallback, useRef, useState } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useIsMutating, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check, Loader2, MessageSquareText, Mic, Send, Square, Trash2, X } from "lucide-react";
 
 import { extendedApi, type ConversationReview } from "@/lib/extended-api";
@@ -39,6 +39,13 @@ import { useVoiceRecorder } from "./use-voice-recorder";
 import { reviewQueryKey } from "./conversation-review-panel";
 import { callFeedbackQueryKey } from "./voice-feedback-recorder";
 import { QuickReviewButtons } from "./quick-review-buttons";
+
+/** The read of the earlier review, made just before a save, failed: nothing was sent. */
+class FreshReadFailed extends Error {
+    constructor(cause: unknown) {
+        super("The earlier review could not be read", { cause });
+    }
+}
 
 function mmss(total: number) {
     const s = Math.max(0, Math.floor(total));
@@ -81,6 +88,11 @@ export function RecordingFeedbackBar({
 
     const existing = review.data ?? null;
     const hasNote = Boolean(note.data);
+    // A failed read leaves the earlier rating and tags unknown: a save would send
+    // them as defaults and wipe them. The thumbs show the "could not be loaded" line.
+    const readFailed = review.isError;
+    // A thumb save (QuickReviewButtons) in flight: a text Save must not interleave.
+    const thumbSaving = useIsMutating({ mutationKey: ["quickReviewSave", callId] }) > 0;
 
     const flashSaved = useCallback(() => {
         setSavedFlash(true);
@@ -90,14 +102,36 @@ export function RecordingFeedbackBar({
 
     // ── text → conversation_reviews.comment ─────────────────────────────────
     const saveText = useMutation({
-        mutationFn: (comment: string) =>
-            extendedApi.submitReview(callId, {
+        mutationFn: async (comment: string) => {
+            // Read the earlier review fresh, not from the cached answer: another
+            // tab or device may have changed rating or tags since this one loaded,
+            // and the save replaces the whole review.
+            let latest: ConversationReview | null;
+            try {
+                latest = await queryClient.fetchQuery({
+                    queryKey: reviewQueryKey(callId),
+                    queryFn: () => extendedApi.getMyReview(callId),
+                    staleTime: 0,
+                    retry: false,
+                });
+            } catch (err) {
+                // The failed fetch puts the query in error, which shows the
+                // "could not be loaded" state with Try again. Nothing is saved.
+                throw new FreshReadFailed(err);
+            }
+            return extendedApi.submitReview(callId, {
                 // Keep whatever rating/tags already exist. A comment must not
                 // reset someone's thumb to nothing.
-                rating: existing?.rating ?? 3,
-                tags: existing?.tags ?? [],
+                rating: latest?.rating ?? 3,
+                tags: latest?.tags ?? [],
                 comment: comment.trim() || null,
-            }),
+            });
+        },
+        // A failed fresh read was already reported once, as a failed read (the
+        // app's handler for queries, session expiry included), so the app must
+        // not report it again as an unexpected error of this save. Every other
+        // failure of the save keeps the app's handling exactly as before.
+        meta: { inlineError: (err: unknown) => err instanceof FreshReadFailed },
         onSuccess: (saved: ConversationReview) => {
             queryClient.setQueryData(reviewQueryKey(callId), saved);
             void queryClient.invalidateQueries({ queryKey: ["reviewList"] });
@@ -106,8 +140,11 @@ export function RecordingFeedbackBar({
             setMode("none");
             flashSaved();
         },
-        onError: (err: unknown) =>
-            setError(err instanceof Error ? err.message : "Couldn't save your note"),
+        onError: (err: unknown) => {
+            // A failed fresh read is shown by the thumbs' "could not be loaded" state.
+            if (err instanceof FreshReadFailed) return;
+            setError(err instanceof Error ? err.message : "Couldn't save your note");
+        },
     });
 
     // ── voice → call_feedback ───────────────────────────────────────────────
@@ -162,7 +199,10 @@ export function RecordingFeedbackBar({
     return (
         <div className={`flex flex-col gap-2 ${className}`}>
             <div className="flex items-center gap-1">
-                <QuickReviewButtons callId={callId} />
+                {/* A fieldset disables the thumbs while a text Save is in flight. */}
+                <fieldset disabled={saveText.isPending} className="m-0 min-w-0 border-0 p-0">
+                    <QuickReviewButtons callId={callId} />
+                </fieldset>
 
                 <button
                     type="button"
@@ -316,7 +356,7 @@ export function RecordingFeedbackBar({
                     <div className="flex items-center gap-2">
                         <button
                             type="button"
-                            disabled={saveText.isPending}
+                            disabled={saveText.isPending || readFailed || thumbSaving}
                             onClick={() => saveText.mutate(text)}
                             className="inline-flex items-center gap-1.5 rounded-full bg-primary px-3 py-1.5 text-xs font-semibold text-primary-foreground hover:opacity-90 disabled:opacity-50"
                         >
