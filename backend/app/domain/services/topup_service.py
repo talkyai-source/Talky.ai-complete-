@@ -158,7 +158,7 @@ class TopupService:
                 "unsupported_currency": f"Package {code!r} is priced in a currency that cannot be credited",
                 "no_minutes": f"Package {code!r} has no minutes to sell",
                 "not_priced": f"Package {code!r} has no price, so it cannot be sold",
-            }[reason])
+            }.get(reason, f"Package {code!r} cannot be sold"))
         return dict(row)
 
     # ── order ───────────────────────────────────────────────────────────────

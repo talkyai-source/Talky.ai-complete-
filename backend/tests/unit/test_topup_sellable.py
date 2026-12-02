@@ -94,8 +94,10 @@ async def test_paypal_never_creates_a_provider_order_for_a_zero_price_bundle(mon
     with pytest.raises(TopupError):
         await svc.start_checkout(tenant_id=TENANT, user_id=None, package_code="zero_price",
                                  audience="subscriber", billing_base="https://app.example/billing")
-    assert calls == []
+    # The proof is the absence of the order INSERT: the fake connection answers
+    # "UPDATE 0", so the provider is unreachable here even on the old code.
     assert not any("INSERT INTO topup_orders" in s for s in pool.conn.sql)
+    assert calls == []
 
 
 async def test_public_list_signed_in_list_and_checkout_agree(production_test_mode, monkeypatch):  # noqa: F811
@@ -105,3 +107,12 @@ async def test_public_list_signed_in_list_and_checkout_agree(production_test_mod
         if ok:
             accepted.add(row["code"])
     assert _public_codes() == set(await _signed_in_codes(monkeypatch)) == accepted == {"sample"}
+
+
+async def test_an_unknown_reason_code_is_a_topup_error_not_a_key_error(monkeypatch):
+    from app.domain.services import topup_service
+
+    monkeypatch.setattr(topup_service, "unsellable_reason", lambda row: "some_future_reason")
+    pool = FakePool(make_store(package=dict(GOOD)))
+    with pytest.raises(TopupError, match="cannot be sold"):
+        await TopupService(pool).create_order(tenant_id=TENANT, user_id=None, package_code="sample")

@@ -122,6 +122,9 @@ def _capture_of(paypal_order: dict, order: dict, paypal_order_id: str) -> tuple[
         paid_minor = minor_units(amount.get("value"), currency)
     except ValueError:
         raise _review(oid, paypal_order_id, "amount_unreadable", capture=capture_id) from None
+    if int(order["price_cents"]) <= 0:
+        # An order with no price is never credited, whatever the provider reports.
+        raise _review(oid, paypal_order_id, "order_has_no_price", capture=capture_id)
     if paid_minor != int(order["price_cents"]):
         raise _review(oid, paypal_order_id, "amount_mismatch", capture=capture_id)
     return capture, capture_id
