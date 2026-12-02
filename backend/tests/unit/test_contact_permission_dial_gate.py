@@ -439,7 +439,7 @@ async def test_unclaimed_call_intent_is_not_originated_when_permission_is_missin
 async def test_a_refused_intent_row_does_not_count_against_the_daily_cap():
     w = DialerWorker()
     conn = _conn_pool(w, fetchval=0)
-    await w._get_lead_attempts_today("lead-1")
+    await w._get_lead_attempts_today("lead-1", "tenant-1")
     assert f"stale_payload:{REASON}" in conn.fetchval.call_args.args[0]
 
 
