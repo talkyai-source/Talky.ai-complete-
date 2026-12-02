@@ -124,6 +124,16 @@ class _Harness:
             return await client.post("/api/v1/support/tickets", json=body)
 
 
+@pytest.fixture(autouse=True)
+def fresh_limiter():
+    """The create route is rate limited per user; the limiter is one shared in-memory object."""
+    from app.api.v1.endpoints.auth import limiter
+
+    limiter.reset()
+    yield
+    limiter.reset()
+
+
 @pytest.fixture(params=[False, True], ids=["jsonb_object", "jsonb_text"])
 def harness(request, monkeypatch):
     return _Harness(monkeypatch, jsonb_as_text=request.param)
