@@ -102,6 +102,28 @@ _PP_ORDER_TEXT = (
     "The minutes were not given. Check it at PayPal and refund it or settle it with the customer."
 )
 _PP_REVERSED_TEXT = "PayPal took money back for an order that was never credited. Nothing was changed."
+_PP_UNCLEAR_TEXT = (
+    "PayPal closed a dispute on this payment and it was not settled here automatically: either the "
+    "outcome is not one we can act on, or it closed for the customer before the dispute escalated (a "
+    "partial refund is possible). Nothing was changed here. Check the outcome at PayPal: if the "
+    "customer got the money back, take the minutes or the plan away; if we kept it, give back what "
+    "the dispute took."
+)
+_PP_KEPT_TEXT = (
+    "PayPal closed a dispute on this bundle without returning the money to the customer, but the "
+    "minutes it took were not given back: PayPal does not show the payment as completed, or the order "
+    "changed. Check the payment at PayPal; if the money is ours, give the minutes back by hand."
+)
+_PP_KEPT_OTHER_TEXT = (
+    "PayPal closed a dispute on this bundle without returning the money to the customer, but the "
+    "minutes were taken under another record: another dispute, PayPal's reversal notice, or this "
+    "dispute recorded under another id. Nothing was given back automatically. Check every dispute of "
+    "this payment at PayPal; give the minutes back by hand only when no other dispute or refund is open."
+)
+_PP_KEPT_UNPAID_TEXT = (
+    "PayPal closed a dispute on a bundle order that is not marked as paid here. Nothing was changed. "
+    "Check the payment at PayPal."
+)
 _PP_TEXTS = {
     "payload_changed": _CHANGED_PAIR,
     "service_review": _PP_ORDER_TEXT,
@@ -126,6 +148,22 @@ _PP_TEXTS = {
         "Answer it at PayPal."
     ),
     "dispute_update": "A PayPal dispute on this payment changed. Nothing was changed here. Check it at PayPal.",
+    "dispute_closed_review": (
+        "PayPal closed this dispute without returning the money to the customer, but it could not be "
+        "settled here automatically. A second row for the same account says why. Check it at PayPal."
+    ),
+    "dispute_closed_lost": (
+        "PayPal closed a dispute in the customer's favour, but the minutes could not be taken back "
+        "automatically. Check it at PayPal."
+    ),
+    "dispute_closed_unclear": _PP_UNCLEAR_TEXT,
+    "plan_dispute_unclear": _PP_UNCLEAR_TEXT,
+    "plan_dispute_kept": (
+        "PayPal closed a dispute on this plan payment without returning the money to the customer. "
+        "The payment was marked as reversed here earlier, and the plan may have been ended and the "
+        "account blocked because of it. Nothing was given back automatically: decide whether to resume "
+        "the account and how to honour the paid period."
+    ),
     "plan_review": "PayPal's subscription does not match our record. Nothing was given or changed.",
     "binding": "PayPal's subscription does not match our record. Nothing was given or changed.",
     "superseded": (
@@ -189,6 +227,12 @@ def reason_text(provider: str, state: str, code: str | None) -> str:
         or (code.startswith("unit_") and code.endswith("_mismatch"))
     ):
         return _PP_ORDER_TEXT
+    if code == "dispute_kept_other_reversal":
+        return _PP_KEPT_OTHER_TEXT
+    if code.startswith("dispute_kept_on_"):
+        return _PP_KEPT_UNPAID_TEXT
+    if code.startswith("dispute_kept_"):
+        return _PP_KEPT_TEXT
     if code.startswith("refund_"):
         return _PP_TEXTS["refund_review"]
     if code.startswith("reverse_on_"):

@@ -48,6 +48,26 @@ _ORDER_COLUMNS = (
     "id, tenant_id, minutes, price_cents, currency, status, provider, provider_session_id"
 )
 
+_Q_KEPT_ORDER = (
+    "SELECT id, tenant_id, minutes, price_cents, currency, status FROM topup_orders "
+    "WHERE id = $1::uuid AND tenant_id = $2::uuid AND provider = 'paypal' FOR UPDATE"
+)
+_Q_KEPT_REVERSAL = (
+    "SELECT id FROM billing_ledger WHERE order_id = $1::uuid AND tenant_id = $2::uuid "
+    "AND kind = 'dispute' AND provider_event_id = $3 LIMIT 1"
+)
+_Q_KEPT_INSERT = (
+    "INSERT INTO billing_ledger (tenant_id, order_id, kind, minutes_delta, amount_cents, currency, "
+    "provider_event_id, note) VALUES ($1::uuid, $2::uuid, 'adjustment', $3, $4, $5, $6, $7) "
+    "ON CONFLICT (provider_event_id) DO NOTHING RETURNING id"
+)
+_Q_KEPT_PAID = (
+    "UPDATE topup_orders SET status = 'paid', updated_at = NOW() "
+    "WHERE id = $1::uuid AND tenant_id = $2::uuid AND status = 'disputed'"
+)
+_KEPT_NOTE = "PayPal dispute closed without a refund: {} minutes given back"
+_CLAIM_NOTE = "PayPal dispute closed without a refund before its reversal was recorded: nothing changed"
+
 
 class PayPalTopupError(RuntimeError):
     """``code``: not_found | unsupported_currency | provider_failed | review."""
@@ -365,8 +385,12 @@ class PayPalTopupService:
     # -- refund / dispute ------------------------------------------------------
 
     async def reverse_capture(
-        self, *, capture_id: str, kind: Literal["refund", "dispute"], event_id: str,
-    ) -> Literal["reversed", "already", "unknown", "review"]:
+        self, *, capture_id: str, kind: Literal["refund", "dispute", "dispute_kept"], event_id: str,
+        claim_event_id: str | None = None, reversal_event_id: str | None = None,
+    ) -> Literal["reversed", "restored", "already", "unknown", "review"]:
+        """Refund or dispute: take the minutes back once. 'dispute_kept': PayPal closed a dispute and
+        the money stayed with us: give back only what THIS dispute's own reversal (reversal_event_id) took (see _keep). The lookup by capture id
+        stays here: it is the one cross-tenant read for this capture (tenant SQL guard)."""
         async with acquire_with_tenant(self._pool, None) as conn:
             row = await conn.fetchrow(
                 "SELECT id, tenant_id, status, provider_session_id FROM topup_orders "
@@ -375,6 +399,10 @@ class PayPalTopupService:
             )
         if row is None:
             return "unknown"
+        if kind == "dispute_kept":
+            return await self._keep(dict(row), capture_id=capture_id, event_id=event_id,
+                                    claim_event_id=claim_event_id,
+                                    reversal_event_id=reversal_event_id)
         oid = str(row["id"])
         if kind == "refund":
             capture = await self._client().get_capture(capture_id)
@@ -402,6 +430,63 @@ class PayPalTopupService:
         if status in ("refunded", "disputed"):
             return "already"
         _review(oid, row["provider_session_id"], f"reverse_on_{status}", capture=capture_id)
+        return "review"
+
+    async def _keep(self, row: dict, *, capture_id: str, event_id: str,
+                    claim_event_id: str | None,
+                    reversal_event_id: str | None) -> Literal["restored", "already", "review"]:
+        """Give back, once, only what the reversal keyed reversal_event_id (this dispute's own) took:
+        minutes taken by another dispute or reversal go to a person. event_id keys the restoring
+        row. claim_event_id (the dispute's reversal key, given when PayPal shows it escalated) is
+        taken with a 0-minute row when nothing was reversed yet, so a late reversal of the same
+        dispute collides on the unique key and goes to a person instead of taking the minutes."""
+        oid, tenant_id, seen = str(row["id"]), str(row["tenant_id"]), row["status"]
+        if seen == "refunded":
+            return "already"  # a refund already took the money and the minutes back
+        if seen not in ("paid", "disputed"):
+            return await self._kept_review(row, capture_id, f"dispute_kept_on_{seen}")
+        if seen == "disputed":
+            # A refund made during the dispute is not on the order (the reversal came first): ask PayPal.
+            capture = await self._client().get_capture(capture_id)  # PayPalError: the webhook retries
+            custom = capture.get("custom_id") if isinstance(capture, dict) else None
+            if custom is not None and custom != oid:
+                return await self._kept_review(row, capture_id, "dispute_kept_custom_id_mismatch")
+            state = capture.get("status") if isinstance(capture, dict) else None
+            if state != "COMPLETED":
+                return await self._kept_review(row, capture_id, f"dispute_kept_capture_{state}")
+        restored, rule = False, None
+        async with acquire_with_tenant(self._pool, tenant_id) as conn:
+            order = await conn.fetchrow(_Q_KEPT_ORDER, oid, tenant_id)
+            status = order["status"] if order is not None else None
+            if status == "disputed" and seen == "disputed":
+                if reversal_event_id is None or await conn.fetchval(
+                        _Q_KEPT_REVERSAL, oid, tenant_id, reversal_event_id) is None:
+                    rule = "dispute_kept_other_reversal"
+                else:
+                    inserted = await conn.fetchval(
+                        _Q_KEPT_INSERT, tenant_id, oid, int(order["minutes"]), int(order["price_cents"]),
+                        order["currency"], event_id, _KEPT_NOTE.format(int(order["minutes"])))
+                    if inserted is None:
+                        rule = "dispute_kept_inconsistent"
+                    else:
+                        await conn.execute(_Q_KEPT_PAID, oid, tenant_id)
+                        restored = True
+            elif status == "paid":
+                if seen == "paid" and claim_event_id is not None:
+                    await conn.fetchval(_Q_KEPT_INSERT, tenant_id, oid, 0, 0, order["currency"],
+                                        claim_event_id, _CLAIM_NOTE)
+            elif status != "refunded":
+                rule = f"dispute_kept_changed_{status}"
+        if rule is not None:
+            return await self._kept_review(row, capture_id, rule)
+        logger.info("paypal_topup_dispute_kept order=%s restored=%s", _short(oid), restored)
+        return "restored" if restored else "already"
+
+    async def _kept_review(self, row: dict, capture_id: str, rule: str) -> Literal["review"]:
+        """One row with this order's id, so the review list shows its account and price."""
+        logger.error("paypal_topup_dispute_kept_review order=%s capture=%s rule=%s",
+                     _short(row["id"]), _short(capture_id), rule[:64])
+        await self._record_review(row, rule)
         return "review"
 
 

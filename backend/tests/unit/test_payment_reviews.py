@@ -454,6 +454,13 @@ def _rule_literals():
     return rules
 
 
+def test_the_kept_dispute_texts_are_distinct_and_true_for_their_case():
+    texts = {pr().reason_text("paypal", "needs_review", c) for c in
+             ("dispute_kept_other_reversal", "dispute_kept_on_failed", "plan_dispute_kept")}
+    assert len(texts) == 3
+    assert "minutes it took" not in pr().reason_text("paypal", "needs_review", "dispute_kept_on_failed")
+
+
 def test_every_paypal_rule_literal_has_specific_words():
     rules = _rule_literals()
     assert {"binding", "superseded", "still_running_at_paypal", "active_without_payment",
@@ -463,7 +470,9 @@ def test_every_paypal_rule_literal_has_specific_words():
         text = pr().reason_text("paypal", "needs_review", rule)
         assert text != pr()._FALLBACK, rule
     for dynamic in ("unit_currency_mismatch", "capture_status_DECLINED", "reverse_on_DENIED",
-                    "refund_status_FAILED", "refund_custom_id_mismatch"):
+                    "refund_status_FAILED", "refund_custom_id_mismatch",
+                    "dispute_kept_capture_REFUNDED", "dispute_kept_on_failed", "dispute_kept_changed_None",
+                    "dispute_kept_other_reversal", "dispute_kept_inconsistent"):
         assert pr().reason_text("paypal", "needs_review", dynamic) != pr()._FALLBACK, dynamic
     assert pr().reason_text("paypal", "needs_review", "something_new") == pr()._FALLBACK
     assert "different contents" in pr().reason_text("stripe", "needs_review", "event_identity_conflict")

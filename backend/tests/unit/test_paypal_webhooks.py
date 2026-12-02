@@ -57,8 +57,14 @@ class FakeService:
             raise self.error
         return self.settle_answer
 
-    async def reverse_capture(self, *, capture_id, kind, event_id):
-        self.reversed.append(dict(capture_id=capture_id, kind=kind, event_id=event_id))
+    async def reverse_capture(self, *, capture_id, kind, event_id, claim_event_id=None,
+                              reversal_event_id=None):
+        call = dict(capture_id=capture_id, kind=kind, event_id=event_id)
+        if reversal_event_id is not None:
+            call["reversal_event_id"] = reversal_event_id
+        if claim_event_id is not None:
+            call["claim_event_id"] = claim_event_id
+        self.reversed.append(call)
         if self.error:
             raise self.error
         if isinstance(self.reverse_answers, list):
@@ -350,8 +356,8 @@ async def test_several_transactions_take_the_worst_answer(world, answers, state)
     assert len(world.svc.reversed) == len(answers)
 
 
-@pytest.mark.parametrize("event_type", ["CUSTOMER.DISPUTE.UPDATED", "CUSTOMER.DISPUTE.RESOLVED"])
-async def test_dispute_update_on_our_order_needs_review_and_never_reverses(world, event_type):
+async def test_dispute_update_on_our_order_needs_review_and_never_reverses(world):
+    event_type = "CUSTOMER.DISPUTE.UPDATED"  # RESOLVED is covered by the unclear-outcome test of the dispute-end file
     assert await run(world, body(event_type, dispute("OTHER", CAPTURE, stage="INQUIRY"))) == {"status": "needs_review"}
     assert world.svc.reversed == [] and row(world)["detail"] == "dispute_update"
     assert row(world)["order_id"] == ORDER
