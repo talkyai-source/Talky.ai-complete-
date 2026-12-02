@@ -34,12 +34,16 @@ type Body = { rating: number; tags: string[]; comment: string | null };
 let reads = 0;
 let saves: Body[] = [];
 let answerRead: () => ConversationReview | null = () => null;
+let holdPut: Promise<void> | null = null;
+let putFails = false;
 let qc: QueryClient;
 
 beforeEach(() => {
     reads = 0;
     saves = [];
     answerRead = () => { throw notFound(); };
+    holdPut = null;
+    putFails = false;
     window.localStorage.clear();
     notificationsStore.setIdentity(null);
     notificationsStore.setIdentity({ tenantId: "tenant-a", userId: "user-a" });
@@ -52,6 +56,8 @@ beforeEach(() => {
         assert.equal(options.method, "PUT");
         const body = options.body as Body;
         saves.push(body);
+        if (holdPut) await holdPut;
+        if (putFails) throw failure(500, "server_error", "Internal Server Error");
         return review(body);
     });
     qc = createAppQueryClient(() => undefined);
@@ -62,6 +68,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+    releaseHeld();
     cleanup();
     qc.clear();
     mock.restoreAll();
@@ -77,6 +84,11 @@ const saveButton = () => screen.getByRole("button", { name: "Save" }) as HTMLBut
 const openText = (value: string) => {
     fireEvent.click(writeButton());
     fireEvent.change(screen.getByRole("textbox"), { target: { value } });
+};
+let releaseHeld: () => void = () => {};
+const hold = () => {
+    holdPut = new Promise<void>((resolve) => { releaseHeld = resolve; });
+    return () => { holdPut = null; releaseHeld(); };
 };
 const settle = () => new Promise((resolve) => setTimeout(resolve, 60));
 
@@ -153,4 +165,66 @@ test("plain first review: one thumb sends one PUT, one comment sends one PUT, wi
     assert.deepEqual(saves[0], { rating: 3, tags: [], comment: "Only a comment" });
     await settle();
     assert.equal(saves.length, 1);
+});
+
+test("a note save in flight disables the thumbs, and they are enabled again after", async () => {
+    show();
+    await waitFor(() => assert.deepEqual(thumbs().map((button) => button.disabled), [false, false]));
+    openText("A comment");
+    const release = hold();
+    fireEvent.click(saveButton());
+    await waitFor(() => assert.equal(saves.length, 1));
+    assert.deepEqual(thumbs().map((button) => button.matches(":disabled")), [true, true]);
+    release();
+    await waitFor(() => assert.deepEqual(thumbs().map((button) => button.matches(":disabled")), [false, false]));
+});
+
+test("a thumb save in flight disables the text Save, and it is enabled again after", async () => {
+    show();
+    await waitFor(() => assert.deepEqual(thumbs().map((button) => button.disabled), [false, false]));
+    openText("A comment");
+    const release = hold();
+    fireEvent.click(thumbs()[0]);
+    await waitFor(() => assert.equal(saves.length, 1));
+    assert.equal(saveButton().disabled, true);
+    release();
+    await waitFor(() => assert.equal(saveButton().disabled, false));
+});
+
+test("two bars for the same call: while bar A saves a note, bar B's thumbs are disabled", async () => {
+    render(
+        <QueryClientProvider client={qc}>
+            <div data-testid="a"><RecordingFeedbackBar callId={CALL_ID} /></div>
+            <div data-testid="b"><RecordingFeedbackBar callId={CALL_ID} /></div>
+        </QueryClientProvider>,
+    );
+    const bars = screen.getAllByTestId(/^[ab]$/);
+    const within = (index: number, role: "button", name: RegExp | string) =>
+        Array.from(bars[index].querySelectorAll("button")).filter((button) =>
+            typeof name === "string" ? button.textContent?.trim() === name : name.test(button.getAttribute("aria-label") ?? ""));
+    await waitFor(() => assert.deepEqual(within(1, "button", /conversation (good|poor)/).map((button) => button.disabled), [false, false]));
+    fireEvent.click(within(0, "button", /Write feedback/)[0]);
+    fireEvent.change(bars[0].querySelector("textarea") as HTMLTextAreaElement, { target: { value: "A comment" } });
+    const release = hold();
+    fireEvent.click(within(0, "button", "Save")[0]);
+    await waitFor(() => assert.equal(saves.length, 1));
+    assert.deepEqual(within(1, "button", /conversation (good|poor)/).map((button) => button.matches(":disabled")), [true, true]);
+    release();
+    await waitFor(() => assert.deepEqual(within(1, "button", /conversation (good|poor)/).map((button) => button.matches(":disabled")), [false, false]));
+});
+
+test("a failed PUT shows its error; a retry whose fresh read fails leaves exactly one error visible", async () => {
+    show();
+    await waitFor(() => assert.deepEqual(thumbs().map((button) => button.disabled), [false, false]));
+    openText("A comment");
+    putFails = true;
+    fireEvent.click(saveButton());
+    await waitFor(() => assert.equal(screen.queryAllByText("Internal Server Error").length, 1));
+
+    answerRead = () => { throw serverError(); };
+    fireEvent.click(saveButton());
+    await waitFor(() => assert.equal(screen.queryAllByText(SENTENCE).length, 1));
+    await settle();
+    assert.equal(screen.queryAllByText("Internal Server Error").length, 0);
+    assert.equal(screen.getAllByRole("alert").length, 1);
 });

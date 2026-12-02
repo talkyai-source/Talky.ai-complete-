@@ -92,6 +92,8 @@ export function RecordingFeedbackBar({
     // them as defaults and wipe them. The thumbs show the "could not be loaded" line.
     const readFailed = review.isError;
     // A thumb save (QuickReviewButtons) in flight: a text Save must not interleave.
+    // Any bar for this call saving a note (this one included) locks the thumbs.
+    const noteSaving = useIsMutating({ mutationKey: ["recordingNoteSave", callId] }) > 0;
     const thumbSaving = useIsMutating({ mutationKey: ["quickReviewSave", callId] }) > 0;
 
     const flashSaved = useCallback(() => {
@@ -102,6 +104,7 @@ export function RecordingFeedbackBar({
 
     // ── text → conversation_reviews.comment ─────────────────────────────────
     const saveText = useMutation({
+        mutationKey: ["recordingNoteSave", callId],
         mutationFn: async (comment: string) => {
             // Read the earlier review fresh, not from the cached answer: another
             // tab or device may have changed rating or tags since this one loaded,
@@ -141,8 +144,9 @@ export function RecordingFeedbackBar({
             flashSaved();
         },
         onError: (err: unknown) => {
-            // A failed fresh read is shown by the thumbs' "could not be loaded" state.
-            if (err instanceof FreshReadFailed) return;
+            // A failed fresh read is shown by the thumbs' "could not be loaded" state;
+            // an older error line of this bar must not stay beside it.
+            if (err instanceof FreshReadFailed) { setError(null); return; }
             setError(err instanceof Error ? err.message : "Couldn't save your note");
         },
     });
@@ -200,7 +204,7 @@ export function RecordingFeedbackBar({
         <div className={`flex flex-col gap-2 ${className}`}>
             <div className="flex items-center gap-1">
                 {/* A fieldset disables the thumbs while a text Save is in flight. */}
-                <fieldset disabled={saveText.isPending} className="m-0 min-w-0 border-0 p-0">
+                <fieldset disabled={noteSaving} className="m-0 min-w-0 border-0 p-0">
                     <QuickReviewButtons callId={callId} />
                 </fieldset>
 
@@ -357,7 +361,7 @@ export function RecordingFeedbackBar({
                         <button
                             type="button"
                             disabled={saveText.isPending || readFailed || thumbSaving}
-                            onClick={() => saveText.mutate(text)}
+                            onClick={() => { setError(null); saveText.mutate(text); }}
                             className="inline-flex items-center gap-1.5 rounded-full bg-primary px-3 py-1.5 text-xs font-semibold text-primary-foreground hover:opacity-90 disabled:opacity-50"
                         >
                             {saveText.isPending ? (
