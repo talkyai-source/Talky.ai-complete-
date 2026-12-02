@@ -21,6 +21,7 @@ from app.domain.services.support.vocabulary import ticket_display_number
 logger = logging.getLogger(__name__)
 
 STAFF_ALERT_EMAILS_PER_TENANT_PER_HOUR = 10
+STAFF_ALERT_SLACK_POSTS_PER_TENANT_PER_HOUR = 30
 _STAFF_ALERT_KINDS = ("staff_new_ticket", "staff_customer_reply", "sla_first_response", "sla_resolution")
 _STAFF_ALERT_KINDS_WITHOUT_REPLIES = tuple(k for k in _STAFF_ALERT_KINDS if k != "staff_customer_reply")
 REPLY_ALERT_QUIET_MINUTES = 15
@@ -141,8 +142,9 @@ async def _email_customer(pool, ticket_id: UUID, tenant_id: str, template: str, 
     return outcome
 
 
-async def _staff_alert_budget_left(pool, tenant_id: str, kind: str = "staff_new_ticket") -> bool:
-    """False once this account has caused the hourly limit of staff alert email attempts.
+async def _staff_alert_budget_left(pool, tenant_id: str, kind: str = "staff_new_ticket",
+                                   channel: str = "email") -> bool:
+    """False once this account has caused the hourly limit of staff alert attempts on a channel.
 
     The emails leave through the platform's own mailbox, the one that also sends
     sign-up codes and outage alerts; one account must not be able to flood it.
@@ -151,8 +153,15 @@ async def _staff_alert_budget_left(pool, tenant_id: str, kind: str = "staff_new_
     the count cannot be read, no email is sent. A customer-reply alert counts every staff
     alert kind, so replies give way when the account is busy; every other kind counts
     only the kinds that are not replies, so replies cannot silence a new-ticket or
-    missed-deadline alert.
+    missed-deadline alert. The same count runs for Slack posts (channel "slack", limit
+    STAFF_ALERT_SLACK_POSTS_PER_TENANT_PER_HOUR); an unknown channel raises ValueError.
     """
+    if channel == "email":
+        limit = STAFF_ALERT_EMAILS_PER_TENANT_PER_HOUR
+    elif channel == "slack":
+        limit = STAFF_ALERT_SLACK_POSTS_PER_TENANT_PER_HOUR
+    else:
+        raise ValueError(f"unknown staff alert channel: {channel}")
     try:
         async with acquire_with_tenant(pool, tenant_id) as conn:
             count = await conn.fetchval(
@@ -162,9 +171,9 @@ async def _staff_alert_budget_left(pool, tenant_id: str, kind: str = "staff_new_
                       AND from_value = ANY($2::text[])
                       AND to_value IN ('sent', 'failed')
                       AND created_at > now() - interval '1 hour'""",
-                UUID(str(tenant_id)), [f"email:{k}" for k in (_STAFF_ALERT_KINDS if kind == "staff_customer_reply"
+                UUID(str(tenant_id)), [f"{channel}:{k}" for k in (_STAFF_ALERT_KINDS if kind == "staff_customer_reply"
                                         else _STAFF_ALERT_KINDS_WITHOUT_REPLIES)])
-        return count < STAFF_ALERT_EMAILS_PER_TENANT_PER_HOUR
+        return count < limit
     except Exception as exc:
         logger.warning("support_staff_alert_budget_read_failed error_type=%s", type(exc).__name__)
         return False
@@ -182,15 +191,20 @@ async def alert_staff(pool, ticket_id: UUID, tenant_id: str, headline: str, sett
     console = getattr(settings, "staff_console_url", None)
     link = f"{console}/support/{ticket_id}" if console else ""
     service = get_notification_service()
-    try:
-        slack = _outcome(await service.send_slack_notification(
-            title=f"{headline}: {number}", message=contact["subject"][:150],
-            severity="critical" if contact["priority"] == "urgent" else "warning",
-            fields={"Priority": contact["priority"], "Category": contact["category"],
-                    "Tenant": contact.get("tenant") or "", "Ticket": link or number}))
-    except Exception as exc:
-        logger.warning("support_slack_failed error_type=%s", type(exc).__name__)
-        slack = "failed"
+    if await _staff_alert_budget_left(pool, tenant_id, kind, channel="slack"):
+        try:
+            slack = _outcome(await service.send_slack_notification(
+                title=f"{headline}: {number}", message=contact["subject"][:150],
+                severity="critical" if contact["priority"] == "urgent" else "warning",
+                fields={"Priority": contact["priority"], "Category": contact["category"],
+                        "Tenant": contact.get("tenant") or "", "Ticket": link or number}))
+        except Exception as exc:
+            logger.warning("support_slack_failed error_type=%s", type(exc).__name__)
+            slack = "failed"
+    else:
+        logger.warning("support_staff_slack_suppressed tenant=%s kind=%s limit=%s", str(tenant_id)[:8], kind,
+                       STAFF_ALERT_SLACK_POSTS_PER_TENANT_PER_HOUR)
+        slack = "suppressed"
     await _record(pool, ticket_id, tenant_id, f"slack:{kind}", slack)
     fallback = getattr(settings, "fallback_alert_email", None)
     if settings.staff_alert_email:
@@ -205,7 +219,7 @@ async def alert_staff(pool, ticket_id: UUID, tenant_id: str, headline: str, sett
             headline=headline, link=link)
     else:
         return
-    if not await _staff_alert_budget_left(pool, tenant_id, kind):
+    if not await _staff_alert_budget_left(pool, tenant_id, kind, channel="email"):
         logger.warning("support_staff_alert_suppressed tenant=%s kind=%s limit=%s", str(tenant_id)[:8], kind,
                        STAFF_ALERT_EMAILS_PER_TENANT_PER_HOUR)
         await _record(pool, ticket_id, tenant_id, f"email:{kind}", "suppressed")

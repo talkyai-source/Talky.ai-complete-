@@ -9589,7 +9589,7 @@
       "id": "6bc9d2d576a745fe3d677eb0729051beeadc7e2cd0149a5dcd7e01d1ed863511",
       "file": "app/domain/services/support/notifications.py",
       "function": "_contact",
-      "line": 106,
+      "line": 107,
       "method": "fetchrow",
       "tables": [
         "support_tickets",
@@ -9600,7 +9600,7 @@
       "unresolved": false,
       "bypass": true,
       "count": 1,
-      "reason": "The ticket SELECT binds both ticket ID and tenant ID. requester_user_id was recorded from the authenticated SupportActor by ticket_service.create_ticket; user_profiles represents that global account, which may have memberships in more than one tenant. The joined account is the ticket requester, not an arbitrary caller-supplied recipient. Exact reviewed operation: fetchrow; app/domain/services/support/notifications.py:106.",
+      "reason": "The ticket SELECT binds both ticket ID and tenant ID. requester_user_id was recorded from the authenticated SupportActor by ticket_service.create_ticket; user_profiles represents that global account, which may have memberships in more than one tenant. The joined account is the ticket requester, not an arbitrary caller-supplied recipient. Exact reviewed operation: fetchrow; app/domain/services/support/notifications.py:107.",
       "category": "account_identity_boundary"
     },
     {

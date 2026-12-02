@@ -339,3 +339,21 @@ async def test_staff_alert_limit_counts_one_accounts_attempts_in_the_last_hour(s
     assert await notifications._staff_alert_budget_left(db.pool, tenant_a) is False
     # another account keeps its own budget
     assert await notifications._staff_alert_budget_left(db.pool, tenant_b) is True
+
+
+async def test_staff_slack_limit_counts_one_accounts_posts_in_the_last_hour(support_db):
+    db = support_db
+    ticket = UUID((await _ticket(db))["id"])
+    tenant_a, tenant_b = str(db.tenants["a"]), str(db.tenants["b"])
+    limit = notifications.STAFF_ALERT_SLACK_POSTS_PER_TENANT_PER_HOUR
+    for _ in range(limit):
+        await db.owner.execute(
+            "INSERT INTO support_ticket_events (ticket_id, tenant_id, type, from_value, to_value, created_at) "
+            "VALUES ($1, $2, 'notification', 'slack:staff_new_ticket', 'sent', now() - $3::interval)",
+            ticket, db.tenants["a"], timedelta(minutes=0))
+    assert await notifications._staff_alert_budget_left(
+        db.pool, tenant_a, "staff_new_ticket", channel="slack") is False
+    assert await notifications._staff_alert_budget_left(
+        db.pool, tenant_b, "staff_new_ticket", channel="slack") is True
+    assert await notifications._staff_alert_budget_left(
+        db.pool, tenant_a, "staff_new_ticket", channel="email") is True

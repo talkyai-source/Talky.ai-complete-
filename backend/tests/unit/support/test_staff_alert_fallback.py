@@ -238,15 +238,16 @@ async def test_budget_nine_still_sends(harness, budget, settings_kwargs):
 async def test_budget_statement_is_scoped_to_the_tenant(harness, budget):
     service, records = harness
     await _run(_settings(staff=STAFF))
-    assert budget.tenants == [TENANT]
-    assert "tenant_id = $1" in budget.sql[0]
-    tenant_arg, kinds = budget.args[0]
+    # the Slack check reads first, then the email check; both on a connection for this tenant
+    assert budget.tenants == [TENANT, TENANT]
+    assert "tenant_id = $1" in budget.sql[1]
+    tenant_arg, kinds = budget.args[1]
     assert tenant_arg == UUID(TENANT) and isinstance(tenant_arg, UUID)
     # a new-ticket alert counts the kinds that are not replies (replies give way first)
     assert kinds == ["email:staff_new_ticket", "email:sla_first_response", "email:sla_resolution"]
     # an attempt that failed counts as well as one that was sent; a suppressed one does not
-    assert "to_value IN ('sent', 'failed')" in budget.sql[0]
-    assert "interval '1 hour'" in budget.sql[0]
+    assert "to_value IN ('sent', 'failed')" in budget.sql[1]
+    assert "interval '1 hour'" in budget.sql[1]
 
 
 async def test_budget_read_failure_sends_nothing(harness, budget):
@@ -477,3 +478,49 @@ def test_staff_console_url_warning_logged_once(console, monkeypatch, caplog):
         console._staff_console_url()
         console._staff_console_url()
     assert caplog.text.count("support_staff_console_url_ignored") == 1
+
+
+# ---- Slack posts have an hourly limit per account, like the emails ----
+
+async def test_slack_at_the_limit_is_suppressed_and_fallback_email_still_goes(harness, budget, caplog):
+    service, records = harness
+    limit = notifications.STAFF_ALERT_SLACK_POSTS_PER_TENANT_PER_HOUR
+    budget.count_for = lambda args: limit if args[1][0].startswith("slack:") else 0
+    with caplog.at_level(logging.WARNING):
+        await _run(_settings(fallback=OPS))
+    assert service.slacks == []
+    assert ("slack:staff_new_ticket", "suppressed") in records
+    assert "support_staff_slack_suppressed" in caplog.text
+    assert [m["to"] for m in service.emails] == [OPS]
+
+
+async def test_slack_below_the_limit_posts(harness, budget):
+    service, records = harness
+    budget.count_for = lambda args: notifications.STAFF_ALERT_SLACK_POSTS_PER_TENANT_PER_HOUR - 1
+    await _run(_settings(staff=STAFF))
+    assert len(service.slacks) == 1 and ("slack:staff_new_ticket", "sent") in records
+
+
+async def test_each_channel_binds_only_its_own_kinds(harness, budget):
+    service, records = harness
+    await _run(_settings(staff=STAFF))
+    slack_kinds, email_kinds = budget.args[0][1], budget.args[1][1]
+    assert slack_kinds == ["slack:staff_new_ticket", "slack:sla_first_response", "slack:sla_resolution"]
+    assert email_kinds == ["email:staff_new_ticket", "email:sla_first_response", "email:sla_resolution"]
+    budget.args.clear()
+    await notifications.alert_staff(None, uuid4(), TENANT, "Customer replied", _settings(staff=STAFF),
+                                    kind="staff_customer_reply")
+    assert len(budget.args[0][1]) == 4 and all(k.startswith("slack:") for k in budget.args[0][1])
+    assert len(budget.args[1][1]) == 4 and all(k.startswith("email:") for k in budget.args[1][1])
+
+
+async def test_unknown_channel_raises(budget):
+    with pytest.raises(ValueError):
+        await notifications._staff_alert_budget_left(None, TENANT, "staff_new_ticket", channel="sms")
+
+
+async def test_failing_count_read_posts_and_sends_nothing(harness, budget):
+    service, records = harness
+    budget.raises = True
+    await _run(_settings(staff=STAFF))
+    assert service.slacks == [] and service.emails == []
