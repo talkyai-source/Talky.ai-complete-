@@ -13,7 +13,10 @@ import {
 import type { CallHistoryFormData, CallHistoryLeadType } from "@/lib/call-history-workflow";
 import { EMPTY_CALL_HISTORY_FORM } from "@/lib/call-history-workflow";
 import type { Call } from "@/lib/dashboard-api";
+import { createAppQueryClient } from "@/lib/app-query-client";
 import { extendedApi } from "@/lib/extended-api";
+import { ApiClientError } from "@/lib/http-client";
+import { notificationsStore } from "@/lib/notifications";
 import { ensureDom } from "@/test-utils/dom";
 
 ensureDom();
@@ -68,6 +71,51 @@ test("completing the post-call form persists its values and turns its trigger gr
     assert.ok(await screen.findByText("Form completed"));
     const completedTrigger = screen.getByRole("button", { name: /completed form for/i });
     assert.match(completedTrigger.className, /emerald/);
+});
+
+const POPUP_CALL: Call = {
+    id: "call-1", campaign_id: "campaign-1", lead_id: "lead-1", phone_number: "+15550001111", status: "completed", created_at: "2026-09-03T10:00:00.000Z",
+};
+const READ_FAILED = "Your earlier review could not be loaded.";
+
+test("C1 + C3: in the popup a failed review read shows its line once, with no toast, and the thumbs and their lines are centred", async () => {
+    // The app's own query client, so the toast the app would raise is the real one.
+    window.localStorage.clear();
+    notificationsStore.setIdentity(null);
+    notificationsStore.setIdentity({ tenantId: "tenant-a", userId: "user-a" });
+    let reads = 0;
+    extendedApi.getMyReview = async () => {
+        reads += 1;
+        throw new ApiClientError({ code: "server_error", message: "Internal Server Error", status: 500, url: "/calls/call-1/review", method: "GET" });
+    };
+    const qc = createAppQueryClient(() => undefined);
+    qc.setDefaultOptions({ queries: { ...qc.getDefaultOptions().queries, retry: false, gcTime: 0 }, mutations: { ...qc.getDefaultOptions().mutations, gcTime: 0 } });
+    try {
+        render(
+            <QueryClientProvider client={qc}>
+                <CallReviewModal call={POPUP_CALL} onClose={() => undefined} />
+            </QueryClientProvider>,
+        );
+        await waitFor(() => assert.equal(screen.queryAllByText(READ_FAILED).length, 1));
+        await new Promise((resolve) => setTimeout(resolve, 60));
+        assert.equal(reads, 1);
+        assert.equal(screen.queryAllByText(READ_FAILED).length, 1);
+        assert.deepEqual(notificationsStore.getSnapshot().toasts.map((t) => t.title), []);
+
+        const column = screen.getByRole("group", { name: "Rate how the agent handled this call" }).parentElement as HTMLElement;
+        assert.equal(column.classList.contains("items-center"), true);
+        assert.equal(column.classList.contains("text-center"), true);
+        assert.equal(column.classList.contains("items-start"), false);
+        assert.equal(column.contains(screen.getByText(READ_FAILED)), true);
+        assert.equal(column.contains(screen.getByRole("button", { name: "Try again" })), true);
+        assert.equal((column.parentElement as HTMLElement).classList.contains("justify-center"), true);
+    } finally {
+        cleanup();
+        qc.clear();
+        notificationsStore.clearAll();
+        notificationsStore.setIdentity(null);
+        window.localStorage.clear();
+    }
 });
 
 test("call review opens as a pop-up and saves a thumbs-up through the review API", async () => {

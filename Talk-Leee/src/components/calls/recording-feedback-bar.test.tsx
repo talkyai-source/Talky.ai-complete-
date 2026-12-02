@@ -143,6 +143,92 @@ test("fresh read fails at Save: no PUT is sent and one error is shown", async ()
     assert.equal(screen.queryAllByRole("button", { name: "Try again" }).length, 1);
 });
 
+// ───────── C1: a failed review read is shown once, on Recordings too ─────────
+const toasts = () => notificationsStore.getSnapshot().toasts.map((t) => `${t.title}: ${t.message}`);
+
+test("C1: read failed on Recordings: the line shows and no toast is raised", async () => {
+    answerRead = () => { throw serverError(); };
+    show();
+    await waitFor(() => assert.equal(screen.queryAllByText(SENTENCE).length, 1));
+    await settle();
+    assert.deepEqual(toasts(), []);
+});
+
+test("C1: the fresh read before a note save fails: the line shows, no toast is raised and nothing is saved", async () => {
+    show();
+    await waitFor(() => assert.equal(reads, 1));
+    await waitFor(() => assert.deepEqual(thumbs().map((button) => button.disabled), [false, false]));
+    openText("A comment");
+    answerRead = () => { throw serverError(); };
+    fireEvent.click(saveButton());
+    await waitFor(() => assert.equal(reads, 2));
+    await waitFor(() => assert.equal(screen.queryAllByText(SENTENCE).length, 1));
+    await settle();
+    assert.deepEqual(toasts(), []);
+    assert.deepEqual(saves, []);
+});
+
+test("C1: the fresh read before a thumb save fails on Recordings: the line shows, no toast is raised and nothing is saved", async () => {
+    show();
+    await waitFor(() => assert.equal(reads, 1));
+    await waitFor(() => assert.deepEqual(thumbs().map((button) => button.disabled), [false, false]));
+    answerRead = () => { throw serverError(); };
+    fireEvent.click(thumbs()[1]);
+    await waitFor(() => assert.equal(reads, 2));
+    await waitFor(() => assert.equal(screen.queryAllByText(SENTENCE).length, 1));
+    await settle();
+    assert.deepEqual(toasts(), []);
+    assert.deepEqual(saves, []);
+});
+
+test("C1: the fresh read before a note save fails with 401: the app's session-ended toast shows once and nothing is saved", async () => {
+    show();
+    await waitFor(() => assert.equal(reads, 1));
+    await waitFor(() => assert.deepEqual(thumbs().map((button) => button.disabled), [false, false]));
+    openText("A comment");
+    answerRead = () => { throw failure(401, "unauthorized", "Not authenticated"); };
+    fireEvent.click(saveButton());
+    await waitFor(() => assert.deepEqual(toasts(), ["Session expired: Please log in again."]));
+    await settle();
+    assert.deepEqual(toasts(), ["Session expired: Please log in again."]);
+    assert.deepEqual(saves, []);
+});
+
+test("C1: a failed note save (PUT) still raises the app's toast, as before", async () => {
+    show();
+    await waitFor(() => assert.deepEqual(thumbs().map((button) => button.disabled), [false, false]));
+    openText("A comment");
+    putFails = true;
+    fireEvent.click(saveButton());
+    await waitFor(() => assert.equal(screen.queryAllByText("Internal Server Error").length, 1));
+    await waitFor(() => assert.deepEqual(toasts(), ["Server error: Something went wrong. Try again."]));
+});
+
+// ───────── C2: the thumbs show only to someone who can save a review ─────────
+const thumbCount = () => screen.queryAllByRole("button", { name: /conversation (good|poor)|^Rated (good|poor)/ }).length;
+
+test("C2: canReview false: no thumbs; the voice-note and written-feedback buttons are unchanged", async () => {
+    render(<QueryClientProvider client={qc}><RecordingFeedbackBar callId={CALL_ID} canReview={false} /></QueryClientProvider>);
+    await waitFor(() => assert.equal(reads, 1));
+    await settle();
+    assert.equal(thumbCount(), 0);
+    assert.equal(screen.queryAllByRole("group", { name: "Rate how the agent handled this call" }).length, 0);
+    assert.equal(document.querySelectorAll("fieldset").length, 0);
+    assert.equal(screen.getAllByRole("button", { name: "Record a voice note" }).length, 1);
+    assert.equal(screen.getAllByRole("button", { name: "Write feedback" }).length, 1);
+});
+
+test("C2: canReview true, and the setting left out: the thumbs show, left-aligned as before", async () => {
+    render(<QueryClientProvider client={qc}><RecordingFeedbackBar callId={CALL_ID} canReview /></QueryClientProvider>);
+    await waitFor(() => assert.equal(thumbCount(), 2));
+    const column = screen.getByRole("group", { name: "Rate how the agent handled this call" }).parentElement as HTMLElement;
+    assert.equal(column.classList.contains("items-start"), true);
+    assert.equal(column.classList.contains("items-center"), false);
+    cleanup();
+    show();
+    await waitFor(() => assert.equal(thumbCount(), 2));
+});
+
 test("plain first review: one thumb sends one PUT, one comment sends one PUT, with today's fields", async () => {
     show();
     await waitFor(() => assert.equal(reads, 1));

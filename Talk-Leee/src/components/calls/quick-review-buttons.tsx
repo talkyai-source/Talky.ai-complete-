@@ -51,6 +51,15 @@ import { reviewQueryKey } from "./conversation-review-panel";
 const THUMBS_UP_RATING = 5;
 const THUMBS_DOWN_RATING = 2;
 
+/**
+ * For every read of the earlier review behind the thumbs: a failed read is shown
+ * by the "could not be loaded" line, so the app's toast would repeat it. A
+ * session that ended (401) is never claimed and keeps the app's handling.
+ */
+export const REVIEW_READ_META = {
+    inlineError: (err: unknown) => !(isApiClientError(err) && (err.code === "unauthorized" || err.status === 401)),
+};
+
 /** The read of the earlier review, made just before a save, failed: nothing was sent. */
 class FreshReadFailed extends Error {
     constructor(cause: unknown) {
@@ -62,11 +71,14 @@ export function QuickReviewButtons({
     callId,
     className = "",
     touchFriendly = false,
+    centered = false,
     onSaved,
 }: {
     callId: string;
     className?: string;
     touchFriendly?: boolean;
+    /** The Call review popup: the thumbs and every line under them sit centred. */
+    centered?: boolean;
     onSaved?: (review: ConversationReview) => void;
 }) {
     const queryClient = useQueryClient();
@@ -77,6 +89,7 @@ export function QuickReviewButtons({
         queryFn: () => extendedApi.getMyReview(callId),
         enabled: Boolean(callId),
         staleTime: 30_000,
+        meta: REVIEW_READ_META,
     });
 
     const existing = mine.data ?? null;
@@ -98,6 +111,7 @@ export function QuickReviewButtons({
                     queryFn: () => extendedApi.getMyReview(callId),
                     staleTime: 0,
                     retry: false,
+                    meta: REVIEW_READ_META,
                 });
             } catch (err) {
                 // The failed fetch puts the query in error, which shows the
@@ -151,7 +165,7 @@ export function QuickReviewButtons({
         "border-border bg-background text-muted-foreground hover:bg-accent hover:text-foreground";
 
     return (
-        <div className={`flex min-w-0 flex-col items-start gap-1 ${className}`}>
+        <div className={`flex min-w-0 flex-col ${centered ? "items-center text-center" : "items-start"} gap-1 ${className}`}>
             <div className="flex items-center gap-1" role="group" aria-label="Rate how the agent handled this call">
                 <button
                     type="button"

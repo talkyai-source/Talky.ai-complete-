@@ -159,6 +159,11 @@ export function isNumberRequestKeyReused(err: unknown): boolean {
     return isApiClientError(err) && err.code === "idempotency_key_reused";
 }
 
+/** True when the server refused the submit because earlier requests are still waiting (429 too_many_open_requests). */
+export function isNumberRequestWaitingLimit(err: unknown): boolean {
+    return isApiClientError(err) && err.code === "too_many_open_requests";
+}
+
 /**
  * One-way SHA-256 (64 hex characters) of the two files' details: name, size, last-changed date and type.
  * This, never a file name, is what is kept beside a key. Null when the browser cannot hash; the key then stays in memory only.

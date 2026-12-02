@@ -56,7 +56,7 @@ const FIXED_NOW = new Date(Date.parse(`${PRIVACY_POLICY_DATES.noticeStart}T00:00
 const NOTE = "Phone lines are managed by your account admin. Ask an admin if a line needs to be added or changed.";
 const PRIVACY = "We do not collect Social Security numbers. If you buy a phone number in Telephony, we ask for the documents that destination regulations require: for business use, your business registration and a photo ID matching it; for personal use, a utility bill as proof of address and a photo ID matching it.";
 // The first lines of the docs part, as the page prints them (the button name is bold there).
-const DOCS_LINES = "Use Buy Now to buy a phone number in Telephony. Each destination has its own regulations, so the window lists the documents needed for business use or personal use and lets you upload them.";
+const DOCS_LINES = "Use Buy Now to request a phone number. A request is not instant: you upload the documents asked for, staff review each request, and staff contact you about the next steps. You can also connect your own SIP trunk under Connect PBX. Each destination has its own regulations, so the window lists the documents needed for business use or personal use and lets you upload them.";
 // 190 characters.
 const LONG_NAME = `${"company-registration-certificate-scan-".repeat(5).slice(0, 186)}.pdf`;
 const pdf = (name: string) => ({ name, mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.4 test") });
@@ -780,6 +780,10 @@ type StateReading = {
     clipped: string[];
     messages: Array<{ kind: string; role: string | null; text: string; card: string; rect: number[]; insideViewport: boolean; insideWindow: boolean; lines: number }>;
     spinners: Array<{ card: string; insideSubmit: boolean; ariaHidden: string | null; rect: number[]; insideViewport: boolean }>;
+    /** The spinner each Submit shows while the limits load. */
+    limitSpinners: Array<{ card: string; insideSubmit: boolean; ariaHidden: string | null; rect: number[]; insideViewport: boolean }>;
+    /** The window's own message above both cards (the waiting-limit sentence). */
+    topMessages: Array<{ role: string | null; text: string; card: string; rect: number[]; insideViewport: boolean; insideWindow: boolean; aboveCards: boolean }>;
     focusOn: string;
 };
 type MessageReading = {
@@ -816,7 +820,7 @@ function installStateProbe() {
 
     const readWindow = (): StateReading => {
         const dlg = openDialog();
-        if (!dlg) return { window: { present: false, rect: [], insideViewport: false, scrollsInside: false }, controls: [], spill: { ...pageSpill(), bodyScrollWidth: null, bodyClientWidth: null }, clipped: [], messages: [], spinners: [], focusOn: "" };
+        if (!dlg) return { window: { present: false, rect: [], insideViewport: false, scrollsInside: false }, controls: [], spill: { ...pageSpill(), bodyScrollWidth: null, bodyClientWidth: null }, clipped: [], messages: [], spinners: [], limitSpinners: [], topMessages: [], focusOn: "" };
         const body = Array.from(dlg.children).find((c) => /(auto|scroll)/.test(getComputedStyle(c).overflowY)) as HTMLElement | undefined;
         const focusOn = document.activeElement === dlg ? "window panel" : document.activeElement === document.body ? "page body" : document.activeElement ? name(document.activeElement) : "";
         const inside = (r: DOMRect) => { const d = dlg.getBoundingClientRect(); return r.left >= d.left - 0.5 && r.right <= d.right + 0.5 && r.top >= d.top - 0.5 && r.bottom <= d.bottom + 0.5; };
@@ -830,7 +834,7 @@ function installStateProbe() {
                 lines: Math.round(r.height / parseFloat(getComputedStyle(el).lineHeight)),
             };
         });
-        const spinners = Array.from(dlg.querySelectorAll("[data-submit-spinner]")).map((el) => {
+        const spinnersOf = (selector: string) => Array.from(dlg.querySelectorAll(selector)).map((el) => {
             el.scrollIntoView({ block: "center" });
             const r = el.getBoundingClientRect();
             const button = el.closest("button");
@@ -838,6 +842,18 @@ function installStateProbe() {
             return {
                 card: cardTitle(el), ariaHidden: el.getAttribute("aria-hidden"), rect: round(r), insideViewport: inViewport(r) && r.width > 1.5 && r.height > 1.5,
                 insideSubmit: Boolean(button && b && button.textContent?.trim() === "Submit" && r.left >= b.left && r.right <= b.right && r.top >= b.top && r.bottom <= b.bottom),
+            };
+        });
+        const spinners = spinnersOf("[data-submit-spinner]");
+        const limitSpinners = spinnersOf("[data-limits-spinner]");
+        // The window's own message: a paragraph with role="alert" that is in no card.
+        const topMessages = (Array.from(dlg.querySelectorAll('p[role="alert"]')).filter((el) => visible(el) && !el.closest("[data-document-card]")) as HTMLElement[]).map((el) => {
+            el.scrollIntoView({ block: "center" });
+            const r = el.getBoundingClientRect();
+            const firstCard = dlg.querySelector("[data-document-card]");
+            return {
+                role: el.getAttribute("role"), text: el.textContent ?? "", card: cardTitle(el), rect: round(r), insideViewport: inViewport(r), insideWindow: inside(r),
+                aboveCards: Boolean(firstCard && r.bottom <= firstCard.getBoundingClientRect().top + 0.5),
             };
         });
         const controls = (Array.from(dlg.querySelectorAll("button,a,input:not([type=file]),textarea,select,[role=switch],[role=combobox]")).filter(visible) as HTMLElement[]).map((el) => {
@@ -864,7 +880,7 @@ function installStateProbe() {
         return {
             window: { present: true, rect: round(d), insideViewport: inViewport(d), scrollsInside: body ? body.scrollHeight > body.clientHeight + 1 : false },
             controls, spill: { ...pageSpill(), bodyScrollWidth: body ? body.scrollWidth : null, bodyClientWidth: body ? body.clientWidth : null },
-            clipped: clippedIn(dlg), messages, spinners, focusOn,
+            clipped: clippedIn(dlg), messages, spinners, limitSpinners, topMessages, focusOn,
         };
     };
 
@@ -1181,6 +1197,133 @@ for (const role of ["tenant_admin", "user"] as const) {
     }
 }
 
+// ───────────────────────── B1 + B2: the window while the limits load, and after a waiting-limit refusal ─────────────────────────
+
+const LIMITS = { accepted_types: ["application/pdf", "image/jpeg", "image/png"], accepted_extensions: [".pdf", ".jpg", ".jpeg", ".png"], max_file_bytes: 10485760 };
+
+for (const role of ["tenant_admin", "user"] as const) {
+    for (const [width, height] of SIZES) {
+        for (const theme of THEMES) {
+            test(`${role === "tenant_admin" ? "admin" : "non-admin"} ${width}x${height} ${theme}: the window while the limits load and after a waiting-limit refusal`, async ({ page }) => {
+                test.setTimeout(300_000);
+                await page.setViewportSize({ width, height });
+                const tracker = await openApp(page, { theme, sidebar: sidebarsFor(width)[0], role });
+                // Registered after openApp, so it runs first: the limits read (held until released) and the document POST (refused).
+                let waiting = 1;
+                let holdConfig = true;
+                let configReads = 0;
+                let posts = 0;
+                let releaseConfig: () => void = () => {};
+                const configGate = new Promise<void>((resolve) => { releaseConfig = resolve; });
+                await page.route((url) => /\/api\/v1\/telephony\/number-requests(\/config)?\/?$/.test(url.pathname), async (route) => {
+                    const request = route.request();
+                    const isConfig = /\/config\/?$/.test(new URL(request.url()).pathname);
+                    if (isConfig && request.method() === "GET") {
+                        configReads += 1;
+                        if (holdConfig) await configGate;
+                        return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ ...LIMITS, max_open_requests: 2, open_requests: waiting }) });
+                    }
+                    if (!isConfig && request.method() === "POST") {
+                        posts += 1;
+                        return route.fulfill({ status: 429, contentType: "application/json", body: JSON.stringify(serverError("too_many_open_requests", WAITING_LIMIT, { max_open_requests: 2 })) });
+                    }
+                    return route.fallback();
+                });
+                await page.addInitScript(installStateProbe);
+                await openTelephony(page, role);
+                expect(await page.evaluate(() => document.documentElement.classList.contains("dark"))).toBe(theme === "dark");
+                await page.locator(CARD).evaluate((el) => el.scrollIntoView({ block: "center" }));
+
+                const dialog = page.getByRole("dialog", { name: TITLE });
+                const inputs = dialog.locator('input[type="file"]');
+                const cards = dialog.locator("[data-document-card]");
+                const submit = (i: number) => cards.nth(i).getByRole("button", { name: "Submit" });
+                const records: unknown[] = [];
+                /** Reads the open window, writes the reading down and requires every rule to hold. */
+                const measure = async (state: string) => {
+                    const reading = await page.evaluate(() => (window as unknown as { __states: { window(): StateReading } }).__states.window());
+                    const problems: string[] = [];
+                    if (!reading.window.present) problems.push("window missing");
+                    else if (!reading.window.insideViewport) problems.push(`window outside the device window ${JSON.stringify(reading.window.rect)}`);
+                    for (const control of reading.controls) {
+                        if (!control.reachable) problems.push(`not reachable: ${control.name}`);
+                        if (!control.hit) problems.push(`covered: ${control.name} (${control.why})`);
+                    }
+                    if (!reading.spill.ok) problems.push(`page scrolls sideways (${reading.spill.scrollWidth} > ${reading.spill.innerWidth})`);
+                    if (reading.spill.bodyScrollWidth !== null && reading.spill.bodyClientWidth !== null && reading.spill.bodyScrollWidth > reading.spill.bodyClientWidth + 1) problems.push("window body scrolls sideways");
+                    for (const cut of reading.clipped) problems.push(`clipped: ${cut}`);
+                    for (const message of [...reading.messages, ...reading.topMessages]) if (!message.insideViewport || !message.insideWindow) problems.push(`message outside: ${message.text.slice(0, 40)}`);
+                    for (const spinner of [...reading.spinners, ...reading.limitSpinners]) if (!spinner.insideViewport || !spinner.insideSubmit || spinner.ariaHidden !== "true") problems.push(`spinner: ${JSON.stringify(spinner)}`);
+                    records.push({ role, width, height, theme, state, pass: problems.length === 0, problems, ...reading });
+                    expect(problems, `${state}: every rule holds`).toEqual([]);
+                    return reading;
+                };
+
+                // ── limits loading: both Submits locked, each with the spinner and no words ──
+                await page.getByRole("button", { name: "Buy Now" }).click();
+                await expect(dialog).toBeVisible();
+                await expect(dialog).toBeFocused();
+                await inputs.nth(0).setInputFiles(pdf("registration.pdf"));
+                await inputs.nth(1).setInputFiles(pdf("photo-id.pdf"));
+                await inputs.nth(2).setInputFiles(pdf("utility-bill.pdf"));
+                await inputs.nth(3).setInputFiles(pdf("passport.pdf"));
+                await expect(dialog.locator("[data-file-name]")).toHaveCount(4);
+                await page.waitForTimeout(300);
+                expect(configReads, "the limits are being read").toBe(1);
+                await expect(dialog.locator("[data-limits-spinner]"), "one spinner on each Submit").toHaveCount(2);
+                for (const i of [0, 1]) {
+                    await expect(submit(i)).toBeDisabled();
+                    await expect(submit(i).locator("[data-limits-spinner]"), "the spinner is on the Submit").toHaveCount(1);
+                    await expect(submit(i), "no words beside the spinner: the label is unchanged").toHaveText("Submit");
+                }
+                await expect(dialog.locator("[data-submit-spinner]")).toHaveCount(0);
+                await expect(dialog.getByText(WAITING_LIMIT)).toHaveCount(0);
+                const loading = await measure("limits_loading");
+                expect(loading.limitSpinners.map((spinner) => spinner.card)).toEqual(["1. Business Use", "2. Personal Use"]);
+                // The same spinner as the pressed Submit's: same size and the same turning.
+                expect(await dialog.locator("[data-limits-spinner]").evaluateAll((els) => els.map((el) => { const s = getComputedStyle(el); return [s.width, s.height, s.animationName]; }))).toEqual([["16px", "16px", "spin"], ["16px", "16px", "spin"]]);
+
+                // ── the limits arrive: the spinners go and both Submits work ──
+                holdConfig = false;
+                releaseConfig();
+                await expect(dialog.locator("[data-limits-spinner]")).toHaveCount(0);
+                await expect(submit(0)).toBeEnabled();
+                await expect(submit(1)).toBeEnabled();
+                await expect(dialog.getByText(WAITING_LIMIT)).toHaveCount(0);
+
+                // ── a Submit refused because earlier requests are still waiting: the limits are read again ──
+                waiting = 2;
+                await submit(0).click();
+                await expect(dialog.getByText(WAITING_LIMIT, { exact: true })).toHaveCount(1, { timeout: 30_000 });
+                await expect(submit(0)).toBeDisabled();
+                await expect(submit(1)).toBeDisabled();
+                await expect(dialog.getByRole("button", { name: "Cancel" })).toBeEnabled();
+                await page.waitForTimeout(400);
+                expect(posts, "one POST").toBe(1);
+                expect(configReads, "the limits were read again, once").toBe(2);
+                await expect(dialog.getByText(WAITING_LIMIT, { exact: true }), "the waiting sentence shows exactly once in the window").toHaveCount(1);
+                await expect(dialog.locator("[data-submit-error]"), "not under the pressed Submit").toHaveCount(0);
+                await expect(dialog.locator("[data-submit-spinner],[data-limits-spinner]")).toHaveCount(0);
+                await expect(dialog.locator("[data-file-name]"), "the files stay").toHaveCount(4);
+                await expect(page.getByRole("status", { name: "Success notification" })).toHaveCount(0);
+                const refused = await measure("after_waiting_limit_refusal");
+                expect(refused.topMessages.map((message) => [message.role, message.text, message.card]), "the sentence is the window's top message").toEqual([["alert", WAITING_LIMIT, ""]]);
+                expect(refused.topMessages[0].aboveCards, "above both cards").toBe(true);
+                expect(refused.messages, "no message inside a card").toEqual([]);
+                // No toast repeats it.
+                expect(await page.locator('[role="status"][aria-label$=" notification"], [role="alert"][aria-label$=" notification"]').count(), "no toast").toBe(0);
+
+                expect(tracker.writes, "write requests no mock answered").toEqual([]);
+                expect(tracker.unanswered, "requests no mock answered").toEqual([]);
+                if (MEASUREMENTS_DIR) {
+                    fs.mkdirSync(MEASUREMENTS_DIR, { recursive: true });
+                    fs.writeFileSync(path.join(MEASUREMENTS_DIR, `limits-${role}-${width}x${height}-${theme}.json`), JSON.stringify({ role, width, height, theme, records }, null, 1));
+                }
+            });
+        }
+    }
+}
+
 // ───────────────────────── the card hover lift does not flicker ─────────────────────────
 
 /*
@@ -1442,7 +1585,7 @@ for (const [width, height] of SIZES) {
             const firstLines = heading.locator("xpath=following-sibling::*[1]");
             await expect(firstLines).toHaveText(DOCS_LINES);
             expect(await firstLines.evaluate((el) => el.tagName)).toBe("P");
-            await expect(firstLines.locator("strong")).toHaveText("Buy Now");
+            await expect(firstLines.locator("strong")).toHaveText(["Buy Now", "Connect PBX"]);
             expect(await firstLines.evaluate((el) => {
                 const r = el.getBoundingClientRect();
                 const range = document.createRange();

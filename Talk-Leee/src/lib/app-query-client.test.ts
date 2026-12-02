@@ -79,6 +79,33 @@ test("a mutation whose meta.inlineError owns the failure raises no toast; other 
     }
 });
 
+test("C1: a query whose meta.inlineError owns the failure raises no toast; a 401 it does not claim, and a query with no meta, keep the app's handling", async () => {
+    let signedOut = 0;
+    const qc = createAppQueryClient(() => { signedOut += 1; });
+    const toasts = () => notificationsStore.getSnapshot().toasts.map((t) => `${t.title}: ${t.message}`);
+    const down = new ApiClientError({ code: "server_error", message: "Internal Server Error", status: 500, url: "/calls/c/review", method: "GET" });
+    const ended = new ApiClientError({ code: "unauthorized", message: "Not authenticated", status: 401, url: "/calls/c/review", method: "GET" });
+    const notSessionEnded = (failure: unknown) => failure !== ended;
+    const run = (key: string, error: Error, meta?: { inlineError: (failure: unknown) => boolean }) =>
+        assert.rejects(() => qc.fetchQuery({ queryKey: [key], queryFn: async () => { throw error; }, retry: false, meta }));
+    try {
+        await run("claimed", down, { inlineError: notSessionEnded });
+        assert.deepEqual(toasts(), [], "the claimed failure raises no toast");
+        assert.equal(signedOut, 0);
+
+        await run("session-ended", ended, { inlineError: notSessionEnded });
+        assert.deepEqual(toasts(), ["Session expired: Please log in again."]);
+        assert.equal(signedOut, 1);
+        notificationsStore.clearAll();
+
+        await run("no-meta", down);
+        assert.deepEqual(toasts(), ["Server error: Something went wrong. Try again."], "an ordinary failed query still raises its toast");
+    } finally {
+        notificationsStore.clearAll();
+        qc.clear();
+    }
+});
+
 test("queries keep their bounded retry", () => {
     const qc = createAppQueryClient(() => {});
     try {

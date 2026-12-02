@@ -15,6 +15,7 @@ import {
     getNumberRequestConfig,
     hashNumberRequestFiles,
     isNumberRequestKeyReused,
+    isNumberRequestWaitingLimit,
     numberRequestFailureMessage,
     numberRequestTimeoutMs,
     readSavedNumberRequestKey,
@@ -322,4 +323,13 @@ test("the waiting-limit sentence is the same words as the backend's TOO_MANY_OPE
     const parts = [...body.matchAll(/"((?:[^"\\]|\\.)*)"/g)].map((m) => m[1]);
     assert.ok(parts.length > 0, "no string literal found for TOO_MANY_OPEN_MESSAGE");
     assert.equal(parts.join(""), NUMBER_REQUEST_WAITING_LIMIT_MESSAGE);
+});
+
+test("B2: only the waiting-limit refusal (too_many_open_requests) is told apart; the hourly 429 and other failures are not", () => {
+    const refused = (code: string, status: number) => new ApiClientError({ code, message: "m", status, url: "/telephony/number-requests", method: "POST" });
+    assert.equal(isNumberRequestWaitingLimit(refused("too_many_open_requests", 429)), true);
+    assert.equal(isNumberRequestWaitingLimit(refused("rate_limited", 429)), false);
+    assert.equal(isNumberRequestWaitingLimit(refused("idempotency_key_reused", 400)), false);
+    assert.equal(isNumberRequestWaitingLimit(new Error("too_many_open_requests")), false);
+    assert.equal(isNumberRequestWaitingLimit(null), false);
 });

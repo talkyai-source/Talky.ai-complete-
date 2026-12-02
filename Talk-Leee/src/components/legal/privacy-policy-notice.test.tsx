@@ -164,6 +164,69 @@ test("a login seed stays hidden until the profile arrives, including when it rep
     assert.equal(requests.length, 0);
 });
 
+// ───────── A1: a Dismiss whose POST failed on an earlier page load is sent again ─────────
+const DISMISS_POST = { path: "/auth/privacy-notice/dismiss", method: "POST", body: { policy_version: PRIVACY_POLICY_VERSION }, suppressAuthRedirect: true };
+/** A new person whose browser already holds the "seen" mark, as after a Dismiss on an earlier page load. */
+function signInWithLocalMark(): Person {
+    const person = signIn();
+    notificationsStore.markSeen(SOURCE, [PRIVACY_POLICY_VERSION]);
+    return person;
+}
+const flush = () => act(async () => { await new Promise((resolve) => setTimeout(resolve, 10)); });
+
+test("A1: the local mark is present and the server list lacks the version: one POST on load, and no more on later pages of this load", async () => {
+    signInWithLocalMark();
+    const view = mount();
+    await flush();
+    assert.equal(shown(), false);
+    assert.deepEqual(requests, [DISMISS_POST]);
+    view.rerender(<PrivacyPolicyNotice now={INSIDE} />);
+    view.unmount();
+    mount();
+    await flush();
+    assert.equal(requests.length, 1, "at most once per page load");
+    assert.equal(shown(), false);
+});
+
+test("A1: the server list already holds the version: no POST", async () => {
+    const person = signInWithLocalMark();
+    person.privacy_notice_dismissed_versions = ["2026-01-01", PRIVACY_POLICY_VERSION];
+    mount();
+    await flush();
+    assert.equal(shown(), false);
+    assert.equal(requests.length, 0);
+});
+
+test("A1: the server list has not been read yet: no POST until it has", async () => {
+    const person = signInWithLocalMark();
+    delete person.privacy_notice_dismissed_versions;
+    const view = mount();
+    await flush();
+    assert.equal(requests.length, 0, "nothing is sent before the list is read");
+    signedIn = { ...person, privacy_notice_dismissed_versions: [] };
+    view.rerender(<PrivacyPolicyNotice now={INSIDE} />);
+    await flush();
+    assert.deepEqual(requests, [DISMISS_POST]);
+    assert.equal(shown(), false);
+});
+
+test("A1: a failed resend changes nothing visible and is not repeated in this page load", async () => {
+    signInWithLocalMark();
+    response = async () => { throw new Error("service unavailable"); };
+    const view = mount();
+    await flush();
+    assert.equal(requests.length, 1);
+    assert.equal(shown(), false);
+    assert.equal(document.body.textContent, "", "nothing is shown");
+    assert.equal(notificationsStore.getSnapshot().toasts.length, 0, "no toast");
+    assert.deepEqual([...(notificationsStore.readSeen(SOURCE) ?? [])], [PRIVACY_POLICY_VERSION], "the local mark stays");
+    view.unmount();
+    mount();
+    await flush();
+    assert.equal(requests.length, 1);
+    assert.equal(shown(), false);
+});
+
 test("the notice start and the last update are the one start date", () => {
     assert.match(PRIVACY_POLICY_START_DATE, /^\d{4}-\d{2}-\d{2}$/);
     assert.equal(PRIVACY_POLICY_DATES.noticeStart, PRIVACY_POLICY_START_DATE);

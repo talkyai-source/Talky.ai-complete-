@@ -265,6 +265,86 @@ test("a held account: the page is locked but the notice's link and Dismiss still
     await expect(page.locator(NOTICE)).toHaveCount(0);
 });
 
+// ───────────────────────── A1: a Dismiss the server never took is sent again on the next page load ─────────────────────────
+
+const TOASTS = '[role="status"][aria-label$=" notification"], [role="alert"][aria-label$=" notification"]';
+
+for (const [width, height] of SIZES) {
+    for (const theme of THEMES) {
+        test(`A1 ${width}x${height} ${theme}: the failed Dismiss is sent again once per page load, silently, and not once the server holds it`, async ({ page }) => {
+            await page.setViewportSize({ width, height });
+            await openApp(page, { theme, sidebar: width >= 1024 ? "expanded" : "drawer" });
+            // The app's own toasts are left visible in this test (openApp hides them): a resend must raise none.
+            await page.addInitScript(() => {
+                const show = () => {
+                    const style = document.createElement("style");
+                    style.textContent = '[role="status"][aria-label$=" notification"],[role="alert"][aria-label$=" notification"]{display:revert !important}';
+                    document.documentElement.appendChild(style);
+                };
+                if (document.documentElement) show(); else document.addEventListener("DOMContentLoaded", show);
+            });
+            const posts: Array<{ body: unknown; answered: number }> = [];
+            let serverTakesIt = false;
+            await page.route(url => url.pathname.replace(/\/$/, "").endsWith("/api/v1/auth/privacy-notice/dismiss"), route => {
+                if (route.request().method() !== "POST") return route.fallback();
+                const status = serverTakesIt ? 200 : 503;
+                posts.push({ body: route.request().postDataJSON(), answered: status });
+                return status === 200
+                    ? route.fulfill({ status, json: { policy_version: PRIVACY_POLICY_VERSION, dismissed_at: INSIDE } })
+                    : route.fulfill({ status, json: { detail: "Service unavailable" } });
+            });
+            const layoutReady = async () => {
+                await page.getByRole("button", { name: /Collapse sidebar|Expand sidebar|Open sidebar/ }).first().waitFor();
+                await page.waitForTimeout(1500);
+            };
+            /** What a resend may change on screen: nothing. */
+            const nothingVisible = async (when: string) => {
+                await expect(page.locator(NOTICE), `${when}: the notice stays hidden`).toHaveCount(0);
+                const messages = await page.locator(TOASTS).evaluateAll((els) => els.filter((el) => (el as HTMLElement).checkVisibility()).map((el) => (el.textContent ?? "").trim()));
+                expect(messages.filter((text) => /privacy|dismiss|unavailable|session|log in/i.test(text)), `${when}: no message about the resend`).toEqual([]);
+                expect(new URL(page.url()).pathname.replace(/\/$/, ""), `${when}: still on the page`).toBe("/dashboard");
+                expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `${when}: no page spill`).toBe(true);
+            };
+
+            // Page load 1: Dismiss, and the server refuses it. This browser now holds the "seen" mark.
+            await openRoute(page, "/dashboard");
+            expect(await page.evaluate(() => document.documentElement.classList.contains("dark")), "theme").toBe(theme === "dark");
+            await page.locator(NOTICE).getByRole("button", { name: "Dismiss" }).evaluate((el) => (el as HTMLElement).click());
+            await expect(page.locator(NOTICE)).toHaveCount(0);
+            await expect.poll(() => posts.length).toBe(1);
+            await page.waitForTimeout(800);
+            expect(posts.length, "Dismiss itself sends once; nothing is sent again in the same page load").toBe(1);
+
+            // Page load 2: the mark is here, the server list lacks the version: one POST, and it fails again.
+            await page.goto("/dashboard", { waitUntil: "domcontentloaded" });
+            await layoutReady();
+            await expect.poll(() => posts.length, { timeout: 15_000 }).toBe(2);
+            await page.waitForTimeout(1000);
+            expect(posts.length, "exactly one resend on this page load").toBe(2);
+            expect(posts[1]).toEqual({ body: { policy_version: PRIVACY_POLICY_VERSION }, answered: 503 });
+            await nothingVisible("after a failed resend");
+
+            // Page load 3: one more, and this time the server takes it.
+            serverTakesIt = true;
+            await page.goto("/dashboard", { waitUntil: "domcontentloaded" });
+            await layoutReady();
+            await expect.poll(() => posts.length, { timeout: 15_000 }).toBe(3);
+            await page.waitForTimeout(1000);
+            expect(posts.length, "exactly one resend on this page load").toBe(3);
+            expect(posts[2]).toEqual({ body: { policy_version: PRIVACY_POLICY_VERSION }, answered: 200 });
+            await nothingVisible("after a resend the server took");
+
+            // Page load 4: the server list now holds the version: nothing is sent.
+            const me = { ...E2E_USER, privacy_notice_dismissed_versions: [PRIVACY_POLICY_VERSION] };
+            await mockApi(page, [{ path: "/auth/me", body: me }]);
+            await page.goto("/dashboard", { waitUntil: "domcontentloaded" });
+            await layoutReady();
+            expect(posts.length, "nothing sent when the server list holds the version").toBe(3);
+            await nothingVisible("when the server holds it");
+        });
+    }
+}
+
 // ───────────────────────── behaviour ─────────────────────────
 
 test.describe("behaviour", () => {
@@ -292,11 +372,15 @@ test.describe("behaviour", () => {
         await page.locator(NOTICE).getByRole("button", { name: "Dismiss" }).click();
         await expect(page.locator(NOTICE)).toHaveCount(0);
         await expect.poll(() => submissions).toEqual([{ policy_version: PRIVACY_POLICY_VERSION }]);
+        // The server never took the dismissal (503), so each later page load sends it again, once (A1).
+        let loads = 0;
         for (const route of ["/dashboard", "/settings", "/calls"]) {
             await page.goto(route, { waitUntil: "domcontentloaded" });
+            loads += 1;
             await page.getByRole("button", { name: /Collapse sidebar|Expand sidebar/ }).first().waitFor();
             await page.waitForTimeout(1500);
             await expect(page.locator(NOTICE), `${route} after Dismiss`).toHaveCount(0);
+            expect(submissions, `${route}: one resend per page load`).toHaveLength(1 + loads);
         }
         // Someone else signs in on the same browser: they have not dismissed it.
         const other = { ...E2E_USER, privacy_notice_dismissed_versions: [], id: "0c5a6b1e-7d2f-4a3b-9c8d-2e1f0a9b8c7d", email: "other@example.com" };
@@ -307,7 +391,23 @@ test.describe("behaviour", () => {
         ]);
         await openRoute(page, "/dashboard");
         await expect(page.locator(`${NOTICE} p`)).toHaveText(TEXT);
-        expect(submissions).toHaveLength(1);
+        // The other person holds no "seen" mark: nothing is sent for them.
+        await page.waitForTimeout(1500);
+        expect(submissions).toHaveLength(1 + loads);
+        for (const sent of submissions) expect(sent).toEqual({ policy_version: PRIVACY_POLICY_VERSION });
+    });
+
+    test("A1: with no \"seen\" mark in this browser a page load sends nothing", async ({ page }) => {
+        await openApp(page);
+        let posts = 0;
+        await page.route(url => url.pathname.replace(/\/$/, "").endsWith("/api/v1/auth/privacy-notice/dismiss"), route => {
+            posts += 1;
+            return route.fulfill({ status: 200, json: { policy_version: PRIVACY_POLICY_VERSION, dismissed_at: INSIDE } });
+        });
+        await openRoute(page, "/dashboard");
+        await page.waitForTimeout(1500);
+        await expect(page.locator(`${NOTICE} p`)).toHaveText(TEXT);
+        expect(posts).toBe(0);
     });
 
     test("the link opens the Privacy Policy, which shows the same date", async ({ page }) => {

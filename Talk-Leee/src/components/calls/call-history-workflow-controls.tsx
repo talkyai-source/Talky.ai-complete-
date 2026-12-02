@@ -372,7 +372,7 @@ export function CallReviewModal({
                         <QuickReviewButtons
                             callId={call.id}
                             touchFriendly
-                            className="items-center"
+                            centered
                             onSaved={() => setSaved(true)}
                         />
                     </div>

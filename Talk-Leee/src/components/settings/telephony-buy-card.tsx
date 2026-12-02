@@ -16,6 +16,7 @@ import {
     getNumberRequestConfig,
     hashNumberRequestFiles,
     isNumberRequestKeyReused,
+    isNumberRequestWaitingLimit,
     numberRequestFailureMessage,
     readSavedNumberRequestKey,
     refuseNumberRequestFile,
@@ -139,11 +140,13 @@ function UploadBox({ itemId, file, accept, locked, onChange }: { itemId: string;
 }
 
 /** One inner card: its two documents, each with its own upload box, then its own Submit. */
-function DocumentCard({ group, config, locked, submitBlocked, onSubmit }: {
+function DocumentCard({ group, config, locked, submitBlocked, limitsLoading, onSubmit }: {
     group: DocumentGroup;
     config: NumberRequestConfig;
     locked: boolean;
     submitBlocked: boolean;
+    /** True while the limits are being read: Submit is locked and shows the spinner. */
+    limitsLoading: boolean;
     onSubmit: (useType: NumberRequestUseType, files: Pair) => Promise<Notice | null>;
 }) {
     const baseId = useId();
@@ -209,6 +212,8 @@ function DocumentCard({ group, config, locked, submitBlocked, onSubmit }: {
                 <Button type="button" aria-describedby={titleId} disabled={locked || submitBlocked || !files[0] || !files[1]} onClick={() => void send()}>
                     {/* The spinner of the app's other buttons (components/auth/logout-button.tsx), on the pressed Submit only. */}
                     {pending ? <Loader2 data-submit-spinner className="h-4 w-4 animate-spin" aria-hidden /> : null}
+                    {/* The same spinner, on each Submit, while the limits load. */}
+                    {limitsLoading && !pending ? <Loader2 data-limits-spinner className="h-4 w-4 animate-spin" aria-hidden /> : null}
                     Submit
                 </Button>
             </div>
@@ -251,7 +256,7 @@ export function TelephonyBuyCard() {
         setOpen(next);
     }
 
-    /** Returns what to show in the card, or null once the server has saved the documents. */
+    /** Returns what to show in the card, or null when the card shows nothing: the documents are saved, or the window's top message says it. */
     async function handleSubmit(useType: NumberRequestUseType, files: Pair): Promise<Notice | null> {
         if (sendingRef.current) return null;
         sendingRef.current = true;
@@ -297,6 +302,16 @@ export function TelephonyBuyCard() {
                 return { tone: "status", text: answer.status === "approved" ? NUMBER_REQUEST_APPROVED_MESSAGE : NUMBER_REQUEST_REJECTED_MESSAGE };
             }
         } catch (err) {
+            // Refused because earlier requests are still waiting: read the limits again, so the window shows
+            // its waiting-limit state. The sentence then shows once, at the top; if the re-read does not
+            // show that state (it failed, for example), it shows under the pressed Submit as before.
+            if (isNumberRequestWaitingLimit(err)) {
+                const fresh = await getNumberRequestConfig().catch(() => null);
+                if (fresh) {
+                    setLoaded({ scope: scopeKey, config: fresh });
+                    if (fresh.open_requests != null && fresh.max_open_requests != null && fresh.open_requests >= fresh.max_open_requests) return null;
+                }
+            }
             return { tone: "error", text: numberRequestFailureMessage(err) };
         } finally {
             sendingRef.current = false;
@@ -335,8 +350,8 @@ export function TelephonyBuyCard() {
             >
                 {atWaitingLimit && <p role="alert" className="mb-4 text-sm text-destructive">{NUMBER_REQUEST_WAITING_LIMIT_MESSAGE}</p>}
                 <div data-document-grid aria-busy={sending} className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                    <DocumentCard group={BUSINESS} config={config} locked={sending} submitBlocked={submitBlocked} onSubmit={handleSubmit} />
-                    <DocumentCard group={PERSONAL} config={config} locked={sending} submitBlocked={submitBlocked} onSubmit={handleSubmit} />
+                    <DocumentCard group={BUSINESS} config={config} locked={sending} submitBlocked={submitBlocked} limitsLoading={!currentConfig} onSubmit={handleSubmit} />
+                    <DocumentCard group={PERSONAL} config={config} locked={sending} submitBlocked={submitBlocked} limitsLoading={!currentConfig} onSubmit={handleSubmit} />
                 </div>
             </Modal>
         </Card>

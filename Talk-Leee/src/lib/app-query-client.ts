@@ -56,7 +56,13 @@ export function createAppQueryClient(onUnauthorized: () => void) {
 
     const queryOrigins = new WeakMap<object, ReturnType<typeof notificationsStore.capture>>();
     const queryCache = new QueryCache({
-        onError: (error, query) => onError(error, queryOrigins.get(query), query),
+        onError: (error, query) => {
+            // A query may declare (meta.inlineError), as a mutation can, that it shows
+            // this exact failure in place, so no toast repeats it.
+            const inlineError = query.meta?.inlineError;
+            if (typeof inlineError === "function" && inlineError(error) === true) return;
+            onError(error, queryOrigins.get(query), query);
+        },
     });
     // Capture each fetch, including refetches of an existing query. Reading the
     // current identity only in onError would attribute a late A error to B.

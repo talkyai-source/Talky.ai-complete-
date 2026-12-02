@@ -136,6 +136,72 @@ test("read failed: after Try again succeeds, a thumb saves with the earlier tags
     assert.deepEqual(saves[0], { rating: 5, tags: ["wrong_info", "too_pushy"], comment: "Kept pitching after two refusals." });
 });
 
+// ───────────────────────── C1: a failed review read is shown once ─────────────────────────
+
+test("C1: read failed: the line shows and no toast is raised", async () => {
+    await shownWithFailedRead();
+    await pause();
+    assert.equal(screen.queryAllByText(SENTENCE).length, 1);
+    assert.deepEqual(toasts(), []);
+    assert.equal(signedOut, 0);
+});
+
+test("C1: the fresh read before a thumb save fails: the line shows, no toast is raised and nothing is saved", async () => {
+    show();
+    await waitFor(() => assert.equal(reads, 1));
+    await waitFor(() => assert.deepEqual(thumbs().map((button) => button.disabled), [false, false]));
+    answerRead = serverDown;
+    fireEvent.click(thumbs()[0]);
+    await waitFor(() => assert.equal(reads, 2));
+    await waitFor(() => assert.equal(screen.queryAllByText(SENTENCE).length, 1));
+    await pause();
+    assert.deepEqual(toasts(), []);
+    assert.deepEqual(saves, []);
+    assert.equal(screen.getAllByRole("alert").length, 1);
+});
+
+test("C1: read failed with 401: the app's session-ended handling still runs (its toast and its sign-out)", async () => {
+    answerRead = () => { throw failure(401, "unauthorized", "Not authenticated", "GET"); };
+    show();
+    await waitFor(() => assert.equal(reads, 1));
+    await waitFor(() => assert.deepEqual(toasts(), ["Session expired: Please log in again."]));
+    assert.equal(signedOut, 1);
+    assert.equal(screen.queryAllByText(SENTENCE).length, 1);
+});
+
+test("C1: the fresh read before a thumb save fails with 401: the session-ended handling runs once and nothing is saved", async () => {
+    show();
+    await waitFor(() => assert.equal(reads, 1));
+    await waitFor(() => assert.deepEqual(thumbs().map((button) => button.disabled), [false, false]));
+    answerRead = () => { throw failure(401, "unauthorized", "Not authenticated", "GET"); };
+    fireEvent.click(thumbs()[0]);
+    await waitFor(() => assert.equal(reads, 2));
+    await waitFor(() => assert.deepEqual(toasts(), ["Session expired: Please log in again."]));
+    await pause();
+    assert.deepEqual(toasts(), ["Session expired: Please log in again."]);
+    assert.equal(signedOut, 1);
+    assert.deepEqual(saves, []);
+});
+
+// ───────────────────────── C3: Recordings keeps the thumbs on the left ─────────────────────────
+
+test("C3: without the popup's setting the thumbs column is left-aligned; with it the column and its lines are centred", async () => {
+    await shownWithFailedRead();
+    const column = () => screen.getByRole("group", { name: "Rate how the agent handled this call" }).parentElement as HTMLElement;
+    assert.equal(column().classList.contains("items-start"), true);
+    assert.equal(column().classList.contains("items-center"), false);
+    assert.equal(column().classList.contains("text-center"), false);
+    cleanup();
+    render(<QueryClientProvider client={qc}><QuickReviewButtons callId={CALL_ID} centered /></QueryClientProvider>);
+    await waitFor(() => assert.equal(screen.queryAllByText(SENTENCE).length, 1));
+    assert.equal(column().classList.contains("items-center"), true);
+    assert.equal(column().classList.contains("text-center"), true);
+    assert.equal(column().classList.contains("items-start"), false);
+    // The line and Try again are inside that centred column.
+    assert.equal(column().contains(screen.getByText(SENTENCE)), true);
+    assert.equal(column().contains(screen.getByRole("button", { name: "Try again" })), true);
+});
+
 // ───────────────────────── Fix 2: a 404 is "no earlier review", as today ─────────────────────────
 
 test("404 on the read: the thumbs are enabled, and a save sends tags [] and comment null", async () => {

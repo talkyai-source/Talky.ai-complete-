@@ -8,7 +8,7 @@ import { E2E_AUTH_TOKEN, E2E_PERMISSIONS, E2E_USER, mockApi, mockDashboardApi, m
  * of its states, measured OPENED at every supported size in light and dark,
  * for an account admin and a member. A read-only member's call ends and no
  * popup opens. The same thumbs on the Recordings page are measured in their
- * read-failed state for each role that sees them.
+ * read-failed state for each role that sees them; a read-only member sees none.
  *
  * Every /api/v1 request is answered here; nothing reaches a backend. Run it
  * against a build made with NEXT_PUBLIC_API_BASE_URL=http://localhost:3100/api/v1
@@ -177,6 +177,12 @@ type Reading = {
     toasts: string[];
     /** A toast lies over part of the measured area. */
     toastOverArea: boolean;
+    /**
+     * The thumbs group and each line under it (the error line, the "could not be loaded" line, Try again):
+     * how far, in px, its horizontal centre is from the centre of the popup's body (popup), and how far its
+     * left edge is from the left edge of the thumbs column (Recordings). Null when there are no thumbs.
+     */
+    thumbs: { fromBodyCentre: number[]; fromColumnLeft: number[]; names: string[] } | null;
 };
 type Probe = { popup(): Reading; area(selector: string): Reading };
 
@@ -196,7 +202,7 @@ function installProbe() {
 
     const measure = (root: Element | null, isPopup: boolean): Reading => {
         const toasts = toastList();
-        if (!root) return { missing: true, rect: [], inside: false, scrollsInside: false, controls: [], lines: [], noSpill: false, scrollWidth: 0, innerWidth, toasts: toasts.map(name), toastOverArea: false };
+        if (!root) return { missing: true, rect: [], inside: false, scrollsInside: false, controls: [], lines: [], noSpill: false, scrollWidth: 0, innerWidth, toasts: toasts.map(name), toastOverArea: false, thumbs: null };
         const scroller = isPopup ? (Array.from(root.children).find((child) => /(auto|scroll)/.test(getComputedStyle(child).overflowY)) as HTMLElement | undefined) : undefined;
         const controls: ControlReading[] = [];
         for (const el of Array.from(root.querySelectorAll("button, a[href]")).filter(visible)) {
@@ -218,8 +224,28 @@ function installProbe() {
         if (scroller) scroller.scrollTop = 0;
         if (isPopup) (root as HTMLElement).scrollTop = 0;
         const lines = Array.from(root.querySelectorAll('p[role="alert"], p[role="status"]')).filter(visible).map((el) => ({ text: name(el), clipped: clipped(el) }));
+        // The thumbs group, and everything under it in its column.
+        const group = Array.from(root.querySelectorAll('[role="group"][aria-label="Rate how the agent handled this call"]')).find(visible);
+        let thumbs: Reading["thumbs"] = null;
+        if (group && group.parentElement) {
+            const column = group.parentElement;
+            const parts = Array.from(column.children).filter(visible);
+            // The middle of what the body shows (its scrollbar, when it has one, left out).
+            const bodyBox = scroller ? scroller.getBoundingClientRect() : root.getBoundingClientRect();
+            // The popup may still be settling from its opening (a slight scale): client sizes are unscaled, boxes are scaled.
+            const scale = scroller && scroller.offsetWidth > 0 ? bodyBox.width / scroller.offsetWidth : 1;
+            const bodyCentre = scroller ? bodyBox.left + (scroller.clientLeft + scroller.clientWidth / 2) * scale : bodyBox.left + bodyBox.width / 2;
+            const columnLeft = column.getBoundingClientRect().left;
+            const round = (n: number) => Math.round(n * 100) / 100;
+            thumbs = {
+                names: parts.map((part) => (part === group ? "thumbs" : name(part))),
+                fromBodyCentre: parts.map((part) => { const r = part.getBoundingClientRect(); return round(r.left + r.width / 2 - bodyCentre); }),
+                fromColumnLeft: parts.map((part) => round(part.getBoundingClientRect().left - columnLeft)),
+            };
+        }
         const rect = root.getBoundingClientRect();
         return {
+            thumbs,
             missing: false, rect: [rect.left, rect.top, rect.right, rect.bottom].map(Math.round),
             inside: rect.left >= -1 && rect.top >= -1 && rect.right <= innerWidth + 1 && rect.bottom <= innerHeight + 1,
             scrollsInside: scroller ? scroller.scrollHeight > scroller.clientHeight + 1 : false,
@@ -266,6 +292,15 @@ function expectFits(reading: Reading, where: Where, state: string, needs: Array<
     expect(reading.noSpill, `${what}: page spill (scrollWidth ${reading.scrollWidth} > ${reading.innerWidth})`).toBe(true);
     expect(reading.controls.filter((control) => control.clipped).map((control) => control.name), `${what}: clipped buttons`).toEqual([]);
     expect(reading.lines.filter((line) => line.clipped).map((line) => line.text), `${what}: clipped lines`).toEqual([]);
+    if (state.startsWith("recordings")) {
+        // Recordings keeps the thumbs and the lines under them on the left of their column. No thumbs: nothing to place.
+        if (reading.thumbs) expect(reading.thumbs.fromColumnLeft.filter((offset) => Math.abs(offset) > 1), `${what}: left-aligned ${JSON.stringify(reading.thumbs)}`).toEqual([]);
+    } else {
+        // In the popup the thumbs group, and every line under it, is centred in the popup's body (within 2px).
+        expect(reading.thumbs, `${what}: the thumbs`).not.toBeNull();
+        expect(reading.thumbs?.names[0], `${what}: the thumbs come first`).toBe("thumbs");
+        expect((reading.thumbs?.fromBodyCentre ?? []).filter((offset) => Math.abs(offset) > 2), `${what}: centred in the popup body ${JSON.stringify(reading.thumbs)}`).toEqual([]);
+    }
 }
 
 /** Reads the popup (or, for a "recordings" state, the feedback bar), checks it, and keeps a picture when asked to. */
@@ -394,14 +429,10 @@ for (const role of [ACCOUNT_ADMIN, MEMBER]) {
                 await expect(up).toBeDisabled();
                 await expect(down).toBeDisabled();
                 const readsBefore = server.reads[FAILED.id];
-                // What the app itself shows for the failed read, written down for the report; then put away,
-                // so the popup is measured as it stays once that toast has gone by itself.
+                // The failed read is shown by the line only. Long enough for a toast to have been drawn, had one been raised.
                 await page.waitForTimeout(700);
-                const withToast = await readPopup(page);
-                record({ surface: "popup", state: "8 read failed, toast still up", role: role.label, size: `${width}x${height}`, theme, reading: withToast });
-                console.log(`[read failed] ${role.label} ${width}x${height} ${theme}: toasts ${JSON.stringify(withToast.toasts)}; over the popup: ${withToast.toastOverArea}; controls covered: ${JSON.stringify(withToast.controls.filter((control) => control.covered.length > 0).map((control) => control.name))}`);
-                for (const dismiss of await page.locator(TOASTS).getByRole("button", { name: "Dismiss notification" }).all()) await dismiss.evaluate((el) => (el as HTMLElement).click());
-                await expect(page.locator(TOASTS)).toHaveCount(0);
+                await expect(page.locator(TOASTS), "no toast for the failed read").toHaveCount(0);
+                expect((await readPopup(page)).toasts, "no toast for the failed read").toEqual([]);
                 await shot(page, where, "8 read failed", [THUMB_UP, THUMB_DOWN, "Try again", "Open call details", "Maybe later"], [SENTENCE]);
                 // A press on either thumb sends nothing.
                 await up.evaluate((el) => (el as HTMLElement).click());
@@ -462,8 +493,36 @@ for (const [width, height] of SIZES) {
 
 // ───────────────────────── Recordings: the same thumbs, read failed, for each role that sees them ─────────────────────────
 
-// The thumbs sit on every recording a person can list (recordings:read); all three roles have that.
-for (const role of [ACCOUNT_ADMIN, MEMBER, READ_ONLY_MEMBER]) {
+// All three roles can list recordings (recordings:read). The thumbs show only to the two that can save a review (calls:create).
+for (const [width, height] of SIZES) {
+    for (const theme of THEMES) {
+        test(`recordings, ${READ_ONLY_MEMBER.label} ${width}x${height} ${theme}: no thumbs, and a failed review read raises no toast`, async ({ page }) => {
+            const where: Where = { role: READ_ONLY_MEMBER, width, height, theme };
+            const server = await openApp(page, { theme, role: READ_ONLY_MEMBER, recordings: true });
+            await page.setViewportSize({ width, height });
+            await page.goto("/recordings", { waitUntil: "domcontentloaded" });
+            const voiceNote = page.getByRole("button", { name: "Record a voice note", exact: true });
+            await voiceNote.waitFor({ timeout: 60_000 });
+            expect(await page.evaluate(() => document.documentElement.classList.contains("dark")), "theme").toBe(theme === "dark");
+            // The bar still reads the earlier review (for its written-feedback button); that read fails three times (1 s and 2 s apart).
+            await expect.poll(() => server.reads[FAILED.id] ?? 0, { timeout: 20_000 }).toBe(3);
+            await page.waitForTimeout(900);
+            await expect(page.getByRole("group", { name: "Rate how the agent handled this call" }), "no thumbs").toHaveCount(0);
+            await expect(page.getByRole("button", { name: THUMB_UP })).toHaveCount(0);
+            await expect(page.getByRole("button", { name: THUMB_DOWN })).toHaveCount(0);
+            await expect(page.getByRole("button", { name: "Try again", exact: true })).toHaveCount(0);
+            await expect(page.locator(TOASTS), "no toast for the failed read").toHaveCount(0);
+            // The bar: the voice note and written feedback buttons, as before.
+            await voiceNote.evaluate((el) => el.parentElement?.setAttribute("data-e2e-feedback-bar", ""));
+            await shot(page, where, "recordings read-only member: no thumbs", ["Record a voice note", "Write feedback"], []);
+            expect((await readArea(page, "[data-e2e-feedback-bar]")).thumbs, "no thumbs in the bar").toBeNull();
+            expect(server.saves, "nothing saved").toEqual([]);
+            expect(server.unanswered, "requests no mock answered").toEqual([]);
+        });
+    }
+}
+
+for (const role of [ACCOUNT_ADMIN, MEMBER]) {
     for (const [width, height] of SIZES) {
         for (const theme of THEMES) {
             test(`recordings, ${role.label} ${width}x${height} ${theme}: the thumbs with the earlier review not loaded`, async ({ page }) => {
@@ -482,12 +541,10 @@ for (const role of [ACCOUNT_ADMIN, MEMBER, READ_ONLY_MEMBER]) {
                 // The bar the thumbs sit in: thumbs, Try again, voice note and written feedback.
                 await group.evaluate((el) => el.parentElement?.parentElement?.parentElement?.setAttribute("data-e2e-feedback-bar", ""));
                 const AREA = "[data-e2e-feedback-bar]";
+                // The failed read is shown by the line only. Long enough for a toast to have been drawn, had one been raised.
                 await page.waitForTimeout(700);
-                const withToast = await readArea(page, AREA);
-                record({ surface: "recordings", state: "recordings read failed, toast still up", role: role.label, size: `${width}x${height}`, theme, reading: withToast });
-                console.log(`[recordings read failed] ${role.label} ${width}x${height} ${theme}: toasts ${JSON.stringify(withToast.toasts)}; over the bar: ${withToast.toastOverArea}; controls covered: ${JSON.stringify(withToast.controls.filter((control) => control.covered.length > 0).map((control) => control.name))}`);
-                for (const dismiss of await page.locator(TOASTS).getByRole("button", { name: "Dismiss notification" }).all()) await dismiss.evaluate((el) => (el as HTMLElement).click());
-                await expect(page.locator(TOASTS)).toHaveCount(0);
+                await expect(page.locator(TOASTS), "no toast for the failed read").toHaveCount(0);
+                expect((await readArea(page, AREA)).toasts, "no toast for the failed read").toEqual([]);
                 await shot(page, where, "recordings read failed", [THUMB_UP, THUMB_DOWN, "Try again", "Record a voice note", "Write feedback"], [SENTENCE]);
                 // A press on either thumb sends nothing.
                 for (const thumb of [THUMB_UP, THUMB_DOWN]) await group.getByRole("button", { name: thumb }).evaluate((el) => (el as HTMLElement).click());

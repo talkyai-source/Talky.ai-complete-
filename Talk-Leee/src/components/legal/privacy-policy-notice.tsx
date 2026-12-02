@@ -15,6 +15,17 @@ export const PRIVACY_NOTICE_SEEN_SOURCE = "privacy-policy-notice";
 // For a person the seen markers cannot hold (no account scope, or browser storage
 // is closed): remembered until the page is reloaded, keyed by person and version.
 const dismissedInMemory = new Set<string>();
+// People whose dismissal this page load has already sent again (same key as above).
+const resentThisLoad = new Set<string>();
+
+function postDismissal() {
+    return sharedHttpClient().request({
+        path: "/auth/privacy-notice/dismiss",
+        method: "POST",
+        body: { policy_version: PRIVACY_POLICY_VERSION },
+        suppressAuthRedirect: true,
+    });
+}
 
 function rememberDismissal(memoryKey: string, scopeKey: string | null) {
     dismissedInMemory.add(memoryKey);
@@ -62,6 +73,17 @@ export function PrivacyPolicyNotice({ now, scopeWaitMs = SCOPE_WAIT_MS }: {
             rememberDismissal(memoryKey, activeScope);
         }
     }, [memoryKey, dismissedOnServer, activeScope]);
+    // An earlier page load's Dismiss whose POST failed: this browser holds the "seen" mark, the server list
+    // has been read and lacks the version. Send it again, silently, at most once per page load.
+    const listRead = Boolean(user?.privacy_notice_dismissed_versions);
+    useEffect(() => {
+        if (!memoryKey || !listRead || dismissedOnServer || !activeScope) return;
+        // Dismissed, or confirmed by the server, during this page load: nothing to send again.
+        if (dismissedInMemory.has(memoryKey) || resentThisLoad.has(memoryKey)) return;
+        if (!notificationsStore.readSeen(PRIVACY_NOTICE_SEEN_SOURCE)?.has(PRIVACY_POLICY_VERSION)) return;
+        resentThisLoad.add(memoryKey);
+        void postDismissal().catch(() => { /* Ignored, as for Dismiss: the local marker still applies. */ });
+    }, [memoryKey, listRead, dismissedOnServer, activeScope]);
     // True once the wait for this person's account scope is over without one arriving.
     const [waitedFor, setWaitedFor] = useState<string | null>(null);
     useEffect(() => {
@@ -86,12 +108,7 @@ export function PrivacyPolicyNotice({ now, scopeWaitMs = SCOPE_WAIT_MS }: {
     function dismiss() {
         rememberDismissal(memoryKey, activeScope);
         setDismissals((count) => count + 1);
-        void sharedHttpClient().request({
-            path: "/auth/privacy-notice/dismiss",
-            method: "POST",
-            body: { policy_version: PRIVACY_POLICY_VERSION },
-            suppressAuthRedirect: true,
-        }).catch(() => { /* The local marker still applies if the server is unavailable. */ });
+        void postDismissal().catch(() => { /* The local marker still applies if the server is unavailable. */ });
     }
 
     return (

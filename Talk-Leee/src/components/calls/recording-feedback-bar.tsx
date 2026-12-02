@@ -38,7 +38,7 @@ import { FEEDBACK_MAX_SECONDS, FEEDBACK_MIN_SECONDS } from "@/lib/audio-recordin
 import { useVoiceRecorder } from "./use-voice-recorder";
 import { reviewQueryKey } from "./conversation-review-panel";
 import { callFeedbackQueryKey } from "./voice-feedback-recorder";
-import { QuickReviewButtons } from "./quick-review-buttons";
+import { QuickReviewButtons, REVIEW_READ_META } from "./quick-review-buttons";
 
 /** The read of the earlier review, made just before a save, failed: nothing was sent. */
 class FreshReadFailed extends Error {
@@ -60,9 +60,12 @@ const IDLE =
 export function RecordingFeedbackBar({
     callId,
     className = "",
+    canReview = true,
 }: {
     callId: string;
     className?: string;
+    /** False hides the thumbs: this person cannot save a review (review-permissions.ts canWrite). */
+    canReview?: boolean;
 }) {
     const queryClient = useQueryClient();
     const [mode, setMode] = useState<"none" | "voice" | "text">("none");
@@ -79,6 +82,7 @@ export function RecordingFeedbackBar({
         queryFn: () => extendedApi.getMyReview(callId),
         enabled: Boolean(callId),
         staleTime: 30_000,
+        meta: REVIEW_READ_META,
     });
     const note = useQuery({
         queryKey: callFeedbackQueryKey(callId),
@@ -116,6 +120,7 @@ export function RecordingFeedbackBar({
                     queryFn: () => extendedApi.getMyReview(callId),
                     staleTime: 0,
                     retry: false,
+                    meta: REVIEW_READ_META,
                 });
             } catch (err) {
                 // The failed fetch puts the query in error, which shows the
@@ -204,9 +209,11 @@ export function RecordingFeedbackBar({
         <div className={`flex flex-col gap-2 ${className}`}>
             <div className="flex items-center gap-1">
                 {/* A fieldset disables the thumbs while a text Save is in flight. */}
-                <fieldset disabled={noteSaving} className="m-0 min-w-0 border-0 p-0">
-                    <QuickReviewButtons callId={callId} />
-                </fieldset>
+                {canReview ? (
+                    <fieldset disabled={noteSaving} className="m-0 min-w-0 border-0 p-0">
+                        <QuickReviewButtons callId={callId} />
+                    </fieldset>
+                ) : null}
 
                 <button
                     type="button"

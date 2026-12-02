@@ -12,6 +12,7 @@ import { RecordingMediaControls } from "@/components/recordings/recording-media-
 import { EmptyState, ErrorState, LoadingState, failedReadMessage, failedReadRequestId } from "@/components/states/page-states";
 import { extendedApi, type Recording } from "@/lib/extended-api";
 import { getRecordingCapabilities } from "@/lib/media-permissions";
+import { getReviewCapabilities } from "@/lib/review-permissions";
 import { useEffectivePermissions } from "@/lib/queries/inbound-queries";
 
 const PAGE_SIZE = 20;
@@ -30,6 +31,8 @@ export default function RecordingsPage() {
         permissions.isSuccess ? permissions.data.permissions : undefined,
     );
     const canRead = permissions.isSuccess && capabilities.canRead;
+    // The thumbs show only to someone who can save a review; loading or unreadable permissions hide them.
+    const canReview = getReviewCapabilities(permissions.isSuccess ? permissions.data.permissions : undefined).canWrite;
 
     const [recordings, setRecordings] = useState<Recording[]>([]);
     // False until the first page has answered: only that first load replaces
@@ -126,7 +129,7 @@ export default function RecordingsPage() {
                                     onDeleted={handleDeleted}
                                 />
 
-                                <RecordingFeedbackBar callId={recording.call_id} className="mt-3" />
+                                <RecordingFeedbackBar callId={recording.call_id} canReview={canReview} className="mt-3" />
                             </motion.div>
                         ))}
                     </div>

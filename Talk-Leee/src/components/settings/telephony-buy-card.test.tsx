@@ -187,7 +187,7 @@ for (const index of [0, 1, 2, 3]) {
 }
 
 for (const openRequests of [2, 3]) {
-    test(`Buy Now waiting limit: ${openRequests} waiting with a maximum of 2 prevents either upload`, async () => {
+    test(`Buy Now waiting limit: ${openRequests} waiting with a maximum of 2 shows the waiting message, keeps both Submits disabled and sends nothing`, async () => {
         configAnswer = async () => json({ ...fileLimits, max_open_requests: 2, open_requests: openRequests });
         mount();
         await openWindow();
@@ -1049,4 +1049,120 @@ test("F6: with the tab's storage blocked the key stays in memory, a retry re-use
         proto.setItem = real.setItem;
         proto.removeItem = real.removeItem;
     }
+});
+
+// ───────── B1: a sign on each Submit while the limits load ─────────
+const limitSpinners = () => Array.from(dialog().querySelectorAll("[data-limits-spinner]"));
+const configReads = () => seen.filter((call) => call.method === "GET").length;
+
+test("B1: while the limits load both Submits are locked and show the spinner with no words; after they load the spinner goes", async () => {
+    let resolveConfig!: (response: Response) => void;
+    configAnswer = () => new Promise<Response>((resolve) => { resolveConfig = resolve; });
+    mount();
+    await openWindow();
+    fill(BUSINESS);
+    fill(PERSONAL);
+    assert.equal(limitSpinners().length, 2, "one spinner on each Submit");
+    for (const name of [BUSINESS, PERSONAL]) {
+        const spinner = submit(name).querySelector("[data-limits-spinner]");
+        assert.equal(spinner !== null, true, `${name}: the spinner is on its Submit`);
+        assert.equal(spinner?.getAttribute("aria-hidden"), "true");
+        assert.equal((spinner?.textContent ?? "").trim(), "", "no words in the spinner");
+        assert.equal(spinner?.getAttribute("class"), "lucide lucide-loader-circle h-4 w-4 animate-spin", "the pressed Submit's spinner");
+        assert.equal((submit(name).textContent ?? "").trim(), "Submit", "the label is unchanged");
+        assert.equal(submit(name).disabled, true);
+    }
+    await act(async () => { resolveConfig(json(fileLimits)); await new Promise((resolve) => setTimeout(resolve, 10)); });
+    assert.equal(limitSpinners().length, 0, "gone once the limits are read");
+    assert.equal(submit(BUSINESS).disabled, false);
+    assert.equal(submit(PERSONAL).disabled, false);
+});
+
+test("B1: after a failed read of the limits there is no spinner and Submit is allowed, as before", async () => {
+    configAnswer = () => Promise.reject(new Error("down"));
+    mount();
+    await openWindow();
+    fill(BUSINESS);
+    assert.equal(limitSpinners().length, 0);
+    assert.equal(submit(BUSINESS).disabled, false);
+    fireEvent.click(submit(BUSINESS));
+    await settle();
+    assert.equal(writes().length, 1);
+});
+
+// ───────── B2: the limits are read again after a waiting-limit refusal ─────────
+const refusal = (status: number, code: string, message: string) => () => Promise.resolve(json({ error: { code, message, details: {}, request_id: "r" } }, status));
+const waitingSentences = () => within(dialog()).queryAllByText(WAITING_LIMIT);
+
+test("B2: a too_many_open_requests refusal reads the limits again; the waiting sentence shows once, at the top, and both Submits lock", async () => {
+    configAnswer = async () => json({ ...fileLimits, max_open_requests: 2, open_requests: 1 });
+    postAnswer = refusal(429, "too_many_open_requests", WAITING_LIMIT);
+    mount();
+    await openWindow();
+    fill(BUSINESS);
+    fill(PERSONAL);
+    assert.equal(configReads(), 1);
+    assert.equal(waitingSentences().length, 0);
+    configAnswer = async () => json({ ...fileLimits, max_open_requests: 2, open_requests: 2 });
+    fireEvent.click(submit(BUSINESS));
+    await settle();
+    assert.equal(writes().length, 1);
+    assert.equal(configReads(), 2, "the limits are read again");
+    assert.equal(isOpen(), true);
+    assert.equal(waitingSentences().length, 1, "the sentence shows exactly once");
+    assert.equal(card(BUSINESS).contains(waitingSentences()[0]), false, "not under the pressed Submit");
+    assert.equal(card(PERSONAL).contains(waitingSentences()[0]), false);
+    assert.equal(dialog().querySelectorAll("[data-submit-error]").length, 0);
+    assert.equal(waitingSentences()[0].getAttribute("role"), "alert");
+    assert.equal(submit(BUSINESS).disabled, true);
+    assert.equal(submit(PERSONAL).disabled, true);
+    assert.equal(toastShown(), false);
+    // The files stay.
+    assert.equal(shownName(boxes(BUSINESS)[0]), "doc-0.pdf");
+    assert.equal(shownName(boxes(BUSINESS)[1]), "doc-1.pdf");
+});
+
+test("B2: when the re-read fails the waiting sentence shows once, under the pressed Submit", async () => {
+    configAnswer = async () => json({ ...fileLimits, max_open_requests: 2, open_requests: 1 });
+    postAnswer = refusal(429, "too_many_open_requests", WAITING_LIMIT);
+    mount();
+    await openWindow();
+    fill(BUSINESS);
+    configAnswer = () => Promise.reject(new Error("down"));
+    fireEvent.click(submit(BUSINESS));
+    await settle();
+    assert.equal(configReads(), 2);
+    assert.equal(waitingSentences().length, 1, "the sentence shows exactly once");
+    assert.equal(card(BUSINESS).querySelector("[data-submit-error]")?.textContent, WAITING_LIMIT);
+    assert.equal(submit(BUSINESS).disabled, false, "as before: Submit stays allowed");
+});
+
+test("B2: when the re-read does not show the waiting limit the sentence shows once, under the pressed Submit", async () => {
+    configAnswer = async () => json({ ...fileLimits, max_open_requests: 2, open_requests: 1 });
+    postAnswer = refusal(429, "too_many_open_requests", WAITING_LIMIT);
+    mount();
+    await openWindow();
+    fill(PERSONAL);
+    fireEvent.click(submit(PERSONAL));
+    await settle();
+    assert.equal(configReads(), 2);
+    assert.equal(waitingSentences().length, 1);
+    assert.equal(card(PERSONAL).querySelector("[data-submit-error]")?.textContent, WAITING_LIMIT);
+});
+
+test("B2: the hourly 429 does not read the limits again", async () => {
+    const HOURLY = "Too many requests. Please try again later.";
+    configAnswer = async () => json({ ...fileLimits, max_open_requests: 2, open_requests: 1 });
+    postAnswer = refusal(429, "rate_limited", HOURLY);
+    mount();
+    await openWindow();
+    fill(BUSINESS);
+    configAnswer = async () => json({ ...fileLimits, max_open_requests: 2, open_requests: 2 });
+    fireEvent.click(submit(BUSINESS));
+    await settle();
+    assert.equal(writes().length, 1);
+    assert.equal(configReads(), 1, "no re-read");
+    assert.equal(waitingSentences().length, 0);
+    assert.equal(card(BUSINESS).querySelector("[data-submit-error]")?.textContent, HOURLY);
+    assert.equal(submit(BUSINESS).disabled, false);
 });
