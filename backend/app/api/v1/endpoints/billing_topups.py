@@ -55,6 +55,7 @@ from app.domain.services.billing_service import BillingService
 from app.domain.services.minutes_quota import compute_minutes_status
 from app.domain.services.payg import PurchaseRefused, tenant_purchase_audience
 from app.domain.services.telephony.call_authority import CallAuthorityUnavailable
+from app.domain.services.topup_sellable import sellable
 from app.domain.services.topup_service import TopupError, TopupService, public_ledger_entry
 from app.domain.services.topup_usage import topup_minutes_left
 
@@ -193,6 +194,7 @@ async def list_packages(current_user: CurrentUser = Depends(get_current_user)):
             price_per_minute_cents=round(r["price_cents"] / r["minutes"], 2),
         )
         for r in rows
+        if sellable(r)
     ]
 
 

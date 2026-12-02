@@ -11,6 +11,7 @@ from app.core.db_utils import acquire_with_tenant
 from app.domain.services import billing_mode
 from app.domain.services.billing_catalog import _EXPONENTS, list_plan_catalog
 from app.domain.services.payg import PAYG, PAYG_PLAN_ID, SUBSCRIBER
+from app.domain.services.topup_sellable import sellable
 from app.domain.services.topup_service import TopupService
 
 router = APIRouter(prefix="/plans", tags=["plans"])
@@ -28,10 +29,9 @@ class PublicMinuteBundle(BaseModel):
 def _public_bundles(packages):
     """Publish paid, non-expiring bundles that checkout can credit."""
     for row in packages:
-        exponent = _EXPONENTS.get(row["currency"].lower())
-        if row["expires_days"] is not None or exponent is None or row["minutes"] <= 0 or row["price_cents"] <= 0:
+        if not sellable(row):
             continue
-        yield row["name"], PublicMinuteBundle(**row, currency_exponent=exponent)
+        yield row["name"], PublicMinuteBundle(**row, currency_exponent=_EXPONENTS[row["currency"].lower()])
 
 
 def public_bundles_available() -> bool:
