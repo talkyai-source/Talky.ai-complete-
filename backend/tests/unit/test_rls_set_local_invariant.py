@@ -379,7 +379,8 @@ _ANY_SET_CONFIG = re.compile(r"set_config\s*\(\s*['\"]app\.", re.IGNORECASE)
 _KNOWN_NO_GUC: dict[str, str] = {
     "core/security/emergency_access.py::EmergencyAccess.approve": (
         "Platform recovery approver reads one request UUID and records distinct approvals/expiry, "
-        "and reads/updates the approver's own user_mfa row (TOTP proof) and user_profiles email; "
+        "reads/updates the approver's own user_mfa row (TOTP proof), and records a refused code in "
+        "login_attempts (the sign-in lockout counter) under the signed-in approver's own e-mail; "
         "emergency:approve admits platform admins today. The request table is tenantless."
     ),
     "core/security/emergency_access.py::EmergencyAccess.complete_review": (
