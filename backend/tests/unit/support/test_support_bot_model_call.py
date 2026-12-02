@@ -126,7 +126,17 @@ async def test_log_line_for_tool_use_failed(caplog):
 
 # ---- the customer's reply route schedules the staff alert once ----
 
+
+def _real_request():
+    """The reply route is rate limited, and SlowAPI needs a real Starlette Request."""
+    from starlette.requests import Request
+
+    return Request({"type": "http", "method": "POST", "path": "/", "headers": [], "query_string": b"",
+                    "client": ("127.0.0.1", 1), "app": None})
+
+
 async def test_new_reply_schedules_customer_replied(monkeypatch):
+    from starlette.responses import Response
     from app.api.v1.endpoints.support import tickets as route
     from app.domain.services.support.ticket_service import WriteResult
 
@@ -140,11 +150,13 @@ async def test_new_reply_schedules_customer_replied(monkeypatch):
     actor.require_tenant = lambda: "tenant-1"
     ticket_id, pool, settings = uuid4(), object(), object()
     body = NS(request_id=uuid4(), body="hello", attachment_ids=[])
-    await route.reply(ticket_id, body, background, actor=actor, pool=pool, settings=settings)
+    await route.reply(_real_request(), Response(), ticket_id, body, background, actor=actor, pool=pool,
+                      settings=settings)
     assert added == [(route.notifications.customer_replied, (pool, ticket_id, "tenant-1", settings))]
 
 
 async def test_replayed_reply_does_not_alert(monkeypatch):
+    from starlette.responses import Response
     from app.api.v1.endpoints.support import tickets as route
     from app.domain.services.support.ticket_service import WriteResult
 
@@ -157,5 +169,6 @@ async def test_replayed_reply_does_not_alert(monkeypatch):
     actor = NS(tenant_id="tenant-1", user_id="u")
     actor.require_tenant = lambda: "tenant-1"
     body = NS(request_id=uuid4(), body="hello", attachment_ids=[])
-    await route.reply(uuid4(), body, background, actor=actor, pool=object(), settings=object())
+    await route.reply(_real_request(), Response(), uuid4(), body, background, actor=actor, pool=object(),
+                      settings=object())
     assert added == []

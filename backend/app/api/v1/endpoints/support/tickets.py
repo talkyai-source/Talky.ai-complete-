@@ -7,16 +7,17 @@ from typing import Optional
 from uuid import UUID
 
 import asyncpg
-from fastapi import APIRouter, BackgroundTasks, Depends, Query
+from fastapi import APIRouter, BackgroundTasks, Depends, Query, Request, Response
 
 from app.api.v1.dependencies import get_audit_logger, get_db_pool
+from app.api.v1.endpoints.auth import limiter
 from app.api.v1.endpoints.support import schemas
-from app.api.v1.endpoints.support.deps import customer_actor, respond, run, settings_dep
+from app.api.v1.endpoints.support.deps import customer_actor, respond, run, settings_dep, user_rate_key
 from app.domain.services.audit_logger import AuditEvent, AuditLogger
 from app.domain.services.support import notifications
 from app.domain.services.support import ticket_service as tickets
 from app.domain.services.support.actor import SupportActor
-from app.domain.services.support.config import SupportSettings
+from app.domain.services.support.config import TICKET_CREATE_RATE_LIMIT, SupportSettings, message_rate_limit
 from app.domain.services.support.vocabulary import TicketStatus
 from app.infrastructure.metrics import support_metrics as metrics
 
@@ -36,7 +37,9 @@ async def _audit_created(audit: AuditLogger, actor: SupportActor, effects: dict)
 
 
 @router.post("/support/tickets", status_code=201)
-async def create_ticket(body: schemas.CreateTicket, background: BackgroundTasks,
+@limiter.limit(TICKET_CREATE_RATE_LIMIT, key_func=user_rate_key)
+async def create_ticket(request: Request, response: Response, body: schemas.CreateTicket,
+                        background: BackgroundTasks,
                         actor: SupportActor = Depends(customer_actor), pool: asyncpg.Pool = Depends(get_db_pool),
                         settings: SupportSettings = Depends(settings_dep),
                         audit: AuditLogger = Depends(get_audit_logger)):
@@ -73,7 +76,9 @@ async def get_ticket(ticket_id: UUID, actor: SupportActor = Depends(customer_act
 
 
 @router.post("/support/tickets/{ticket_id}/messages", status_code=201)
-async def reply(ticket_id: UUID, body: schemas.TicketMessage, background: BackgroundTasks,
+@limiter.shared_limit(message_rate_limit, scope="support-ticket-reply", key_func=user_rate_key)
+async def reply(request: Request, response: Response, ticket_id: UUID, body: schemas.TicketMessage,
+                background: BackgroundTasks,
                 actor: SupportActor = Depends(customer_actor), pool: asyncpg.Pool = Depends(get_db_pool),
                 settings: SupportSettings = Depends(settings_dep)):
     result = await run(tickets.add_customer_message(pool, actor, ticket_id, request_id=body.request_id,

@@ -4,23 +4,26 @@ from __future__ import annotations
 from uuid import UUID
 
 import asyncpg
-from fastapi import APIRouter, Depends, File, Query, UploadFile
+from fastapi import APIRouter, Depends, File, Query, Request, UploadFile
 from fastapi.responses import RedirectResponse, Response
 
 from app.api.v1.dependencies import get_db_pool
-from app.api.v1.endpoints.support.deps import file_actor, not_found, run, settings_dep
+from app.api.v1.endpoints.auth import limiter
+from app.api.v1.endpoints.support.deps import file_actor, not_found, run, settings_dep, user_rate_key
 from app.core.errors import ApiError
 from app.domain.services.support import attachments
 from app.domain.services.support.actor import SupportActor
 from app.domain.services.support.attachment_files import verify_download
-from app.domain.services.support.config import SupportSettings
+from app.domain.services.support.config import ATTACHMENT_UPLOAD_RATE_LIMIT, SupportSettings
 
 router = APIRouter()
 API_PREFIX = "/api/v1"
 
 
 @router.post("/support/attachments", status_code=201)
-async def upload_attachment(file: UploadFile = File(...), actor: SupportActor = Depends(file_actor),
+@limiter.limit(ATTACHMENT_UPLOAD_RATE_LIMIT, key_func=user_rate_key)
+async def upload_attachment(request: Request, response: Response, file: UploadFile = File(...),
+                            actor: SupportActor = Depends(file_actor),
                             pool: asyncpg.Pool = Depends(get_db_pool),
                             settings: SupportSettings = Depends(settings_dep)):
     # Read one byte past the limit so an oversized file is refused without

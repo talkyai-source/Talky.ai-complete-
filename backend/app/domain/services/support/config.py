@@ -159,6 +159,15 @@ def load_settings() -> SupportSettings:
     )
 
 
+# Per signed-in user. Each new ticket sends a confirmation email through the
+# platform's own mailbox (the one that also sends sign-up codes).
+TICKET_CREATE_RATE_LIMIT = "20/hour"
+
+# Per signed-in user. Each file may be up to the size limit, and an unattached
+# file is kept for a day.
+ATTACHMENT_UPLOAD_RATE_LIMIT = "30/hour"
+
+
 def message_rate_limit() -> str:
     """SlowAPI limit string for bot messages, per signed-in user."""
     return f"{load_settings().rate_limit_per_minute}/minute"
