@@ -121,8 +121,19 @@ dump also goes to the owner's FTP server, after the local dump is published:
 4. Its size is confirmed on the server. Copies older than `TALKY_FTP_KEEP_DAYS`
    (default 30) are deleted, but the newest three always stay.
 
-A failed copy fails `talky-db-backup.service`, and local retention waits, as
-with the mount-based copy above.
+A failed copy fails `talky-db-backup.service`, and local retention waits.
+For a new dump containing the number request documents table, the existing
+`.sha256` file also records that a `.documents.tar` companion is required.
+Keep both files alongside the dump during a retry. Running
+`python3 scripts/database/offsite_ftp.py publish --dump <dump>` uploads the
+verified database copy even if its required companion is missing. The command
+then reports the incomplete recovery and preserves older FTP copies. Retention
+can resume after the required companion is captured, uploaded and verified.
+Pre-existing one-line checksums remain supported.
+
+A mounted snapshot whose receipt reports `number_request_documents: required_missing`
+can still restore the database and available recordings. Publication and health
+report the missing documents. Use a complete snapshot to recover those files.
 
 Settings in `/etc/talky/db-backup.env` (values are examples):
 

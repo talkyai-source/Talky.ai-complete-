@@ -26,6 +26,12 @@ file (orphans). Recordings deleted locally stay on the FTP server until someone
 removes them there, which matters for erase requests. ``verify-recordings`` downloads the newest N
 (--sample, default 3), decrypts and compares with the manifest. db-backup.sh
 runs the sync only when TALKY_OFFSITE_FTP_RECORDINGS=1, after the DB upload.
+
+Buy Now documents are captured by db-backup.sh from references in the same dump.
+Its .documents.tar companion contains only application ciphertext; the FTP copy is
+encrypted again, downloaded and verified. restore-documents needs the matching
+database dump and a new private destination. The original KMS is required to
+read the restored documents through the application.
 """
 from __future__ import annotations
 
@@ -38,12 +44,14 @@ import shutil
 import stat
 import subprocess
 import sys
+import tarfile
 import tempfile
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from urllib.parse import urlsplit
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+from number_request_backup import checksum_record, restore as restore_document_archive  # noqa: E402
 from recovery import Gpg, RecoveryError, digest, private_file  # noqa: E402
 
 DUMP = re.compile(r"talky-(\d{8}T\d{6}Z)\.dump\Z")
@@ -112,57 +120,79 @@ class Ftp:
         self._run(["--output", target.as_posix(), self.url + name], "the FTP download failed")
 
 
-def _recorded_digest(dump: Path) -> str:
+def _publication_requirements(dump: Path) -> tuple[str, bool]:
     checksum = dump.with_name(dump.name + ".sha256")
     try:
-        recorded = checksum.read_text(encoding="utf-8").split()[0]
-    except (OSError, IndexError) as exc:
+        record, required = checksum_record(checksum.read_text(encoding="utf-8"))
+    except OSError as exc:
         raise RecoveryError("the dump has no readable .sha256 beside it") from exc
-    if not re.fullmatch(r"[0-9a-f]{64}", recorded):
-        raise RecoveryError("the dump's .sha256 is malformed")
-    return recorded
+    return record.split(maxsplit=1)[0], required
 
 
 def prune(ftp: Ftp, keep_days: int, now: datetime, *, keep: str) -> list[str]:
     """Delete remote copies older than keep_days; the newest KEEP_NEWEST and
     the copy just published always stay."""
-    copies = sorted((_stamp(m.group(1)), name) for name in ftp.names() if (m := REMOTE.fullmatch(name)))
+    inventory = set(ftp.names())
+    copies = sorted((_stamp(m.group(1)), name) for name in inventory if (m := REMOTE.fullmatch(name)))
     protected = {name for _, name in copies[-KEEP_NEWEST:]} | {keep}
     cutoff = now - timedelta(days=keep_days)
     removed = []
     for stamp, name in copies:
         if name not in protected and stamp < cutoff:
+            companion = name[:-4] + ".documents.tar.gpg"
+            if companion in inventory:
+                ftp.delete(companion)
             ftp.delete(name)
             removed.append(name)
     return removed
 
 
-def publish(dump: Path, ftp: Ftp, cipher, keep_days: int = 30, now: datetime | None = None) -> str:
+def _upload_verified(source: Path, remote: str, recorded: str, ftp: Ftp, cipher, work: Path) -> int:
+    encrypted = work / remote
+    cipher.encrypt(source, encrypted)
+    decrypted, _size = cipher.decrypted_digest(encrypted)
+    if decrypted != recorded:
+        raise RecoveryError("the encrypted copy does not decrypt to the dump or its document archive")
+    local_size = encrypted.stat().st_size
+    ftp.upload(encrypted, remote)
+    if ftp.size(remote) != local_size:
+        try:
+            ftp.delete(remote)
+        except RecoveryError:
+            pass
+        raise RecoveryError("the FTP copy's size does not match what was sent")
+    return local_size
+
+
+def publish(dump: Path, ftp: Ftp, cipher, keep_days: int = 30, now: datetime | None = None,
+            *, keep_existing: bool = False) -> str:
     match = DUMP.fullmatch(dump.name)
     if not match or not dump.is_file():
         raise RecoveryError("the dump to publish is missing or misnamed")
-    recorded = _recorded_digest(dump)
+    recorded, documents_required = _publication_requirements(dump)
     if digest(dump) != recorded:
         raise RecoveryError("the dump does not match its .sha256")
     remote = dump.name + ".gpg"
-    work = Path(tempfile.mkdtemp(prefix="talky-offsite-"))
-    try:
-        encrypted = work / remote
-        cipher.encrypt(dump, encrypted)
-        decrypted, _size = cipher.decrypted_digest(encrypted)
-        if decrypted != recorded:
-            raise RecoveryError("the encrypted copy does not decrypt to the dump")
-        local_size = encrypted.stat().st_size
-        ftp.upload(encrypted, remote)
-        if ftp.size(remote) != local_size:
-            try:
-                ftp.delete(remote)
-            except RecoveryError:
-                pass  # the size mismatch below is the error to report
-            raise RecoveryError("the FTP copy's size does not match what was sent")
-    finally:
-        shutil.rmtree(work, ignore_errors=True)
-    removed = prune(ftp, keep_days, now or datetime.now(timezone.utc), keep=remote)
+    with tempfile.TemporaryDirectory(prefix="talky-offsite-") as temporary:
+        work = Path(temporary)
+        local_size = _upload_verified(dump, remote, recorded, ftp, cipher, work)
+        companion = dump.with_name(dump.name + ".documents.tar")
+        if companion.is_symlink():
+            raise RecoveryError("document backup must be a regular file")
+        if companion.is_file():
+            document_digest = digest(companion)
+            remote_documents = companion.name + ".gpg"
+            _upload_verified(companion, remote_documents, document_digest, ftp, cipher, work)
+            readback = work / "remote-documents.gpg"
+            ftp.download(remote_documents, readback)
+            if cipher.decrypted_digest(readback) != (document_digest, companion.stat().st_size):
+                raise RecoveryError("remote document archive could not be verified")
+        elif documents_required:
+            message = "FTP database copy verified; documents are required but missing; all prior recovery points kept"
+            if keep_existing:
+                return "offsite-ftp: " + message
+            raise RecoveryError(message)
+    removed = [] if keep_existing else prune(ftp, keep_days, now or datetime.now(timezone.utc), keep=remote)
     return (f"offsite-ftp: ok {remote} bytes={local_size} sha256={recorded[:12]}… "
             f"kept_days={keep_days} pruned={len(removed)}")
 
@@ -184,10 +214,25 @@ def verify(ftp: Ftp, cipher, backup_dir: Path, name: str | None = None) -> str:
         shutil.rmtree(work, ignore_errors=True)
     local = backup_dir / name[: -len(".gpg")]
     if local.with_name(local.name + ".sha256").is_file():
-        if decrypted != _recorded_digest(local):
+        if decrypted != _publication_requirements(local)[0]:
             raise RecoveryError("the FTP copy decrypts, but not to the local dump's bytes")
         return f"offsite-ftp: verify ok {name} matches {local.name} sha256={decrypted[:12]}… bytes={size}"
     return f"offsite-ftp: verify ok {name} decrypts sha256={decrypted[:12]}… bytes={size} (no local copy to compare)"
+
+
+def restore_documents(dump: Path, destination: Path, ftp: Ftp, cipher) -> str:
+    if not DUMP.fullmatch(dump.name):
+        raise RecoveryError("a matching, named database dump is required")
+    with tempfile.TemporaryDirectory(prefix="talky-documents-", dir=destination.parent) as temp:
+        encrypted = Path(temp) / "archive.gpg"
+        archive = Path(temp) / "archive.tar"
+        ftp.download(dump.name + ".documents.tar.gpg", encrypted)
+        cipher.decrypt(encrypted, archive)
+        try:
+            count = restore_document_archive(archive, dump, destination)
+        except (OSError, ValueError, EOFError, tarfile.TarError) as exc:
+            raise RecoveryError("number request document archive could not be restored") from exc
+    return f"offsite-ftp: number request documents restored files={count}"
 
 
 def _recordings_dir() -> Path:
@@ -378,6 +423,10 @@ def main(argv: list[str] | None = None) -> int:
     sub = parser.add_subparsers(dest="command", required=True)
     pub = sub.add_parser("publish", help="encrypt, upload and verify one dump, then apply retention")
     pub.add_argument("--dump", required=True, type=Path)
+    pub.add_argument("--keep-existing", action="store_true", help="preserve previous recoveries after a document capture failure")
+    restore = sub.add_parser("restore-documents", help="recover the matching encrypted files into a new private directory")
+    restore.add_argument("--dump", required=True, type=Path)
+    restore.add_argument("--destination", required=True, type=Path)
     ver = sub.add_parser("verify", help="download, decrypt and check the newest (or a named) remote copy")
     ver.add_argument("--name")
     sub.add_parser("sync-recordings", help="encrypt and upload new recordings, within a byte budget")
@@ -397,7 +446,9 @@ def main(argv: list[str] | None = None) -> int:
         elif args.command == "verify-recordings":
             print(verify_recordings(ftp, cipher, args.sample))
         elif args.command == "publish":
-            print(publish(args.dump, ftp, cipher, keep_days))
+            print(publish(args.dump, ftp, cipher, keep_days, keep_existing=args.keep_existing))
+        elif args.command == "restore-documents":
+            print(restore_documents(args.dump, args.destination, ftp, cipher))
         else:
             backup_dir = Path(os.getenv("TALKY_BACKUP_DIR", "/var/backups/talky"))
             print(verify(ftp, cipher, backup_dir, args.name))

@@ -44,7 +44,8 @@ _BODY_OVERHEAD_BYTES = 262144
 # Decision 5 (A)
 EMAIL_INCLUDES_REJECT_NOTE = True
 
-SUBMISSIONS_PER_USER = "10/hour"
+MAX_SUBMISSIONS_PER_HOUR = 10
+SUBMISSIONS_PER_USER = f"{MAX_SUBMISSIONS_PER_HOUR}/hour"
 
 # Owner decision: how many requests one account may have waiting for review at once.
 MAX_OPEN_REQUESTS_PER_ACCOUNT = 3

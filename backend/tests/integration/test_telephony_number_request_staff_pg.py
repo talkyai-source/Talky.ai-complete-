@@ -99,6 +99,62 @@ def _ours(staff):
     return {str(r) for rids in staff.requests.values() for r in rids}
 
 
+async def test_installed_schema_enforces_the_canonical_platform_admin_role(staff):
+    async with acquire_with_tenant(staff.pool, None) as conn:
+        constraint = await conn.fetchrow(
+            "SELECT convalidated, pg_get_constraintdef(oid) AS definition FROM pg_constraint "
+            "WHERE conrelid='public.user_profiles'::regclass AND conname='chk_user_profiles_role_valid'"
+        )
+        assert constraint["convalidated"]
+        assert "'platform_admin'" in constraint["definition"] and "'super_admin'" not in constraint["definition"]
+        assert await conn.fetchval("SELECT count(*) FROM user_profiles WHERE role='super_admin'") == 0
+        with pytest.raises(asyncpg.CheckViolationError):
+            async with conn.transaction():
+                await conn.execute("UPDATE user_profiles SET role='super_admin' WHERE id=$1", staff.profile)
+
+
+async def test_archived_postgres_copy_restores_the_corresponding_document(staff, tmp_path, monkeypatch):
+    import hashlib
+    import shutil
+    import subprocess
+    from pathlib import Path
+    from urllib.parse import unquote, urlsplit
+
+    from app.domain.services.number_requests.store import DocumentStore, StreamEncryptor, make_aad
+
+    monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[3] / "scripts" / "database"))
+    import number_request_backup as backup
+
+    pg_dump, pg_restore = shutil.which("pg_dump"), shutil.which("pg_restore")
+    if not pg_dump or not pg_restore:
+        pytest.skip("PostgreSQL archive tools are required")
+    # The fixture's restricted role can dump only its synthetic tenant's row.
+    endpoint = urlsplit(os.environ["TEST_DATABASE_URL"])
+    env = {**os.environ, "PGHOST": endpoint.hostname, "PGPORT": str(endpoint.port or 5432),
+           "PGDATABASE": unquote(endpoint.path.lstrip("/")), "PGUSER": unquote(endpoint.username or ""),
+           "PGPASSWORD": unquote(endpoint.password or ""), "PGCONNECT_TIMEOUT": "5",
+           "PGOPTIONS": f"-c role={staff.role} -c app.current_tenant_id={staff.a}"}
+    dump = tmp_path / "one-tenant.dump"
+    subprocess.run([pg_dump, "--no-password", "--format=custom", "--data-only", "--enable-row-security",
+                    "--table=public.telephony_number_request_documents", "--file", str(dump)], check=True, env=env, timeout=30, stdin=subprocess.DEVNULL)
+    rows = subprocess.run([pg_restore, "--data-only", "--schema=public", "--table=telephony_number_request_documents",
+                           "--file=-", str(dump)], check=True, capture_output=True, timeout=30).stdout.splitlines(keepends=True)
+
+    tenant, doc = str(staff.a), str(staff.docs[staff.a][1])
+    content, dek, kind = b"X" * 44, os.urandom(32), "business_registration"
+    encryptor = StreamEncryptor(dek, make_aad(tenant, doc, kind))
+    store = DocumentStore(str(tmp_path / "documents"))
+    pending, fd = store.create_temp()
+    with os.fdopen(fd, "wb") as out:
+        out.write(encryptor.begin() + encryptor.update(content) + encryptor.finish())
+    key = f"{tenant}/{doc}.tnr"
+    store.publish(pending, key)
+    archive, restored = tmp_path / "documents.tar", tmp_path / "restored"
+    assert backup.capture(rows, Path(store.root), archive, hashlib.sha256(dump.read_bytes()).hexdigest()) == 1
+    assert backup.restore(archive, dump, restored) == 1
+    assert DocumentStore(str(restored)).read_plaintext(key, tenant_id=tenant, document_id=doc, kind=kind, dek=dek) == content
+
+
 async def test_the_role_is_restricted(staff):
     async with staff.rpool.acquire() as conn:
         flags = await conn.fetchrow("SELECT rolsuper, rolbypassrls FROM pg_roles WHERE rolname = current_user")

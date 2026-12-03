@@ -5,6 +5,7 @@ returned to the webhook receipt transaction; no email or audit send is issued.
 """
 from __future__ import annotations
 
+import json
 import logging
 from datetime import UTC, datetime
 from uuid import UUID, uuid4
@@ -521,6 +522,48 @@ _Q_SUSPEND_ON_DISPUTE = (
 )
 
 
+async def _overlapping_dispute(conn, billing, tenant, sub_id, metadata, dispute_id, outcome):
+    """Keep every concurrent hold. A confirmed loss always owns the cancellation step."""
+    primary = _object(metadata.get("dispute"))
+    prior, status = primary.get("id"), primary.get("status")
+    if not prior or status not in {"open", "lost"}:
+        return None
+    others = _object(metadata.get("other_open_disputes"))
+    if prior == dispute_id:
+        if outcome != "cleared" or status != "open" or not others:
+            return None
+        # This win releases only its own hold. The next outstanding dispute remains in force.
+        promoted = next(iter(others))
+        others.pop(promoted)
+        primary = {"id": promoted, "status": "open"}
+    elif outcome == "cleared":
+        if dispute_id not in others:
+            return None
+        others.pop(dispute_id)
+    elif outcome == "open":
+        if dispute_id in others:
+            return _result("ignored", tenant, reason="dispute_already_recorded")
+        others[dispute_id] = "open"
+    elif outcome == "lost":
+        others.pop(dispute_id, None)
+        if status == "open":
+            others[prior] = "open"
+            primary = {"id": dispute_id, "status": "lost"}
+        # An earlier confirmed loss must stay available to the worker until Stripe stops charging.
+    else:
+        return None
+    await conn.execute(
+        """UPDATE subscriptions SET metadata=metadata || jsonb_build_object(
+               'dispute',$3::jsonb,'other_open_disputes',$4::jsonb), updated_at=now()
+           WHERE tenant_id=$1::uuid AND stripe_subscription_id=$2""",
+        tenant, sub_id, json.dumps(primary), json.dumps(others),
+    )
+    await conn.execute(_Q_SUSPEND_ON_DISPUTE, tenant, sub_id, SUSPENDED, PAYG_PLAN_ID, sorted(CANCELLED_STATUSES))
+    from app.domain.services.stripe_plan_disputes import record_dispute_review
+    await record_dispute_review(conn, billing.billing_mode, tenant, dispute_id, "plan_dispute_overlap")
+    return _result("handled", tenant, reason="subscription_dispute_overlap")
+
+
 async def _apply_dispute(conn, billing, event_type, data, source_reference):
     """A chargeback on a plan suspends calls; a won dispute restores them.
 
@@ -535,6 +578,17 @@ async def _apply_dispute(conn, billing, event_type, data, source_reference):
     if not charge_id:
         raise BillingStateReviewRequired("dispute_charge_missing")
     charge = await _current(billing, "Charge", charge_id)
+    if (event_type != "charge.dispute.created" and dispute.get("status") in _MONEY_DISPUTE_STATUSES
+            and _id(charge.get("payment_intent"))):
+        # A chargeback on a minute bundle can first show here: an inquiry that escalated on the same
+        # dispute (updated / funds_withdrawn), or a lost close whose earlier notices took nothing back.
+        # The bundle handler takes the minutes back at most once per order (TopupService.reverse) and
+        # answers "ignored" for a payment that is not a bundle. charge.dispute.created already went
+        # through it (BillingService._apply_webhook_event).
+        from app.domain.services.billing_topup_events import apply_topup_event  # lazy, as elsewhere here
+        bundle = await apply_topup_event(conn, billing, event_type, data, source_reference)
+        if bundle["status"] != "ignored":
+            return bundle
     if event_type == "charge.dispute.closed":
         payment_id = _id(charge.get("payment_intent"))
         if dispute.get("status") == "won" and payment_id:
@@ -559,9 +613,22 @@ async def _apply_dispute(conn, billing, event_type, data, source_reference):
     )
     if recorded is None:
         raise BillingStateReviewRequired("disputed_subscription_unrecorded")
-    current = _object(_object(recorded["metadata"]).get("dispute"))
-    if event_type in _DISPUTE_OPENING_EVENTS:
-        if event_type != "charge.dispute.created" and current.get("id") == dispute["id"]:
+    metadata = _object(recorded["metadata"])
+    current = _object(metadata.get("dispute"))
+    final_status = dispute.get("status")
+    if final_status == "lost":
+        outcome = "lost"
+    elif event_type in _DISPUTE_OPENING_EVENTS:
+        outcome = "open"
+    elif final_status in {"won", "warning_closed"}:
+        outcome = "cleared"
+    else:
+        raise BillingStateReviewRequired("dispute_status_unconfirmed")
+    overlap = await _overlapping_dispute(conn, billing, tenant_id, subscription_id, metadata, dispute["id"], outcome)
+    if overlap is not None:
+        return overlap
+    if event_type in _DISPUTE_OPENING_EVENTS and dispute.get("status") != "lost":
+        if current.get("id") == dispute["id"]:
             # Already stored (open, or already finished): an update never reopens it.
             return _result("ignored", tenant_id, reason="dispute_already_recorded")
         await conn.execute(
@@ -574,9 +641,8 @@ async def _apply_dispute(conn, billing, event_type, data, source_reference):
         await conn.execute(_Q_SUSPEND_ON_DISPUTE, tenant_id, subscription_id, SUSPENDED, PAYG_PLAN_ID,
                            sorted(CANCELLED_STATUSES))
         return _result("handled", tenant_id, reason="subscription_dispute_suspended")
-    final_status = dispute.get("status")
-    if final_status not in {"won", "warning_closed"}:
-        # Lost (or any other non-won final status): suspend and record it.
+    if final_status == "lost":
+        # Stripe confirmed a loss, even if its closing notice arrived out of order.
         # No existing result kind both commits and flags the receipt (review
         # and reconciliation both roll the transaction back), so commit.
         # An inquiry that escalated to a chargeback was never stored open: it

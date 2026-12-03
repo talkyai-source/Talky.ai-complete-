@@ -112,7 +112,7 @@ def pp_row(**kw):
 def st_row(**kw):
     base = dict(event_id="evt_1", event_type="checkout.session.completed", state="needs_review", attempt_count=1,
                 last_error_code="credit_not_confirmed", received_at=NOW - timedelta(hours=30),
-                waiting_hours=30, past_redelivery=False, object_id="cs_1", metadata_tenant_id=T2, purpose="minute_topup",
+                waiting_hours=30, past_redelivery=False, object_id="cs_1", order_tenant_id=None, metadata_tenant_id=T2, purpose="minute_topup",
                 checkout_mode="payment", customer_id="cus_ABC123", amount_text="1900", currency="usd")
     base.update(kw)
     return base

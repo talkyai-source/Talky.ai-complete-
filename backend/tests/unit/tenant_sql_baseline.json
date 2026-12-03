@@ -1611,15 +1611,15 @@
       "reason": "Existing unresolved debt; tenant-scoping review required."
     },
     {
-      "id": "30d0cf46f96b0b8bc94a888f688c0973db580a657a497dc46c1e442828b3c4ce",
+      "id": "e89bf9edc91d290d8cc95d4bc2b8bb5339451c4e623584f53d2bbbc0ba27d8d2",
       "file": "app/domain/services/conversation_review_service.py",
       "function": "ConversationReviewService.submit",
-      "line": 251,
+      "line": 252,
       "method": "fetchrow",
       "tables": [
         "conversation_reviews"
       ],
-      "sql": "INSERT INTO conversation_reviews ( tenant_id, call_id, campaign_id, user_id, rating, review_tags, comment, prompt_template, prompt_version, prompt_hash ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) ON CONFLICT (call_id, user_id) DO UPDATE SET rating = EXCLUDED.rating, review_tags = EXCLUDED.review_tags, comment = EXCLUDED.comment, updated_at = NOW() WHERE conversation_reviews.tenant_id = $1 RETURNING id, tenant_id, call_id, campaign_id, user_id, rating, review_tags, comment, prompt_template, prompt_version, prompt_hash, llm_model, created_at, updated_at",
+      "sql": "INSERT INTO conversation_reviews ( tenant_id, call_id, campaign_id, user_id, rating, review_tags, comment, prompt_template, prompt_version, prompt_hash ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) ON CONFLICT (call_id, user_id) DO UPDATE SET rating = EXCLUDED.rating, review_tags = CASE WHEN $11 THEN conversation_reviews.review_tags ELSE EXCLUDED.review_tags END, comment = CASE WHEN $11 THEN conversation_reviews.comment ELSE EXCLUDED.comment END, updated_at = NOW() WHERE conversation_reviews.tenant_id = $1 RETURNING id, tenant_id, call_id, campaign_id, user_id, rating, review_tags, comment, prompt_template, prompt_version, prompt_hash, llm_model, created_at, updated_at",
       "scoped": false,
       "unresolved": false,
       "bypass": false,
@@ -3531,10 +3531,10 @@
       "reason": "Existing unresolved debt; tenant-scoping review required."
     },
     {
-      "id": "b2c72dda125161aeb752668fc89d35304d67cc778db125082258cffe55456c58",
+      "id": "a59a39e2de46cba82875fd4a271d40d077a881f781170a6576ff7a4e2c1154c8",
       "file": "app/domain/services/conversation_review_service.py",
       "function": "ConversationReviewService.list_reviews",
-      "line": 409,
+      "line": 411,
       "method": "fetch",
       "tables": [
         "conversation_reviews"
@@ -3822,10 +3822,10 @@
       "reason": "Existing unresolved debt; tenant-scoping review required."
     },
     {
-      "id": "4b0f20e20e3ba97639a4d554bb403a973273ec7a05c5a23f7b8f32ca3543722d",
+      "id": "7380c993960fb8a3804628c87b9f35455ffcca15a1a1813e593b29de97ddc8e4",
       "file": "app/domain/services/conversation_review_service.py",
       "function": "ConversationReviewService.summarise",
-      "line": 472,
+      "line": 474,
       "method": "fetchrow",
       "tables": [
         "conversation_reviews"
@@ -4267,10 +4267,10 @@
       "reason": "Existing unresolved debt; tenant-scoping review required."
     },
     {
-      "id": "6ed484bd63fca12e774a2801383854f624b669f74e8d892fcf3307f587261153",
+      "id": "54737e5d5d032175c5d954e98aa8023ebcb5365464328acc1d9ddf48429ad9cb",
       "file": "app/domain/services/conversation_review_service.py",
       "function": "ConversationReviewService.summarise",
-      "line": 464,
+      "line": 466,
       "method": "fetch",
       "tables": [
         "conversation_reviews"
@@ -4410,10 +4410,10 @@
       "reason": "Existing unresolved debt; tenant-scoping review required."
     },
     {
-      "id": "23320ab65a488f6b8a0d1ab1e9d5c713e12630fd73111a3801caf2e53a745eb4",
+      "id": "c25affc319205c7746c1149abadc55543ef73038ca900b07b71e299a30c6e2be",
       "file": "app/domain/services/conversation_review_service.py",
       "function": "ConversationReviewService.summarise",
-      "line": 452,
+      "line": 454,
       "method": "fetch",
       "tables": [
         "conversation_reviews"
@@ -5988,10 +5988,10 @@
       "reason": "Existing unresolved debt; tenant-scoping review required."
     },
     {
-      "id": "8edb59abfd4a691a0ee826419f739f95ab1dfe2c14562015712d999a33c623a7",
+      "id": "540ca7303482d6925c5311760520c94cd6ed88cc5b25143127c0bf277251be26",
       "file": "app/domain/services/conversation_review_service.py",
       "function": "ConversationReviewService.list_reviews",
-      "line": 406,
+      "line": 408,
       "method": "fetchval",
       "tables": [
         "conversation_reviews"
@@ -7465,7 +7465,7 @@
       "unresolved": false,
       "bypass": null,
       "count": 1,
-      "reason": "Inherited platform break-glass query newly discovered by 0087 schema inventory; table has no tenant_id. Resolves one platform request UUID for the session owner check (endpoint:146\u2013151) or details path (235\u2013246), which restricts response to requestor/recorded approver/admin condition. Current HTTP entry also has platform-only permission admission described above. Query does not fetch tenant business data."
+      "reason": "Inherited platform break-glass query newly discovered by 0087 schema inventory; table has no tenant_id. Resolves one platform request UUID for the session owner check (endpoint:146â€“151) or details path (235â€“246), which restricts response to requestor/recorded approver/admin condition. Current HTTP entry also has platform-only permission admission described above. Query does not fetch tenant business data."
     },
     {
       "id": "40180cd0c72b803ac3fb18f7c65b0094834a683a8a83588e920708d7457ce04a",
@@ -7680,7 +7680,7 @@
       "unresolved": false,
       "bypass": null,
       "count": 1,
-      "reason": "Inherited platform break-glass query newly discovered by 0087 schema inventory; table has no tenant_id. Platform emergency approver endpoint:114\u2013123 denies one UUID request and records the authenticated denier. A platform operator may deny another operator's request; no tenant table is touched."
+      "reason": "Inherited platform break-glass query newly discovered by 0087 schema inventory; table has no tenant_id. Platform emergency approver endpoint:114â€“123 denies one UUID request and records the authenticated denier. A platform operator may deny another operator's request; no tenant table is touched."
     },
     {
       "id": "88f35fff60cb59b9a98e20316917ca26c3a3db1b116f6d76b785e7d26ca4666b",
@@ -8368,7 +8368,7 @@
       "unresolved": false,
       "bypass": null,
       "count": 1,
-      "reason": "Inherited platform break-glass query newly discovered by 0087 schema inventory; table has no tenant_id. Intentional global pending/unexpired platform recovery queue, exposed only by emergency admin endpoint:202\u2013207. Tenant filtering would hide other platform operators' incidents."
+      "reason": "Inherited platform break-glass query newly discovered by 0087 schema inventory; table has no tenant_id. Intentional global pending/unexpired platform recovery queue, exposed only by emergency admin endpoint:202â€“207. Tenant filtering would hide other platform operators' incidents."
     },
     {
       "id": "471a7659026a7e512d546a27da3938c03896782fc09e711ee1b78271556acdd9",
@@ -8411,7 +8411,7 @@
       "line": 691,
       "method": "_Step",
       "tables": [],
-      "sql": "Set up and loaded \u2014 waiting for the provider to answer the phone system's checks.",
+      "sql": "Set up and loaded â€” waiting for the provider to answer the phone system's checks.",
       "scoped": false,
       "unresolved": true,
       "bypass": null,
@@ -10216,7 +10216,7 @@
       "unresolved": false,
       "bypass": null,
       "count": 1,
-      "reason": "Inherited platform break-glass query newly discovered by 0087 schema inventory; table has no tenant_id. Current endpoint:277\u2013285 requires emergency admin, resolved as platform-admin admission; stores post-incident review for one platform request. Reviewer may differ from requestor by design."
+      "reason": "Inherited platform break-glass query newly discovered by 0087 schema inventory; table has no tenant_id. Current endpoint:277â€“285 requires emergency admin, resolved as platform-admin admission; stores post-incident review for one platform request. Reviewer may differ from requestor by design."
     },
     {
       "id": "8b306ca2296c4b569131c5edd05350f56861b9a089bded22612486c62f03df3a",
@@ -10576,7 +10576,7 @@
       "unresolved": false,
       "bypass": null,
       "count": 1,
-      "reason": "Inherited platform break-glass query newly discovered by 0087 schema inventory; table has no tenant_id. Current sole app caller endpoint:140\u2013153 first loads the request and requires requestor_id equal authenticated user ID. Service fetches that platform request, checks approved/unexpired/not-created state. Identity ownership, not tenant ownership, governs issuance."
+      "reason": "Inherited platform break-glass query newly discovered by 0087 schema inventory; table has no tenant_id. Current sole app caller endpoint:140â€“153 first loads the request and requires requestor_id equal authenticated user ID. Service fetches that platform request, checks approved/unexpired/not-created state. Identity ownership, not tenant ownership, governs issuance."
     },
     {
       "id": "77b6c526191a18c4c06b066b2461ccc379e47f1d11246437e5ca4fe3b2866fd2",
@@ -11426,7 +11426,7 @@
       "unresolved": false,
       "bypass": null,
       "count": 1,
-      "reason": "Inherited platform break-glass query newly discovered by 0087 schema inventory; table has no tenant_id. Current HTTP caller endpoint:176\u2013185 is platform-admin admitted; revokes one platform request/session and records the terminating identity. Deliberate platform revocation across requestors, not tenant row access."
+      "reason": "Inherited platform break-glass query newly discovered by 0087 schema inventory; table has no tenant_id. Current HTTP caller endpoint:176â€“185 is platform-admin admitted; revokes one platform request/session and records the terminating identity. Deliberate platform revocation across requestors, not tenant row access."
     },
     {
       "id": "d67624825fa5e26422d83fc0e90c487d10e7b867b5d7521b74761bcbcc9f6791",
@@ -11736,7 +11736,7 @@
       "unresolved": false,
       "bypass": null,
       "count": 1,
-      "reason": "Inherited platform break-glass query newly discovered by 0087 schema inventory; table has no tenant_id. Creates one new platform emergency request for the authenticated requestor supplied by endpoint:54\u201359. Platform account/recovery object; no tenant column or tenant business data."
+      "reason": "Inherited platform break-glass query newly discovered by 0087 schema inventory; table has no tenant_id. Creates one new platform emergency request for the authenticated requestor supplied by endpoint:54â€“59. Platform account/recovery object; no tenant column or tenant business data."
     },
     {
       "id": "ee00fe265e734353d5b5f33f0090f9625d2cbe739e17aa59b9cb375fa259b944",
@@ -12727,20 +12727,21 @@
       "category": "operator_billing_reconciliation"
     },
     {
-      "id": "c8f1ed73b571b3153b2cd70f1b8d061de9f801f35d49ff3b7229cf62956be73c",
+      "id": "43a0c1c5cf10eca820c53a2211bdf5544ed3567160ea2385fb3d043fa18da35b",
       "file": "app/domain/services/payment_reviews.py",
       "function": "list_payment_reviews",
-      "line": 269,
+      "line": 500,
       "method": "fetch",
       "tables": [
-        "processed_webhook_events"
+        "processed_webhook_events",
+        "topup_orders"
       ],
-      "sql": "SELECT event_id, event_type, state, attempt_count, last_error_code, received_at, FLOOR(EXTRACT(EPOCH FROM (NOW() - received_at)) / 3600)::int AS waiting_hours, received_at < NOW() - INTERVAL '4 days' AS past_redelivery, event_payload->'data'->'object'->>'id' AS object_id, event_payload->'data'->'object'->'metadata'->>'tenant_id' AS metadata_tenant_id, event_payload->'data'->'object'->'metadata'->>'purpose' AS purpose, event_payload->'data'->'object'->>'mode' AS checkout_mode, event_payload->'data'->'object'->>'customer' AS customer_id, COALESCE(event_payload->'data'->'object'->>'amount_total', event_payload->'data'->'object'->>'amount_paid', event_payload->'data'->'object'->>'amount') AS amount_text, event_payload->'data'->'object'->>'currency' AS currency FROM processed_webhook_events WHERE state = 'needs_review' OR (state IN ('failed', 'pending') AND received_at < NOW() - INTERVAL '6 hours') ORDER BY received_at, event_id LIMIT $1",
+      "sql": "SELECT event_id, event_type, state, attempt_count, last_error_code, received_at, FLOOR(EXTRACT(EPOCH FROM (NOW() - received_at)) / 3600)::int AS waiting_hours, received_at < NOW() - INTERVAL '4 days' AS past_redelivery, event_payload->'data'->'object'->>'id' AS object_id, event_payload->'data'->'object'->'metadata'->>'tenant_id' AS metadata_tenant_id, event_payload->'data'->'object'->'metadata'->>'purpose' AS purpose, event_payload->'data'->'object'->>'mode' AS checkout_mode, event_payload->'data'->'object'->>'customer' AS customer_id, COALESCE(event_payload->'data'->'object'->>'amount_total', event_payload->'data'->'object'->>'amount_paid', event_payload->'data'->'object'->>'amount') AS amount_text, event_payload->'data'->'object'->>'currency' AS currency, o.tenant_id AS order_tenant_id FROM processed_webhook_events LEFT JOIN LATERAL (SELECT (array_agg(DISTINCT t.tenant_id))[1] AS tenant_id FROM topup_orders t WHERE t.provider = 'stripe' AND t.provider_payment_id = processed_webhook_events.event_payload->'data'->'object'->>'payment_intent' HAVING count(DISTINCT t.tenant_id) = 1) o ON TRUE WHERE state = 'needs_review' OR (state IN ('failed', 'pending') AND received_at < NOW() - INTERVAL '6 hours') ORDER BY received_at, event_id LIMIT $1",
       "scoped": false,
       "unresolved": false,
       "bypass": null,
       "count": 1,
-      "reason": "Reached only from the platform-admin routes in app/api/v1/endpoints/admin/payment_reviews.py (require_platform_admin, plus a check of the signed-in session's role on the same connection). Lists the Stripe receipts that need a person: state 'needs_review', or 'failed'/'pending' for more than 6 hours, the same rows the health watch counts. A receipt's tenant_id is NULL until it is processed, so a tenant filter would hide exactly these rows. Read-only; the stored payload is used only to pick the object id, the account hint, the purpose and the amount, and neither the payload nor a provider customer id leaves the service. Exact reviewed operation: fetch; app/domain/services/payment_reviews.py:269.",
+      "reason": "Platform-admin-only payment review listing. The read-only lookup names a disputed order's tenant only when the recorded Stripe payment intent has one unambiguous match; it never changes balances or staff decisions.",
       "category": "operator_billing_reconciliation"
     },
     {
@@ -12775,6 +12776,56 @@
       "bypass": null,
       "count": 1,
       "reason": "Reached only from the platform-admin routes in app/api/v1/endpoints/admin/payment_reviews.py (require_platform_admin, plus a check of the signed-in session's role on the same connection). The close route also runs require_platform_admin_mutation and writes an audit row in the same transaction; the operator is the signed-in admin, never a value sent by the client. Closing never grants, refunds or changes a ledger. Locks ONE Stripe receipt by its event id, after the per-event advisory lock, to compare the attempt count with the one the admin saw and to refuse a merely stuck receipt younger than 4 days (Stripe may still resend it) before dismiss_receipt applies its own rules; a receipt's tenant_id is NULL until it is processed. Exact reviewed operation: fetchrow; app/domain/services/payment_reviews.py:367.",
+      "category": "operator_billing_reconciliation"
+    },
+    {
+      "id": "45026cf2cff442895eeb82bfa0ca5bff0796dc519d9b01c010a14c0e886a42b7",
+      "file": "app/domain/services/stripe_plan_disputes.py",
+      "function": "record_dispute_review",
+      "line": 47,
+      "method": "execute",
+      "tables": [
+        "processed_webhook_events"
+      ],
+      "sql": "INSERT INTO processed_webhook_events(event_id,event_type,state,event_payload,legacy_claim,provider_mode,attempt_count,last_error_code,tenant_id) VALUES ($1,'LOCAL.PLAN.REVIEW','needs_review',$2::jsonb,false,$3,1,$4,$5::uuid) ON CONFLICT(event_id) DO UPDATE SET state='needs_review',attempt_count=processed_webhook_events.attempt_count+1 WHERE processed_webhook_events.state='dismissed' AND $6::boolean",
+      "scoped": false,
+      "unresolved": false,
+      "bypass": null,
+      "count": 1,
+      "reason": "The reminder worker records the disputed subscription's outcome in the platform-only review table. The tenant and dispute come from the scoped subscription reread under its advisory lock. Only an unresolved failure reopens a dismissed receipt.",
+      "category": "operator_billing_reconciliation"
+    },
+    {
+      "id": "856bac49640e03d374aaaebaa5bbb57c4752f5c251b687138287fd3aebcf7dfa",
+      "file": "app/domain/services/stripe_plan_disputes.py",
+      "function": "_provider_step",
+      "line": 138,
+      "method": "_stripe_call",
+      "tables": [],
+      "sql": "update",
+      "scoped": false,
+      "unresolved": true,
+      "bypass": null,
+      "count": 1,
+      "reason": "This is the Stripe Subscription update API, not a database query. Before writing, the worker verifies the provider dispute status, mode, subscription, customer, charge and original invoice and uses a stable idempotency key.",
+      "category": "operator_billing_reconciliation"
+    },
+    {
+      "id": "fc1e184cf3e49c97ed5c379ed71cb1563c9fbf78013f13d5810d18941ede18a8",
+      "file": "app/domain/services/stripe_topup_sweep.py",
+      "function": "_record_review",
+      "line": 91,
+      "method": "execute",
+      "tables": [
+        "processed_webhook_events",
+        "topup_orders"
+      ],
+      "sql": "INSERT INTO processed_webhook_events (event_id,event_type,state,event_payload,legacy_claim,provider_mode,attempt_count,last_error_code,tenant_id) SELECT $1,'LOCAL.TOPUP.REVIEW','needs_review',$2::jsonb,FALSE,$3,1,$4,tenant_id FROM topup_orders WHERE tenant_id=$5::uuid AND id=$6::uuid AND provider='stripe' AND provider_session_id=$7 AND status='pending' ON CONFLICT (event_id) DO NOTHING",
+      "scoped": false,
+      "unresolved": false,
+      "bypass": true,
+      "count": 1,
+      "reason": "The reminder worker creates one platform-only review receipt for an unsettled Stripe bundle. Its INSERT SELECT requires matching tenant, order, pending status, provider and session. Duplicate events preserve staff decisions.",
       "category": "operator_billing_reconciliation"
     }
   ]

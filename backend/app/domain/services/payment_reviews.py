@@ -36,8 +36,12 @@ _Q_STRIPE = (
     "COALESCE(event_payload->'data'->'object'->>'amount_total', "
     "event_payload->'data'->'object'->>'amount_paid', "
     "event_payload->'data'->'object'->>'amount') AS amount_text, "
-    "event_payload->'data'->'object'->>'currency' AS currency "
+    "event_payload->'data'->'object'->>'currency' AS currency, "
+    "o.tenant_id AS order_tenant_id "
     "FROM processed_webhook_events "
+    "LEFT JOIN LATERAL (SELECT (array_agg(DISTINCT t.tenant_id))[1] AS tenant_id FROM topup_orders t WHERE t.provider = 'stripe' "
+    "AND t.provider_payment_id = processed_webhook_events.event_payload->'data'->'object'->>'payment_intent' "
+    "HAVING count(DISTINCT t.tenant_id) = 1) o ON TRUE "
     "WHERE state = 'needs_review' OR (state IN ('failed', 'pending') AND received_at < NOW() - INTERVAL '6 hours') "
     "ORDER BY received_at, event_id LIMIT $1"
 )
@@ -195,6 +199,185 @@ _PP_ORDER_CODES = frozenset(
 _FALLBACK = "This payment did not match our records. Nothing was given or taken back automatically."
 
 
+_OLD_STRIPE = (
+    "Stripe's message needs review. Compare the payment with the account's billing history. "
+    "Check the payment in Stripe."
+)
+_ST_RECORDS = (
+    "Stripe's records for this payment could not be read or do not agree with each other (the checkout, "
+    "payment, charge, refund or dispute point to different things, one is missing, or one is from the other "
+    "mode, test or live). Nothing was given or taken back. Check the payment in Stripe; if the customer "
+    "paid and got nothing, give it by hand or refund it."
+)
+_ST_CARDS_OFF = (
+    "Card payments are not set up on this server (no test or live Stripe key), so this Stripe message was "
+    "not applied. Nothing was given or taken back. Check the payment in Stripe."
+)
+_ST_BUNDLE_ORDER = (
+    "A card payment for a minute bundle does not match its order here (the order details at Stripe are "
+    "missing, the order does not exist here, the account has no Stripe customer, or the account, amount, "
+    "currency or mode differ). No minutes were given or taken back for it. If the customer paid, check in "
+    "Stripe which account it belongs to, then give the minutes by hand or refund the payment."
+)
+_ST_REFUND_FIGURES = (
+    "Stripe's refund figures for this bundle payment cannot be read or contradict each other. No minutes "
+    "were given or taken back. Check the refunds in Stripe: if the customer paid and was not refunded, give "
+    "the minutes by hand; if they were refunded, take back any minutes they got."
+)
+_ST_PARTIAL_REFUND = (
+    "Stripe issued a partial refund. No automatic adjustment was made to the bundle for this refund. "
+    "Compare the refund with the minute history before deciding how many minutes to adjust."
+)
+_ST_LEDGER = (
+    "This bundle's minute history here does not fit what Stripe reports now (for example a refund after a "
+    "won dispute, or minutes recorded twice). Nothing more was given or taken back. Compare the account's "
+    "minute history with the payment in Stripe and correct it by hand."
+)
+_ST_REVERSED_UNCREDITED = (
+    "Stripe took money back (a refund or a chargeback) for a bundle whose minutes were never given here. "
+    "Nothing was changed."
+)
+_ST_REVERSED_BEFORE_CREDIT = (
+    "The customer paid by card for this bundle, but Stripe shows the payment refunded or disputed before "
+    "the minutes were given. No minutes were given. Check the payment in Stripe."
+)
+_ST_NOT_CREDITED = (
+    "The customer paid by card for this bundle, but the minutes could not be given here. Give the minutes "
+    "by hand or refund the payment in Stripe."
+)
+_ST_NOT_REVERSED = (
+    "Stripe took money back for this bundle (a refund or a chargeback), but the minutes could not be taken "
+    "back here. Take them back by hand."
+)
+_ST_DISPUTE_UNCLEAR = (
+    "A card dispute was opened on a bundle payment that is an inquiry (the money is still ours) or does not "
+    "match the order (amount, currency or mode). No minutes were taken back. Answer an inquiry in Stripe; "
+    "if it becomes a chargeback, check that the account's minute history shows the minutes taken back, and "
+    "take them back by hand if not."
+)
+_ST_PLAN_RECORD = (
+    "Stripe's plan subscription does not match the account or the purchase recorded here (customer, price, "
+    "checkout or period). The plan was not given or changed by this message. If the customer paid, check in "
+    "Stripe which account it belongs to, then give the plan by hand or refund the payment."
+)
+_ST_PLAN_UNPAID = (
+    "Stripe shows this plan subscription, but its payment could not be confirmed here. The plan was not "
+    "given. Check the payment in Stripe."
+)
+_ST_PLAN_LATE = (
+    "A plan was paid in Stripe after its checkout here had expired or failed. The plan was not given. Give "
+    "it by hand or refund the payment in Stripe."
+)
+_ST_PLAN_STATUS = (
+    "Stripe shows this plan in a state this product does not know. The plan was not changed. Check it in "
+    "Stripe."
+)
+_ST_INVOICE = (
+    "A plan invoice in Stripe does not match this account's records (subscription, customer, status or "
+    "amount). The plan was not changed by it. Check the invoice in Stripe."
+)
+_ST_REFUND_UNMATCHED = (
+    "A Stripe refund or dispute could not be matched to exactly one payment here, so nothing was recorded "
+    "or changed for it. Check it in Stripe and, for a bundle, the account's minute history."
+)
+_ST_PLAN_DISPUTE_UNRECORDED = (
+    "A card chargeback was opened on a plan payment, but that plan is not recorded here, so the account was "
+    "not blocked and the plan was not stopped. Check the dispute in Stripe and cancel the subscription "
+    "there if it must not charge again."
+)
+_ST_GROUPS = (
+    (_ST_RECORDS, (
+        "provider_object_not_found",
+        "dispute_identity_mismatch",
+        "charge_binding_missing",
+        "charge_identity_mismatch",
+        "event_identity_missing",
+        "session_identity_or_mode_mismatch",
+        "payment_binding_changed",
+        "payment_binding_missing",
+        "charge_payment_mismatch",
+        "payment_identity_mismatch",
+        "payment_charge_missing",
+        "provider_identity_missing",
+        "provider_identity_or_mode_mismatch",
+        "provider_timestamp_invalid",
+        "dispute_charge_missing",
+    )),
+    (_ST_CARDS_OFF, ("billing_mode_unavailable",)),
+    (_ST_BUNDLE_ORDER, (
+        "topup_metadata_missing", "order_identity_invalid", "order_not_recorded",
+        "order_provider_binding_missing", "order_terms_or_customer_unavailable",
+        "session_order_terms_mismatch", "payment_order_terms_mismatch",
+        "charge_order_terms_mismatch",
+    )),
+    (_ST_REFUND_FIGURES, ("refund_amount_unavailable", "refund_evidence_conflict",
+                          "full_refund_not_confirmed")),
+    (_ST_PARTIAL_REFUND, ("partial_refund_requires_allocation_policy",)),
+    (_ST_LEDGER, ("recorded_credit_conflict", "recorded_reversal_conflict",
+                  "order_reversal_not_recorded", "order_ledger_state_conflict")),
+    (_ST_REVERSED_UNCREDITED, ("reversal_before_recorded_credit",)),
+    (_ST_REVERSED_BEFORE_CREDIT, ("payment_reversed_before_credit",)),
+    (_ST_NOT_CREDITED, ("topup_allocation_missing", "credit_not_confirmed")),
+    (_ST_NOT_REVERSED, ("reversal_not_confirmed",)),
+    (_ST_DISPUTE_UNCLEAR, ("dispute_requires_reconciliation",)),
+    (_ST_PLAN_RECORD, (
+        "invoice_subscription_conflict", "invoice_lines_unconfirmed",
+        "invoice_subscription_lines_missing", "invoice_line_price_conflict",
+        "invoice_line_price_mismatch", "subscription_customer_missing",
+        "purchase_identity_invalid", "purchase_binding_missing",
+        "purchase_binding_mismatch", "legacy_subscription_unbound",
+        "stored_subscription_binding_mismatch", "subscription_metadata_mismatch",
+        "tenant_customer_mismatch", "subscription_binding_conflict",
+        "checkout_subscription_changed", "legacy_checkout_unreconciled",
+        "checkout_subscription_tenant_mismatch",
+        "subscription_mismatch", "subscription_price_mismatch",
+        "session_mismatch", "session_price_mismatch",
+        "purchase_binding_changed", "subscription_period_unavailable",
+        "tenant_not_found",
+    )),
+    (_ST_PLAN_UNPAID, ("payment_unconfirmed",)),
+    (_ST_PLAN_LATE, ("purchase_terminal",)),
+    (_ST_PLAN_STATUS, ("subscription_status_unknown",)),
+    (_ST_INVOICE, (
+        "invoice_subscription_changed", "invoice_customer_mismatch",
+        "invoice_metadata_mismatch", "invoice_status_unknown", "invoice_amount_invalid",
+        "invoice_binding_conflict", "invoice_not_recorded",
+        "invoice_adjustment_customer_mismatch",
+    )),
+    (_ST_REFUND_UNMATCHED, (
+        "refund_identity_mismatch", "refund_payment_mismatch",
+        "refund_invoice_binding_ambiguous", "refund_charge_mismatch",
+        "refund_order_binding_ambiguous", "refund_order_binding_mismatch",
+    )),
+    (_ST_PLAN_DISPUTE_UNRECORDED, ("disputed_subscription_unrecorded",)),
+
+    ((
+        "The repair pass found this card bundle checkout still not paid in full more than a day after it "
+        "started, and no Stripe notice finished it. No minutes were given. Check the checkout in Stripe."
+    ), ("sweep_not_settled",)),
+    ((
+        "The repair pass could not finish this card bundle order, and no Stripe notice did either. The "
+        "customer may have paid without getting minutes. Check the payment in Stripe, then give the minutes "
+        "by hand or refund it."
+    ), ("sweep_error",)),
+    (("Stripe confirms that renewal is off or the disputed plan has ended. Check the open chargeback in Stripe."),
+     ("plan_dispute_open",)),
+    (("The renewal stop for the disputed plan could not be confirmed. Stripe may charge again. The server "
+      "retries every five minutes. Check the subscription and dispute in Stripe."),
+     ("plan_dispute_open_failed",)),
+    (("The chargeback was lost and Stripe confirms the disputed subscription has ended. Check whether "
+      "Stripe charged a renewal while the dispute was open and reconcile it with the account's billing history."),
+     ("plan_dispute_lost",)),
+    (("The chargeback was lost, but cancellation could not be confirmed. Stripe may charge again. "
+      "The server retries every five minutes. Check the subscription in Stripe."),
+     ("plan_dispute_lost_failed",)),
+    (("The chargeback was won. Renewal was stopped when the dispute opened. Confirm the customer's "
+      "preference before resuming the subscription or offering a new plan."),
+     ("plan_dispute_won_renewal_off",)),
+)
+_ST_TEXTS = {code: text for text, codes in _ST_GROUPS for code in codes}
+
+
 def reason_text(provider: str, state: str, code: str | None) -> str:
     """Plain words for why a payment is on the list."""
     name = "Stripe" if provider == "stripe" else "PayPal"
@@ -213,11 +396,20 @@ def reason_text(provider: str, state: str, code: str | None) -> str:
                 "The message came from another Stripe account or the wrong mode (test or live). "
                 "Nothing was changed."
             )
-        if code:
+        if code == "plan_dispute_overlap":
             return (
-                "Stripe's message did not match our records, so nothing was given or taken back. "
-                "Check the payment in Stripe."
+                "This subscription has overlapping chargebacks. Check every dispute, the account's access, "
+                "and the subscription's renewal in Stripe before resuming billing or access."
             )
+        if code in {"plan_dispute_binding_review", "dispute_status_unconfirmed"}:
+            return (
+                "The dispute status, subscription or customer could not be confirmed in Stripe. "
+                "Check the dispute and renewal in Stripe against the account's billing history."
+            )
+        if code in _ST_TEXTS:
+            return _ST_TEXTS[code]
+        if code:
+            return _OLD_STRIPE
         return _FALLBACK
     if code in _PP_TEXTS:
         return _PP_TEXTS[code]
@@ -253,7 +445,7 @@ def _digits(value) -> int | None:
 
 def _stripe_kind(row) -> str:
     event_type = row["event_type"] or ""
-    if row["purpose"] == "minute_topup":
+    if row["purpose"] == "minute_topup" or row["order_tenant_id"] is not None:
         return "minutes"
     if (
         event_type.startswith("customer.subscription.")
@@ -322,7 +514,7 @@ async def list_payment_reviews(conn, *, limit: int = 100) -> dict:
         can_close = state == "needs_review" or bool(row["past_redelivery"])
         item = _item(
             "stripe", row, state=state, kind=_stripe_kind(row),
-            tenant_id=_uuid(row["metadata_tenant_id"]), amount=amount, currency=row["currency"],
+            tenant_id=_uuid(row["order_tenant_id"]) or _uuid(row["metadata_tenant_id"]), amount=amount, currency=row["currency"],
             code=row["last_error_code"], reference=row["object_id"],
             can_close=can_close, blocked=None if can_close else _BLOCKED_STRIPE,
         )

@@ -154,7 +154,7 @@ async def _run(event, dispute_status, st):
 async def test_created_money_dispute_suspends(status):
     st = State()
     r = await _run("charge.dispute.created", status, st)
-    assert (st.tenant, st.meta["dispute"]["status"], r["status"]) == ("suspended", "open", "handled")
+    assert (st.tenant, st.meta["dispute"]["status"], r["status"]) == ("suspended", "lost" if status == "lost" else "open", "handled")
 
 
 @pytest.mark.asyncio
@@ -535,3 +535,17 @@ async def test_won_on_an_ended_plan_keeps_a_staff_suspension_then_the_deleted_ev
     await bse._apply_subscription(Conn(st), _billing(), _sub("canceled"), _binding_current())
     assert (st.tenant, st.plan, st.sub_id) == ("suspended", "payg", None)
     assert ALLOCATIONS == [(TENANT, 0)]
+
+
+@pytest.mark.parametrize("event", ["charge.dispute.created", "charge.dispute.updated"])
+async def test_delayed_opening_cannot_undo_a_recorded_loss(event):
+    st = State("suspended", {"id": "dp_1", "status": "lost"})
+    await _run(event, "lost", st)
+    assert st.meta["dispute"]["status"] == "lost"
+
+
+async def test_unrecognized_closed_status_never_records_a_cancellation():
+    st = State("suspended", {"id": "dp_1", "status": "open"})
+    with pytest.raises(bse.BillingStateReviewRequired, match="dispute_status_unconfirmed"):
+        await _run("charge.dispute.closed", "unexpected_state", st)
+    assert st.meta["dispute"]["status"] == "open"

@@ -385,7 +385,23 @@ eligible users, once per person and policy version, and records every delivery
 attempt in the table `privacy_notice_emails`. **A dry run is the default and
 changes nothing**: it only prints counts. Nothing is sent without `--send`, the
 subject file and the body file, and the two files hold the text the product owner
-approved. **These commands have not yet been run on the production server.**
+approved. The release 49 report on 1 December 2026 recorded a production
+dry run: 28 profiles read, 19 would send, 5 inactive, 3 platform staff and
+1 without active membership. Nothing was sent or written. The one-person
+delivery and full mailing are still pending.
+
+The product owner's 1 December decision is to email every active,
+email-verified person with an active home-account membership, including
+partner account users. Keep the job's default audience and deduplication.
+Platform staff are excluded. Keep the effective date of **23 December 2026**.
+Start the mailing as soon as the product owner approves the wording, before
+that date. Only the operator may explicitly retry failed or uncertain attempts.
+
+**Wording awaiting product owner approval.** The backend owner's draft consists
+of the [subject](privacy-notice/2026-12-23-draft/subject.txt) and
+[plain-text body](privacy-notice/2026-12-23-draft/body.txt). After approval,
+save the exact approved UTF-8 subject and body in separate operator files.
+Use those approved files for both the test and full sends.
 
 The code is in `/opt/talky/backend`, the interpreter is
 `/opt/talky/backend/venv/bin/python`, and the settings are in
@@ -407,18 +423,32 @@ The difference: without the Redis settings every send prints that the delivery
 outcome was not recorded. Mail still goes out and the ledger is still written.
 Everything below uses the recommended form's command line after the interpreter.
 
-1. Dry run (the date is the policy version, `YYYY-MM-DD`):
+1. Before delivery, the operations owner checks `EMAIL_USER` and `EMAIL_PASS`
+   are configured, the effective `BRAND_NAME` is Talk-Lee, and the
+   provider permits the defaults of 10 messages per batch, a 60-second pause
+   and 100 per run. Check `NUMBER_REQUEST_DECISION_EMAIL` separately for
+   Buy Now (unset or enabled).
+   Record the checks without credential values. Repeat the production dry run
+   for current counts (the date is the policy version, `YYYY-MM-DD`):
    `scripts/send_privacy_notice_email.py --policy-version 2026-12-23`
 2. One-person test send (the user id is that person's; give the two files by
    their full paths):
    `scripts/send_privacy_notice_email.py --policy-version 2026-12-23 --send --only-user <id> --subject-file <subject.txt> --body-file <body.txt> --max-per-run 1`
-3. Full send, in runs of the default 100 people (run again until "remainder" is 0):
+3. The operations owner verifies the approved date, policy link and contact in
+   the delivered test message. Then run the full send in batches of up to
+   100 people per invocation (repeat until "remainder" is 0):
    `scripts/send_privacy_notice_email.py --policy-version 2026-12-23 --send --subject-file <subject.txt> --body-file <body.txt>`
 
-Who receives it (`--recipients account-admins`, `--exclude-partner-users`) is the
-product owner's decision. Accounts that are suspended or pending deletion still
-receive it when the person's membership is active; the count "of these, in an
-account that is not active" shows how many.
+Accounts that are suspended or pending deletion still receive the notice when
+the person and their membership are active and their email is verified. The
+count "of these, in an account that is not active" shows how many.
+
+Record the UTC time, policy version, role conducting the run, exit code and
+aggregate sent, failed, skipped and remainder counts for each invocation in
+this runbook or a session note. Also record the test message inspection and
+the final outstanding/previously failed count. Report per-run figures
+separately because the skipped count includes people sent to in earlier runs.
+Keep addresses and account identifiers out of the record.
 
 Read the counts before a full send:
 
@@ -442,6 +472,21 @@ that attempt may have reached the mailbox, so some people can get a second copy.
 Database rights the job needs: `privacy_notice_emails` SELECT, INSERT, UPDATE;
 `user_profiles`, `tenants`, `tenant_users` and `roles` SELECT and UPDATE (UPDATE
 only because the claim takes a shared row lock, `FOR SHARE`).
+
+### Dashboard dismissal history
+
+`GET /api/v1/auth/me` returns `privacy_notice_dismissals_available: true` with
+the person's version list, including an empty list when nothing was dismissed.
+If only the dismissal read fails, the profile still loads, the flag is
+`false`, and the list is empty for compatibility. During the notice period the
+updated dashboard waits for a successful profile read, including a page
+reload, before showing the banner. It keeps earlier confirmed dismissals.
+These fields govern display only. Policy acceptance and email delivery have
+their own records.
+
+The web and API changes can roll out or roll back independently without a
+schema migration. Older dashboards ignore the flag. An older API omits it,
+so the dashboard uses the previous version-list and local dismissal behavior.
 
 ## Support jobs
 

@@ -326,6 +326,10 @@ async def stripe_webhook(
             headers={"Retry-After": "30"},
         ) from exc
     except ValueError as e:
+        if str(e) == "Invalid Stripe webhook":
+            reason = "signature" if type(e.__cause__).__name__ == "SignatureVerificationError" else "payload"
+            logger.error("stripe_webhook_rejected reason=%s endpoint=/api/v1/billing/webhooks mode=%s",
+                         reason, billing.billing_mode)
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=safe_exception_message(e, 'The request could not be completed.'))
     except Exception as e:
         logger.error("Webhook handling failed error_type=%s", type(e).__name__)

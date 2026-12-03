@@ -22,6 +22,13 @@ case "$1" in
     echo snapshot >> "$FTP_TEST_LOG"
     head -c "${FAKE_DUMP_BYTES}" /dev/zero
     exit "${FAKE_HELPER_EXIT:-0}" ;;
+  *number_request_backup.py)
+    cat > /dev/null
+    echo documents >> "$FTP_TEST_LOG"
+    while (( $# )); do
+      case "$1" in --output) printf 'sealed companion' > "$2"; break ;; *) shift ;; esac
+    done
+    exit "${FAKE_DOCUMENT_EXIT:-0}" ;;
   *offsite_ftp.py)
     [[ "$2" = sync-recordings ]] || echo offsite-ftp >> "$FTP_TEST_LOG"
     shift
@@ -30,6 +37,7 @@ case "$1" in
       exit "${FAKE_REC_EXIT:-0}"
     fi
     [[ "$1" = publish ]] || exit 91
+    case " $* " in *" --keep-existing "*) echo kept-history >> "$FTP_TEST_LOG" ;; esac
     shift
     published=""
     while (( $# )); do
@@ -107,3 +115,27 @@ def test_a_recordings_failure_fails_the_unit_but_the_database_copy_and_retention
     assert result.returncode != 0, "a failed recordings sync must fail the unit"
     assert "verified-local-publication" in boundary.read_text().splitlines()
     assert not stale.exists(), "the database copy succeeded, so local retention still runs"
+
+@pytest.mark.parametrize(("capture_rc", "reader_rc"), [(0, 0), (1, 0), (0, 1)])
+def test_document_capture_runs_for_the_dump_table_and_failure_preserves_prior_points(tmp_path, boundary, monkeypatch, capture_rc, reader_rc):
+    # pg_restore lists the table on a post-0108 archive. The capture helper's
+    # output remains private and unpublished if either side of the pipe fails.
+    fake = backup.FAKE_DOCKER.replace('for i in $(seq 1 "${FAKE_TABLE_DATA}");', 'echo "1; 0 0 TABLE DATA public telephony_number_request_documents app"\n    for i in $(seq 1 "${FAKE_TABLE_DATA}");')
+    fake = fake.replace('  *pg_restore*--data-only*)', '  *--table=telephony_number_request_documents*) cat >/dev/null; exit "$FAKE_DOCUMENT_READER_EXIT" ;;\n  *pg_restore*--data-only*)')
+    monkeypatch.setattr(backup, "FAKE_DOCKER", fake)
+    monkeypatch.setenv("FAKE_DOCUMENT_READER_EXIT", str(reader_rc))
+    failed = bool(capture_rc or reader_rc)
+    monkeypatch.setenv("FAKE_DOCUMENT_EXIT", str(capture_rc))
+    stale = backup._seed_previous(tmp_path, 9000, 45, "talky-20250101T000000Z.dump")
+    result = backup._run_backup(tmp_path, 9000)
+    assert (result.returncode != 0) == failed, result.stderr
+    assert "documents" in boundary.read_text().splitlines()
+    assert "verified-local-publication" in boundary.read_text().splitlines()
+    assert ("kept-history" in boundary.read_text().splitlines()) == failed
+    assert stale.exists() == failed
+    fresh = next(p for p in backup._published(tmp_path) if p != stale)
+    checksum = Path(str(fresh) + ".sha256").read_text().splitlines()
+    assert checksum[1] == "# number-request-documents-required " + checksum[0].split()[0]
+    companions = list(stale.parent.glob("*.documents.tar"))
+    assert bool(companions) == (not failed)
+    assert not list(stale.parent.glob(".number-documents.*"))

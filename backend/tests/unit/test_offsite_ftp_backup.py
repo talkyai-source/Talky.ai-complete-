@@ -43,6 +43,9 @@ class Cipher:
     def encrypt(self, source: Path, target: Path) -> None:
         target.write_bytes(b"ENC:" + source.read_bytes())
 
+    def decrypt(self, source: Path, target: Path):
+        target.write_bytes(source.read_bytes()[len(b"ENC:"):])
+
     def decrypted_digest(self, source: Path):
         plain = source.read_bytes()[len(b"ENC:"):]
         if self.corrupt:
@@ -188,3 +191,79 @@ def test_missing_settings_fail_without_printing_anything_secret(mod, monkeypatch
         monkeypatch.delenv(name, raising=False)
     assert mod.main(["publish", "--dump", "talky-20261112T023000Z.dump"]) == 1
     assert "OFFSITE-FTP FAILED" in capsys.readouterr().err
+
+def test_number_request_document_companion_uses_same_snapshot_and_expires_with_it(mod, tmp_path):
+    from io import BytesIO
+
+    import number_request_backup as documents
+
+    dump = _dump(tmp_path)
+    companion = dump.with_name(dump.name + ".documents.tar")
+    rows = BytesIO(b"COPY public.telephony_number_request_documents (id, tenant_id, storage_key, size_bytes, files_deleted_at) FROM stdin;\n\\.\n")
+    documents.capture(rows, tmp_path, companion, mod.digest(dump))
+    server = Server()
+    mod.publish(dump, server, Cipher(), now=NOW)
+    remote = companion.name + ".gpg"
+    assert server.files[remote] == b"ENC:" + companion.read_bytes()
+    restored = tmp_path / "isolated"
+    assert mod.restore_documents(dump, restored, server, Cipher()).endswith("files=0")
+    assert restored.is_dir()
+    stale = "talky-20241112T023000Z.dump"
+    for day in (12, 13, 14, 15):
+        server.files[f"talky-202411{day}T023000Z.dump.gpg"] = b"previous"
+    server.files[stale + ".documents.tar.gpg"] = b"previous documents"
+    mod.publish(dump, server, Cipher(), now=NOW, keep_existing=True)
+    assert stale + ".documents.tar.gpg" in server.files
+    mod.prune(server, 30, NOW, keep=dump.name + ".gpg")
+    assert stale + ".gpg" not in server.files and stale + ".documents.tar.gpg" not in server.files
+
+def test_corrupt_document_readback_keeps_previous_ftp_recovery_points(mod, tmp_path):
+    class DamagedDocumentServer(Server):
+        def download(self, name, target):
+            super().download(name, target)
+            if name.endswith(".documents.tar.gpg"):
+                data = target.read_bytes()
+                target.write_bytes(data[:-1] + bytes([data[-1] ^ 1]))
+
+    dump = _dump(tmp_path)
+    dump.with_name(dump.name + ".documents.tar").write_bytes(b"captured document archive")
+    previous = [f"talky-202411{d}T023000Z.dump.gpg" for d in (12, 13, 14, 15)]
+    server = DamagedDocumentServer(previous)
+    with pytest.raises(mod.RecoveryError, match="remote document archive"):
+        mod.publish(dump, server, Cipher(), now=NOW)
+    assert set(previous) <= server.files.keys() and not server.deleted
+
+
+def test_separate_retry_of_dump_requiring_documents_keeps_old_recovery_points(mod, tmp_path):
+    from io import BytesIO
+
+    import number_request_backup as documents
+
+    dump = _dump(tmp_path)
+    checksum = dump.with_name(dump.name + ".sha256")
+    checksum.write_text(checksum.read_text() + f"# number-request-documents-required {mod.digest(dump)}\n")
+    previous = [f"talky-202411{day}T023000Z.dump.gpg" for day in (12, 13, 14, 15)]
+    old_documents = previous[0].removesuffix(".gpg") + ".documents.tar.gpg"
+    server = Server([*previous, old_documents])
+    # The nightly producer supplied --keep-existing; a new operator invocation
+    # against the same dump has no knowledge of that transient option.
+    mod.publish(dump, server, Cipher(), now=NOW, keep_existing=True)
+    with pytest.raises(mod.RecoveryError, match="database copy.*verified.*documents.*required"):
+        mod.publish(dump, server, Cipher(), now=NOW)
+    assert server.files[dump.name + ".gpg"] == b"ENC:" + dump.read_bytes()
+    assert server.deleted == [] and old_documents in server.files
+
+    rows = BytesIO(b"COPY public.telephony_number_request_documents (id, tenant_id, storage_key, size_bytes, files_deleted_at) FROM stdin;\n\\.\n")
+    documents.capture(rows, tmp_path, dump.with_name(dump.name + ".documents.tar"), mod.digest(dump))
+    mod.publish(dump, server, Cipher(), now=NOW)
+    assert previous[0] not in server.files and old_documents not in server.files
+
+
+def test_required_documents_tag_cannot_belong_to_a_different_dump(mod, tmp_path):
+    dump = _dump(tmp_path)
+    checksum = dump.with_name(dump.name + ".sha256")
+    checksum.write_text(checksum.read_text() + "# number-request-documents-required " + "0" * 64 + "\n")
+    server = Server()
+    with pytest.raises(mod.RecoveryError, match="document requirement"):
+        mod.publish(dump, server, Cipher(), now=NOW)
+    assert not server.deleted

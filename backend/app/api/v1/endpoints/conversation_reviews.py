@@ -8,7 +8,7 @@ from datetime import datetime
 from typing import List, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 from app.api.v1.dependencies import (
     CurrentUser,
@@ -36,8 +36,15 @@ logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/calls", tags=["conversation-reviews"])
 
 
-class ReviewSubmission(BaseModel):
+class ReviewRating(BaseModel):
     rating: int = Field(..., ge=1, le=5, description="1 (poor) to 5 (excellent)")
+
+
+class RatingOnlySubmission(ReviewRating):
+    model_config = ConfigDict(extra="forbid")
+
+
+class ReviewSubmission(ReviewRating):
     tags: List[str] = Field(default_factory=list, description=f"Any of: {', '.join(REVIEW_TAGS)}")
     comment: Optional[str] = Field(None, max_length=4000)
 
@@ -148,14 +155,35 @@ async def submit_review(
     is 0 on an edit — the reward is tied to the review, once, by a database
     constraint.
     """
+    return await _save_review(call_id, body, current_user, service)
+
+
+@router.patch(
+    "/{call_id}/review",
+    response_model=ReviewResponse,
+    dependencies=[Depends(require_permission(Permission.CALLS_CREATE))],
+)
+async def rate_review(
+    call_id: str,
+    body: RatingOnlySubmission,
+    current_user: CurrentUser = Depends(get_current_user),
+    service: ConversationReviewService = Depends(get_review_service),
+) -> ReviewResponse:
+    """Rate the call, keeping any tags and comment already saved by this reviewer."""
+    return await _save_review(call_id, body, current_user, service)
+
+
+async def _save_review(
+    call_id: str, body: ReviewSubmission | RatingOnlySubmission,
+    current_user: CurrentUser, service: ConversationReviewService,
+) -> ReviewResponse:
     try:
         row = await service.submit(
             tenant_id=_tenant_id(current_user),
             call_id=call_id,
             user_id=str(current_user.id),
-            rating=body.rating,
-            tags=body.tags,
-            comment=body.comment,
+            rating_only=isinstance(body, RatingOnlySubmission),
+            **body.model_dump(),
         )
     except Exception as exc:
         if not isinstance(exc, (ReviewCallNotFoundError, InvalidReviewError, HTTPException)):

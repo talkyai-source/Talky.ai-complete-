@@ -25,6 +25,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from app.api.v1.endpoints.health import _WORKER_HEARTBEAT_KEYS, read_worker_heartbeats
 from app.core.db_utils import acquire_with_tenant
 from app.domain.services import recording_spool
+from app.domain.services.billing_mode import get_billing_mode
 from app.domain.services.telephony.trunk_runtime import evaluate_trunk_runtime
 from app.infrastructure.metrics.email_delivery import ERRORS as EMAIL_ERRORS, read_email_outcome
 from app.infrastructure.metrics.provider_observations import read_recent
@@ -497,6 +498,36 @@ async def check_database(pool, redis, *, now, max_tenants=1000):
     return result
 
 
+async def check_card_payments(pool):
+    """Count delayed card payments and recent repairs for the configured Stripe mode."""
+    mode = get_billing_mode()
+    if mode not in {"test", "live"}:
+        return {"status": "ok", "mode": mode}
+    prefix = f"cs_{mode}_"
+    try:
+        async with asyncio.timeout(5):
+            async with acquire_with_tenant(pool, None, timeout=1) as conn:
+                row = await conn.fetchrow("""
+                    SELECT (SELECT count(*) FROM topup_orders o
+                            WHERE o.provider = 'stripe' AND o.status = 'pending'
+                            AND starts_with(o.provider_session_id, $1)
+                            AND o.created_at < now() - INTERVAL '26 hours'
+                            AND NOT EXISTS (SELECT 1 FROM processed_webhook_events e
+                                WHERE starts_with(e.event_id, 'local:stripe:topup:' || o.id::text || ':'))
+                           ) AS bundles_unfinished,
+                           (SELECT count(*) FROM billing_checkout_attempts
+                            WHERE status = 'unknown' AND starts_with(stripe_session_id, $1)
+                            AND COALESCE(provider_expires_at, created_at + INTERVAL '1 hour') < now() - INTERVAL '1 hour'
+                           ) AS plans_unconfirmed,
+                           (SELECT count(*) FROM billing_ledger WHERE kind = 'topup'
+                            AND starts_with(provider_event_id, 'stripe-sweep:' || $1)
+                            AND created_at > now() - INTERVAL '24 hours') AS bundles_repaired_24h
+                    """, prefix)
+    except Exception:
+        return dict(_UNAVAILABLE)
+    return {"status": "alert" if any(row.values()) else "ok", "mode": mode, **dict(row)}
+
+
 # check_workers reads every worker heartbeat at once, so the pool must admit one
 # connection per registered worker. A pool of two refused the third read and
 # reported a live reminder worker as heartbeat_read_unavailable (prod, 14 Nov 2026).
@@ -548,6 +579,9 @@ def fingerprint(name, value):
             return f"{base}:{_count(value['alert_count'])}"
         if name == "payments":
             return f"{base}:{_count(value['needs_review'])}+{_count(value['stuck'])}"
+        if name == "card_payments":
+            return (f"{base}:{_count(value['bundles_unfinished'])}+{_count(value['plans_unconfirmed'])}"
+                    f"+{_count(value['bundles_repaired_24h'])}")
         if name == "units":
             failed = sorted(value["failed"])
             if failed and all(_UNIT_NAME.match(unit) and ":" not in unit for unit in failed):
@@ -628,6 +662,7 @@ async def run():
             except Exception:
                 pass
             result.update(await check_database(pool, redis, now=now))
+            result["card_payments"] = await check_card_payments(pool)
             await _record_failing_checks(redis, result)
             await _record_run(redis, now)
     except TimeoutError:

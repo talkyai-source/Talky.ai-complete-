@@ -50,7 +50,8 @@ stamp="$(date -u +%Y%m%dT%H%M%SZ)"
 dump="${backup_dir}/talky-${stamp}.dump"
 partial="${dump}.partial"
 checksum_file="${dump}.sha256"
-for output_path in "$dump" "$partial" "$checksum_file"; do
+checksum_partial="${checksum_file}.partial"
+for output_path in "$dump" "$partial" "$checksum_file" "$checksum_partial"; do
     if [[ -e "$output_path" ]]; then
         echo "DB-BACKUP CRITICAL: refusing to overwrite existing artifact: $output_path" >&2
         exit 1
@@ -58,7 +59,7 @@ for output_path in "$dump" "$partial" "$checksum_file"; do
 done
 cleanup_partial() {
     rc=$?
-    rm -f -- "$partial"
+    rm -f -- "$partial" "$checksum_partial"
     if [[ "$rc" -ne 0 ]]; then
         echo "DB-BACKUP CRITICAL: backup failed (rc=$rc)" >&2
     fi
@@ -127,10 +128,40 @@ fi
 # --- publish atomically -------------------------------------------------------
 digest="$(sha256sum "${partial}" | cut -d ' ' -f1)"
 [[ "$digest" =~ ^[0-9a-f]{64}$ ]]
+# Persist the document requirement before this dump becomes publishable, so
+# a later manual FTP retry sees the same requirement as this nightly process.
+printf '%s  %s\n' "$digest" "$dump" > "$checksum_partial"
+if grep -Eq 'TABLE (DATA )?public telephony_number_request_documents ' <<< "$listing"; then
+    printf '# number-request-documents-required %s\n' "$digest" >> "$checksum_partial"
+fi
 mv -- "${partial}" "${dump}"
-printf '%s  %s\n' "$digest" "$dump" > "${checksum_file}"
+mv -- "$checksum_partial" "$checksum_file"
 sha256sum --check --quiet "${checksum_file}"
 trap - EXIT INT TERM HUP
+
+# This list comes from the very same dump, so a file lost between the
+# PostgreSQL snapshot and this copy fails the unit and preserves older backups.
+capture_request_documents() (
+    local work
+    work="$(mktemp -d -- "${backup_dir}/.number-documents.XXXXXXXX")" || exit 1
+    trap 'rm -f -- "${work}/files.tar"; rmdir -- "$work"' EXIT
+    trap 'exit 130' INT
+    trap 'exit 143' TERM HUP
+    docker exec -i "$CONTAINER" pg_restore --data-only --schema=public --table=telephony_number_request_documents --file=- < "$dump" \
+        | python3 "${script_dir}/../../scripts/database/number_request_backup.py" capture \
+            --database-sha256 "$digest" --root "${NUMBER_REQUEST_DOCUMENTS_DIR:-./number_request_documents}" \
+            --output "${work}/files.tar" || exit 1
+    # Publish exclusively only after pg_restore AND the archive writer succeeded.
+    ln -- "${work}/files.tar" "${dump}.documents.tar"
+)
+documents_failed=0
+if grep -q 'TABLE DATA public telephony_number_request_documents ' <<< "$listing"; then
+    capture_request_documents || documents_failed=1
+elif grep -q 'TABLE public telephony_number_request_documents ' <<< "$listing"; then
+    # Older installations have no table. A present table with no DATA section
+    # cannot establish which documents belong to this dump.
+    documents_failed=1
+fi
 
 recordings_failed=0
 offsite_failed=0
@@ -148,7 +179,9 @@ fi
 if [[ -n "${TALKY_FTP_BACKUP_URL:-}" ]]; then
     # A refused FTP login must not skip the shrink check or the "ok" line:
     # remember it and exit non-zero at the end.
-    if ! python3 "${script_dir}/../../scripts/database/offsite_ftp.py" publish --dump "${dump}"; then
+    ftp_options=()
+    if [[ "$documents_failed" == "1" ]]; then ftp_options=(--keep-existing); fi
+    if ! python3 "${script_dir}/../../scripts/database/offsite_ftp.py" publish --dump "${dump}" "${ftp_options[@]}"; then
         offsite_failed=1
     # F8-02, opt-in: encrypted recordings to the same FTP account. Runs AFTER the
     # database copy; a failure is remembered and fails the unit at the end, it
@@ -163,8 +196,8 @@ fi
 # Local retention waits for a verified copy elsewhere: while the off-site or
 # off-host copy fails, the copies on this server are the only recovery points,
 # so none of them is aged out.
-if [[ "$offsite_failed" == "0" && "$offhost_failed" == "0" ]]; then
-    find "${backup_dir}" -maxdepth 1 -type f \( -name 'talky-*.dump' -o -name 'talky-*.dump.sha256' \) \
+if [[ "$offsite_failed" == "0" && "$offhost_failed" == "0" && "$documents_failed" == "0" ]]; then
+    find "${backup_dir}" -maxdepth 1 -type f \( -name 'talky-*.dump' -o -name 'talky-*.dump.sha256' -o -name 'talky-*.dump.documents.tar' \) \
         -mtime "+${keep_days}" -delete
 else
     echo "db-backup: local retention skipped, every copy on this server is kept until a copy elsewhere is verified"
@@ -186,6 +219,11 @@ fi
 
 if [[ "$offhost_failed" == "1" ]]; then
     echo "DB-BACKUP CRITICAL: the database copy on this server is safe, but the off-host copy failed (offhost.py publish)" >&2
+    exit 1
+fi
+
+if [[ "$documents_failed" == "1" ]]; then
+    echo "DB-BACKUP CRITICAL: the database copy is safe, but its encrypted number request documents were not captured; prior recovery points kept" >&2
     exit 1
 fi
 

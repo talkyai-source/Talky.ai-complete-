@@ -316,6 +316,10 @@ jobs:
             tests/integration/test_billing_state_events.py \
             tests/integration/test_plan_end_pg.py \
             tests/integration/test_billing_topup_events.py \
+            tests/integration/test_healthwatch_card_payments_pg.py \
+            tests/integration/test_stripe_topup_sweep_pg.py \
+            tests/integration/test_stripe_plan_disputes_pg.py \
+            tests/integration/test_stripe_bundle_dispute_escalation_pg.py \
             tests/integration/test_billing_webhook_migration.py \
             tests/integration/test_billing_webhook_http.py \
             tests/integration/test_billing_webhook_receipts.py \
@@ -355,6 +359,7 @@ jobs:
             tests/integration/test_legacy_object_hardening_pg.py \
             tests/integration/test_plan_retention_line_pg.py \
             tests/integration/test_privacy_notice_pg.py \
+            tests/integration/test_call_review_rating_pg.py \
             tests/integration/test_privacy_notice_email_job_pg.py \
             tests/integration/test_clean_install.py \
             -q

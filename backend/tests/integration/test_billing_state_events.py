@@ -90,7 +90,7 @@ async def _paid(fixture):
 
 async def _apply(fixture, kind, data):
     async with acquire_with_tenant(fixture.service_pool, None) as conn:
-        return await apply_billing_event(conn, fixture.billing, kind, data)
+        return await apply_billing_event(conn, fixture.billing, kind, data, source_reference=f"evt_{uuid4().hex}")
 
 
 async def test_the_account_owner_is_addressed_on_payment_emails(state_db):
@@ -466,6 +466,7 @@ async def test_a_lost_chargeback_on_a_plan_is_final_and_keeps_calls_suspended(st
         "id": charge_id, "object": "charge", "livemode": False, "invoice": invoice["id"],
         "customer": session["customer"], "payment_intent": payment_id, "currency": "usd",
     }, "sk_test_synthetic")
+    fixture.objects[("PaymentIntent", payment_id)] = {"id": payment_id, "livemode": False, "metadata": {}}
     dispute = {"id": dispute_id, "object": "dispute", "livemode": False, "charge": charge_id,
                "payment_intent": payment_id, "status": "needs_response"}
     fixture.objects[("Dispute", dispute_id)] = stripe.Dispute.construct_from(dispute, "sk_test_synthetic")
