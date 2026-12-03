@@ -28,7 +28,6 @@ const json = (body: unknown, status = 200) => new Response(JSON.stringify(body),
 // the newest order on between reads); the checkout write answers from `checkout`.
 let reads: Record<string, number> = {};
 let ordersNow: () => unknown[] = () => [];
-let returnedDetail: (() => Response) | undefined;
 let checkout: () => Response = () => json({ detail: "unexpected checkout write in this test" }, 500);
 // The real provider: its bootstrap reads /auth/me once (the signed-in owner), and
 // a later /auth/me read is the card's own refreshUser({ silent: true }).
@@ -36,8 +35,8 @@ const ME = { id: "user-a", email: "owner@example.test", role: "owner", tenant_id
 // Fast polling with a deadline far beyond the test; DEADLINE is the one case that must expire.
 const SETTLE = { settlePollMs: 20, settleTimeoutMs: 5000 };
 const DEADLINE = { settlePollMs: 20, settleTimeoutMs: 100 };
-function setup(query: string, orders: unknown[] = [], failure?: string, packages: unknown[] = [], settle?: typeof SETTLE) {
-  reads = {}; ordersNow = () => orders; returnedDetail = undefined;
+function setup(query: string, orders: unknown[] = [], failure?: string, packages: unknown[] = [], settle?: typeof SETTLE, returnedDetail?: () => Response) {
+  reads = {}; ordersNow = () => orders;
   globalThis.fetch = async (input) => {
     const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
     const path = new URL(url).pathname;
@@ -278,8 +277,7 @@ test("an answer with no payment address shows a notice (forms audit B-F10)", asy
 
 test("an older paid return is confirmed even when it is absent from recent history", async () => {
   const other = { ...order, id: "00000000-0000-4000-8000-000000000505", status: "failed" };
-  setup(`topup=success&order_id=${order.id}`, [other]);
-  returnedDetail = () => json(order);
+  setup(`topup=success&order_id=${order.id}`, [other], undefined, [], undefined, () => json(order));
   await screen.findByText(PAID);
   assert.ok(await screen.findByText(`Order reference: ${order.id}`));
 });
@@ -292,8 +290,7 @@ for (const [name, detail] of [
 ] as const) {
   test(`a ${name} returned order cannot be confirmed by another paid order`, async () => {
     const other = { ...order, id: "00000000-0000-4000-8000-000000000505" };
-    setup(`topup=success&order_id=${order.id}`, [other]);
-    returnedDetail = detail;
+    setup(`topup=success&order_id=${order.id}`, [other], undefined, [], undefined, detail);
     await screen.findByText("Paid order");
     await sleep(40);
     assert.ok(count(order.id) >= 1);
