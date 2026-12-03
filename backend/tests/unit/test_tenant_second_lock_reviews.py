@@ -122,7 +122,7 @@ async def test_list_for_call_names_the_account(monkeypatch):
 
 @pytest.mark.asyncio
 async def test_submit_upsert_only_touches_a_row_of_this_account(monkeypatch):
-    row = {"id": REVIEW, "rating": 4}
+    row = {"id": REVIEW, "rating": 4, "review_tags": [], "comment": None}
     conn = Conn({"FROM calls": CALL_ROW, "INSERT INTO conversation_reviews": row})
     patch_acquire(monkeypatch, conn)
     monkeypatch.setattr(svc_module, "rewards_enabled", lambda: False)

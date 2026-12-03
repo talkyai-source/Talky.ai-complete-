@@ -18,6 +18,7 @@ def world(monkeypatch):
     w = SimpleNamespace(
         tenant=tenant, order=order, as_of=datetime.now(UTC), billing=SimpleNamespace(billing_mode="test"),
         handler_outcome="paid", status="pending", rows=[], reviews={}, reads=[], sessions=[],
+        claim_result="UPDATE 1",
     )
     w.row = {"id": order, "provider_session_id": "cs_test_demo", "price_cents": 2500,
              "currency": "GBP", "age": timedelta(minutes=62)}
@@ -36,7 +37,7 @@ def world(monkeypatch):
         async def execute(sql, *params):
             if sql == sweep.Q_CLAIM_OVERDUE:
                 assert scope == tenant and params == (order, tenant, "cs_test_demo", w.as_of)
-                return "UPDATE 1"
+                return w.claim_result
             assert scope is None
             if sql == sweep.Q_REVIEW:
                 if params[0] in w.reviews:
@@ -146,3 +147,86 @@ async def test_mismatched_tenant_response_aborts_the_transaction(monkeypatch, wo
     monkeypatch.setattr(sweep, "apply_topup_event", AsyncMock(return_value={"status": "handled", "tenant_id": str(uuid4())}))
     with pytest.raises(sweep.BillingTopupReviewRequired, match="session_order_terms_mismatch"):
         await sweep._finish(object(), world.billing, world.tenant, world.row)
+
+
+async def test_full_page_resumes_from_its_last_account(monkeypatch):
+    first_page = [{"id": uuid4()} for _ in range(500)]
+    last = uuid4()
+    fetch = AsyncMock(side_effect=[first_page, [{"id": last}]])
+
+    @asynccontextmanager
+    async def acquire(pool, tenant):
+        assert tenant is None
+        yield SimpleNamespace(fetch=fetch)
+
+    monkeypatch.setattr(sweep, "acquire_with_tenant", acquire)
+    assert await sweep._account_ids(object()) == [r["id"] for r in first_page] + [last]
+    assert [call.args for call in fetch.await_args_list] == [
+        (sweep.Q_ACCOUNTS, None, 500), (sweep.Q_ACCOUNTS, first_page[-1]["id"], 500),
+    ]
+
+
+async def test_default_service_uses_billing_configuration_before_querying_accounts(monkeypatch, world):
+    monkeypatch.setenv("STRIPE_BILLING_DISABLED", "true")
+    result = await sweep.sweep_stripe_topups(object())
+    assert result["stopped"] == "not_configured" and result["checked"] == 0
+    assert not world.reads and not world.sessions
+
+
+@pytest.mark.parametrize("discovery,reason,errors", [
+    ([], "no_accounts", 0), (sweep.DatabasePoolTimeoutError("private detail"), "accounts_unavailable", 1),
+])
+async def test_empty_inventory_is_distinct_from_failed_inventory(monkeypatch, world, caplog, discovery, reason, errors):
+    lookup = AsyncMock(return_value=discovery) if isinstance(discovery, list) else AsyncMock(side_effect=discovery)
+    monkeypatch.setattr(sweep, "_account_ids", lookup)
+    result = await run(world)
+    assert (result["stopped"], result["errors"], result["checked"]) == (reason, errors, 0)
+    assert not world.sessions and not world.reviews and "private detail" not in caplog.text
+
+
+async def test_failing_account_does_not_block_other_tenants_and_run_limit_is_global(monkeypatch, world):
+    offline, untouched = uuid4(), uuid4()
+    world.as_of = datetime.fromtimestamp(0, UTC)
+    monkeypatch.setattr(sweep, "_account_ids", AsyncMock(return_value=[offline, world.tenant, untouched]))
+    acquire = sweep.acquire_with_tenant
+    scopes = []
+
+    @asynccontextmanager
+    async def acquire_with_failure(pool, tenant):
+        scopes.append(tenant)
+        if tenant == offline:
+            raise asyncpg.InterfaceError("connection lost")
+        async with acquire(pool, tenant) as conn:
+            yield conn
+
+    monkeypatch.setattr(sweep, "acquire_with_tenant", acquire_with_failure)
+    result = await run(world, limit=1)
+    assert result["paid"] == 1 and result["account_failures"] == 1 and result["accounts"] == 2
+    assert result["stopped"] == "run_limit" and untouched not in scopes
+
+
+async def test_another_workers_overdue_claim_skips_provider_and_staff_side_effects(world):
+    world.row["age"] = timedelta(days=14)
+    world.claim_result = "UPDATE 0"
+    result = await run(world)
+    assert result["checked"] == 1 and result["errors"] == result["paid"] == result["reviews"] == 0
+    assert not world.sessions and not world.reviews
+
+
+async def test_configured_account_with_no_due_orders_finishes_normally(world):
+    world.rows = []
+    result = await run(world)
+    assert (result["accounts"], result["checked"], result["stopped"]) == (1, 0, "none")
+    assert not world.sessions and not world.reviews
+
+
+async def test_failed_staff_review_is_reported_and_retried_without_claiming_success(monkeypatch, world, caplog):
+    world.handler_outcome = "pending"
+    world.row["age"] = timedelta(hours=25)
+    record = AsyncMock(side_effect=[asyncpg.InterfaceError("private detail"), True])
+    monkeypatch.setattr(sweep, "_record_review", record)
+    first = await run(world)
+    second = await run(world)
+    assert (first["errors"], first["reviews"], first["unreachable"]) == (1, 0, 0)
+    assert second["reviews"] == 1 and record.await_count == 2 and second["errors"] == 0
+    assert "stripe_topup_sweep_review_not_recorded" in caplog.text and "private detail" not in caplog.text
