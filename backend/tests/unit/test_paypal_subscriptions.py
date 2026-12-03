@@ -106,6 +106,9 @@ class FakeConn:
             found = bool(self._live(a[0]))
         elif sql == ps._Q_HELD_EXISTS:
             found = any(r["tenant_id"] == a[0] and r["status"] in ps.HELD for r in s["subs"].values())
+        elif sql == ps._Q_PAYMENT_STATUS:
+            return next((p["status"] for p in s["payments"].values()
+                         if p["id"] == a[0] and p["tenant_id"] == a[1]), None)
         else:
             raise AssertionError(f"unexpected SQL: {sql}")
         return 1 if found else None  # SELECT 1 ... LIMIT 1

@@ -228,6 +228,10 @@ _Q_PAYMENT_REVERSE = (
     "UPDATE paypal_subscription_payments SET status = 'reversed', updated_at = NOW() "
     "WHERE id = $1::uuid AND tenant_id = $2::uuid"
 )
+_Q_PAYMENT_STATUS = (
+    "SELECT status FROM paypal_subscription_payments WHERE id = $1::uuid AND tenant_id = $2::uuid"
+)
+_DISPUTE_END_KINDS = ("dispute_kept", "dispute_lost", "dispute_unclear")
 _Q_PAYMENT_UPDATE = (
     "UPDATE paypal_subscription_payments SET status = $4, updated_at = NOW() "
     "WHERE paypal_transaction_id = $3 AND tenant_id = $1::uuid AND subscription_id = $2::uuid "
@@ -1081,12 +1085,15 @@ class PayPalSubscriptionService:
     # -- reversal ----------------------------------------------------------------
 
     async def end_for_reversal(self, *, transaction_id: str, kind: str, event_id: str) -> str:
-        if kind not in ("dispute", "reversal"):
-            raise ValueError("kind must be dispute or reversal")
+        if kind not in ("dispute", "reversal") + _DISPUTE_END_KINDS:
+            raise ValueError("kind must be dispute, reversal, dispute_kept, dispute_lost or dispute_unclear")
         async with acquire_with_tenant(self._pool, None) as conn:
             payment = await conn.fetchrow(_Q_PAYMENT_BY_TXN, transaction_id)
         if payment is None:
             return "not_ours"
+        if kind in _DISPUTE_END_KINDS:
+            return await self._dispute_closed(
+                str(payment["tenant_id"]), str(payment["subscription_id"]), str(payment["id"]), kind, event_id)
         return await self._reverse(
             str(payment["tenant_id"]), str(payment["subscription_id"]), str(payment["id"]),
             kind, event_id)
@@ -1130,6 +1137,31 @@ class PayPalSubscriptionService:
         logger.error("paypal_plan_reversal row=%s kind=%s ended=%s event=%s",
                      _short(locked["id"]), kind, ended, str(event_id)[:64])
         return "ended" if ended else "already"
+
+    async def _dispute_closed(self, tenant_id: str, subscription_id: str, payment_id: str,
+                              kind: str, event_id: str) -> str:
+        """PayPal closed a dispute on a plan payment. The plan, the account and PayPal are never changed
+        here (a cancelled PayPal subscription cannot be revived, and a reversal block and an admin
+        archive are both 'cancelled'), except a lost dispute whose payment was never reversed: it is
+        reversed now, exactly as an escalation would. 'review': one plan review row, a person decides."""
+        async with acquire_with_tenant(self._pool, tenant_id) as conn:
+            status = await conn.fetchval(_Q_PAYMENT_STATUS, payment_id, tenant_id)
+            row = await conn.fetchrow(_Q_ROW_BY_ID, subscription_id, tenant_id)
+        if row is None:
+            raise RuntimeError("paypal_plan_row_missing")  # FK makes this impossible; the webhook retries
+        reversed_before = status == "reversed"
+        if kind == "dispute_lost":
+            if reversed_before:
+                return "already"
+            return await self._reverse(tenant_id, subscription_id, payment_id, "dispute", event_id)
+        if kind == "dispute_kept":
+            if not reversed_before:
+                return "untouched"
+            await self._record_review(dict(row), "plan_dispute_kept")
+        else:
+            await self._record_review(dict(row), "plan_dispute_unclear")
+        logger.error("paypal_plan_dispute_closed row=%s kind=%s", _short(subscription_id), kind)
+        return "review"
 
     # -- sweep -----------------------------------------------------------------
 

@@ -160,6 +160,20 @@ def _escalated(resource: dict) -> bool:
     return resource.get("dispute_life_cycle_stage") in _ESCALATED_STAGES
 
 
+_KEPT_OUTCOMES = frozenset({"RESOLVED_SELLER_FAVOUR", "CANCELED_BY_BUYER"})  # the money stayed with us
+_LOST_OUTCOMES = frozenset({"RESOLVED_BUYER_FAVOUR"})  # the customer got the money back
+
+
+def _resolved_outcome(resource: dict) -> str | None:
+    """Outcome code of a closed dispute, or None when absent or the body is not a closed dispute.
+    Values: PayPal's public Disputes documentation (not observed here). Anything else is not guessed."""
+    if resource.get("status") not in (None, "RESOLVED"):
+        return None
+    outcome = resource.get("dispute_outcome")
+    code = outcome.get("outcome_code") if isinstance(outcome, dict) else None
+    return code if isinstance(code, str) else None
+
+
 async def _reverse_dispute(
     service, plans, event_id: str, resource: dict
 ) -> tuple[str, str | None, str | None]:
@@ -181,6 +195,50 @@ async def _reverse_dispute(
         )
         results.append("ignored" if plan_answer == "not_ours" else "completed")
     return _worst(results), "dispute_created" if results else "no_transactions", None
+
+
+async def _close_dispute(
+    service, plans, event_id: str, resource: dict, *, kept: bool
+) -> tuple[str, str | None, str | None]:
+    """A dispute PayPal closed. kept: give back what its reversal took. Lost: reverse now if it never was.
+    Same ledger keys as _reverse_dispute, so each step happens once whatever order the events arrive in."""
+    dispute = _clip(resource.get("dispute_id"), 64) or event_id
+    escalated = resource.get("dispute_life_cycle_stage") in _ESCALATED_STAGES
+    answers: list[str] = []
+    for capture_id in _seller_transactions(resource):
+        if not _CAPTURE_ID.match(capture_id):
+            continue
+        reversal_key = f"paypal:dispute:{dispute}:{capture_id}"
+        if kept:
+            answer = await service.reverse_capture(
+                capture_id=capture_id, kind="dispute_kept",
+                reversal_event_id=reversal_key,
+                event_id=f"paypal:dispute-kept:{dispute}:{capture_id}",
+                claim_event_id=reversal_key if escalated else None,
+            )
+        else:
+            answer = await service.reverse_capture(
+                capture_id=capture_id, kind="dispute", event_id=reversal_key)
+        if answer == "unknown":
+            answer = await plans.end_for_reversal(
+                transaction_id=capture_id, kind="dispute_kept" if kept else "dispute_lost",
+                event_id=f"paypal:plan-dispute:{dispute}:{capture_id}",
+            )
+        answers.append(answer)
+    if not answers:
+        return "ignored", "no_transactions", None
+    ours = [a for a in answers if a != "not_ours"]
+    if not ours:
+        return "ignored", "not_our_order", None
+    if "review" in ours:
+        if kept:
+            return "needs_review", "dispute_closed_review", None
+        return "needs_review", "dispute_closed_lost", None
+    if not kept:
+        return "completed", "dispute_closed_lost", None
+    if "restored" in ours:
+        return "completed", "dispute_closed_restored", None
+    return "completed", "dispute_closed_nothing_taken", None
 
 
 async def _dispatch(
@@ -289,10 +347,19 @@ async def _dispatch(
         state, detail, our_id = await _reverse_dispute(service, plans, event_id, resource)
         return state, "dispute_escalated" if detail == "dispute_created" else detail, our_id
 
+    if event_type == "CUSTOMER.DISPUTE.RESOLVED":
+        outcome = _resolved_outcome(resource)
+        if outcome in _KEPT_OUTCOMES:
+            return await _close_dispute(service, plans, event_id, resource, kept=True)
+        if outcome in _LOST_OUTCOMES and resource.get("dispute_life_cycle_stage") in _ESCALATED_STAGES:
+            return await _close_dispute(service, plans, event_id, resource, kept=False)
+        # WITH_PAYOUT, a deprecated or unknown code, none, or a body that is not closed: the review below.
+
     if event_type in (
         "CUSTOMER.DISPUTE.CREATED", "CUSTOMER.DISPUTE.UPDATED", "CUSTOMER.DISPUTE.RESOLVED"
     ):
-        # An inquiry (money still ours) or a later update: minutes never change
+        # An inquiry (money still ours), a later update, or a dispute PayPal closed with an outcome
+        # we cannot act on, or closed for the customer before it escalated: minutes never change
         # automatically here; a person decides.
         for capture_id in _seller_transactions(resource):
             async with acquire_with_tenant(pool, None) as conn:
@@ -302,9 +369,19 @@ async def _dispatch(
                     capture_id,
                 )
             if row is not None:
+                if event_type == "CUSTOMER.DISPUTE.RESOLVED":
+                    return "needs_review", "dispute_closed_unclear", str(row["id"])
                 detail = "dispute_inquiry" if event_type == "CUSTOMER.DISPUTE.CREATED" else "dispute_update"
                 return "needs_review", detail, str(row["id"])
             if await plans.owns_transaction(capture_id):
+                if event_type == "CUSTOMER.DISPUTE.RESOLVED":
+                    # The receipt cannot name the plan's account: a plan review row does.
+                    dispute = _clip(resource.get("dispute_id"), 64) or event_id
+                    await plans.end_for_reversal(
+                        transaction_id=capture_id, kind="dispute_unclear",
+                        event_id=f"paypal:plan-dispute:{dispute}:{capture_id}",
+                    )
+                    return "needs_review", "dispute_closed_unclear", None
                 # A plan payment: the plan is ended only past the inquiry stage.
                 detail = "dispute_inquiry" if event_type == "CUSTOMER.DISPUTE.CREATED" else "dispute_update"
                 return "needs_review", detail, None
