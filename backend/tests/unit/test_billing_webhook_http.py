@@ -108,7 +108,7 @@ async def test_signed_delivery_passes_the_full_application_middleware_without_au
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("case", ["missing", "wrong_secret", "tampered_body", "expired", "malformed", "v0_only"])
-async def test_invalid_signature_never_reaches_processing(signed_app, case):
+async def test_invalid_signature_never_reaches_processing(signed_app, case, caplog):
     app, process, provider = signed_app
     body = event_bytes()
     sig = signature(body)
@@ -126,16 +126,20 @@ async def test_invalid_signature_never_reaches_processing(signed_app, case):
         sig = sig.replace("v1=", "v0=")
     response = await post(app, body, sig)
     assert response.status_code == 400
+    markers = [record.getMessage() for record in caplog.records if "stripe_webhook_rejected" in record.getMessage()]
+    expected = "stripe_webhook_rejected reason=signature endpoint=/api/v1/billing/webhooks mode=test"
+    assert markers == ([] if case == "missing" else [expected])
     process.assert_not_awaited()
     provider.assert_not_awaited()
 
 
 @pytest.mark.asyncio
-async def test_signed_invalid_json_is_rejected_before_processing(signed_app):
+async def test_signed_invalid_json_is_rejected_before_processing(signed_app, caplog):
     app, process, _ = signed_app
     body = b'{"malformed":'
     response = await post(app, body, signature(body))
     assert response.status_code == 400
+    assert "stripe_webhook_rejected reason=payload endpoint=/api/v1/billing/webhooks mode=test" in caplog.messages
     process.assert_not_awaited()
 
 

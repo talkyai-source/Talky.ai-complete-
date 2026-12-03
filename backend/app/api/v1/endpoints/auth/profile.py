@@ -143,7 +143,7 @@ async def get_me(
             raise
         # A disconnect can surface on release. Both required reads already completed.
         logger.warning("privacy_notice_read_failed type=%s", type(exc).__name__)
-        notice_versions = []
+        notice_versions = None
 
     tenant_id = str(row["tenant_id"]) if row and row["tenant_id"] else None
     partner_id = str(row["partner_id"]) if row and row["partner_id"] else None
@@ -170,7 +170,8 @@ async def get_me(
 
     return MeResponse(
         **legal_status,
-        privacy_notice_dismissed_versions=notice_versions,
+        privacy_notice_dismissed_versions=notice_versions or [],
+        privacy_notice_dismissals_available=notice_versions is not None,
         id=current_user.id,
         email=current_user.email,
         name=current_user.name,

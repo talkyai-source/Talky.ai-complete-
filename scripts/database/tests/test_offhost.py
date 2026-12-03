@@ -120,6 +120,21 @@ def test_unconfigured_destination_never_reads_data_key_or_starts_transport(mod, 
     assert list(tmp_path.iterdir()) == []
 
 
+def test_missing_required_documents_are_reported_while_database_remains_restorable(mod, fixture, tmp_path):
+    config = fixture[0]
+    dump = config["dump"]
+    checksum = Path(str(dump) + ".sha256")
+    checksum.write_text(checksum.read_text() + f"# number-request-documents-required {mod.digest(dump)}\n")
+    receipt = publish(mod, fixture)
+    assert receipt["uploaded"] and receipt["number_request_documents"] == "required_missing"
+    health = mod.remote_health(config["destination"], expected_source=SOURCE, expected_fstype=FSTYPE, now=NOW)
+    assert health["number_request_documents"] == "required_missing"
+    restored = tmp_path / "restore-db"
+    result = mod.restore_payload(config["destination"] / dump.stem, restored, config["passphrase_file"])
+    assert result["number_request_documents"] == "required_missing"
+    assert (restored / "database.dump").read_bytes() == dump.read_bytes()
+
+
 def test_database_and_all_recordings_share_one_encrypted_payload(mod, fixture, tmp_path):
     result = publish(mod, fixture)
     bundle = fixture[0]["destination"] / fixture[0]["dump"].stem

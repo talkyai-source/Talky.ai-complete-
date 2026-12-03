@@ -535,6 +535,17 @@ async def _apply_dispute(conn, billing, event_type, data, source_reference):
     if not charge_id:
         raise BillingStateReviewRequired("dispute_charge_missing")
     charge = await _current(billing, "Charge", charge_id)
+    if (event_type != "charge.dispute.created" and dispute.get("status") in _MONEY_DISPUTE_STATUSES
+            and _id(charge.get("payment_intent"))):
+        # A chargeback on a minute bundle can first show here: an inquiry that escalated on the same
+        # dispute (updated / funds_withdrawn), or a lost close whose earlier notices took nothing back.
+        # The bundle handler takes the minutes back at most once per order (TopupService.reverse) and
+        # answers "ignored" for a payment that is not a bundle. charge.dispute.created already went
+        # through it (BillingService._apply_webhook_event).
+        from app.domain.services.billing_topup_events import apply_topup_event  # lazy, as elsewhere here
+        bundle = await apply_topup_event(conn, billing, event_type, data, source_reference)
+        if bundle["status"] != "ignored":
+            return bundle
     if event_type == "charge.dispute.closed":
         payment_id = _id(charge.get("payment_intent"))
         if dispute.get("status") == "won" and payment_id:
@@ -560,8 +571,8 @@ async def _apply_dispute(conn, billing, event_type, data, source_reference):
     if recorded is None:
         raise BillingStateReviewRequired("disputed_subscription_unrecorded")
     current = _object(_object(recorded["metadata"]).get("dispute"))
-    if event_type in _DISPUTE_OPENING_EVENTS:
-        if event_type != "charge.dispute.created" and current.get("id") == dispute["id"]:
+    if event_type in _DISPUTE_OPENING_EVENTS and dispute.get("status") != "lost":
+        if current.get("id") == dispute["id"]:
             # Already stored (open, or already finished): an update never reopens it.
             return _result("ignored", tenant_id, reason="dispute_already_recorded")
         await conn.execute(
@@ -575,8 +586,10 @@ async def _apply_dispute(conn, billing, event_type, data, source_reference):
                            sorted(CANCELLED_STATUSES))
         return _result("handled", tenant_id, reason="subscription_dispute_suspended")
     final_status = dispute.get("status")
-    if final_status not in {"won", "warning_closed"}:
-        # Lost (or any other non-won final status): suspend and record it.
+    if final_status not in {"lost", "won", "warning_closed"}:
+        raise BillingStateReviewRequired("dispute_status_unconfirmed")
+    if final_status == "lost":
+        # Stripe confirmed a loss, even if its closing notice arrived out of order.
         # No existing result kind both commits and flags the receipt (review
         # and reconciliation both roll the transaction back), so commit.
         # An inquiry that escalated to a chargeback was never stored open: it

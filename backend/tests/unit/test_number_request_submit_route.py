@@ -493,6 +493,47 @@ async def test_429_on_the_eleventh_request(env, monkeypatch, elapsed, expected_w
     assert error["message"] == f"You have sent too many requests. Please try again in {wording}."
 
 
+async def test_two_api_workers_share_the_hourly_budget_before_upload(env, monkeypatch):
+    import asyncio
+
+    import fakeredis.aioredis
+
+    from app.core.security.auth_abuse import budget_key
+
+    server = fakeredis.FakeServer()
+    first = fakeredis.aioredis.FakeRedis(server=server)
+    second = fakeredis.aioredis.FakeRedis(server=server)
+    clients = iter([first, second] * 6)
+    monkeypatch.setenv("ENVIRONMENT", "production")
+    monkeypatch.setattr(route, "get_container", lambda: SimpleNamespace(redis=next(clients)))
+    try:
+        # Invalid keys stop before file I/O, but every attempt is admitted by the same pre-body limit.
+        apps = [make_app(), make_app()]
+        responses = await asyncio.gather(*(post(apps[i % 2], key=None) for i in range(11)))
+        assert sorted(r.status_code for r in responses) == [400] * 10 + [429]
+        denied = next(r for r in responses if r.status_code == 429)
+        assert denied.json()["error"]["message"] == "You have sent too many requests. Please try again in about 1 hour."
+        assert 3598 <= int(denied.headers["Retry-After"]) <= 3600
+        key = budget_key("number-request-submission", str(USER_ID))
+        await first.expire(key, 600)
+        denied = await post(apps[0], key=None)
+        assert denied.json()["error"]["details"]["retry_after_seconds"] in {599, 600}
+        assert not env.db.requests
+    finally:
+        await first.aclose()
+        await second.aclose()
+
+
+async def test_missing_production_rate_store_refuses_before_accepted_upload(env, monkeypatch):
+    monkeypatch.setenv("ENVIRONMENT", "production")
+    monkeypatch.setattr(route, "get_container", lambda: SimpleNamespace(redis=None))
+    response = await post(make_app())
+    assert response.status_code == 503
+    assert response.json()["error"]["message"] == "Your request could not be sent. Please try again."
+    assert not env.db.requests
+    assert not os.path.exists(env.root)
+
+
 @pytest.mark.parametrize("seconds,words", [
     (0, "less than a minute"), (59, "less than a minute"),
     (60, "about 1 minute"), (90, "about 2 minutes"),

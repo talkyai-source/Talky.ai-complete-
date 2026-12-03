@@ -82,7 +82,7 @@ def test_no_route_anywhere_is_bound_to_a_private_helper():
         (feedback_router, {"submit_call_feedback", "get_call_feedback",
                            "retry_call_feedback_transcription",
                            "get_call_feedback_audio"}),
-        (reviews_router, {"submit_review", "get_my_review", "list_call_reviews",
+        (reviews_router, {"submit_review", "rate_review", "get_my_review", "list_call_reviews",
                           "get_review_options", "get_reward_balance"}),
         (reviews_admin_router, {"list_reviews", "summarise_reviews"}),
     ],

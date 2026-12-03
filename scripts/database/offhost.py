@@ -26,6 +26,7 @@ import tempfile
 from datetime import datetime, timezone
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+from number_request_backup import checksum_record  # noqa: E402
 from recovery import Gpg, RecoveryError, digest, sync_file, write_json_new  # noqa: E402
 
 DUMP = re.compile(r"talky-(\d{8}T\d{6}Z)\.dump\Z")
@@ -91,14 +92,15 @@ def _flat(dump):
     sidecar = _path(Path(str(dump) + ".sha256"))
     if sidecar.stat().st_size > 8192:
         raise RecoveryError("dump checksum sidecar is invalid")
-    parts = sidecar.read_text(encoding="utf-8").strip().split(maxsplit=1)
+    record, required = checksum_record(sidecar.read_text(encoding="utf-8"))
+    parts = record.split(maxsplit=1)
     if (len(parts) != 2 or not HEX.fullmatch(parts[0])
             or parts[1].lstrip("*") not in {str(dump), dump.as_posix(), dump.name}):
         raise RecoveryError("dump checksum sidecar does not identify this dump")
     size = dump.stat().st_size
     if size <= 0 or digest(dump) != parts[0]:
         raise RecoveryError("local dump failed checksum verification")
-    return {"snapshot_time": stamp.isoformat(), "bytes": size, "sha256": parts[0]}
+    return {"snapshot_time": stamp.isoformat(), "bytes": size, "sha256": parts[0], "documents_required": required}
 
 
 def local_health(root, maximum_age_hours=26, now=None):
@@ -175,6 +177,9 @@ def _signature(path):
 def _payload(dump, recordings, archive, snapshot):
     recordings = _path(recordings, directory=True)
     files = [("database.dump", _path(dump))]
+    companion = Path(dump).with_name(Path(dump).name + ".documents.tar")
+    if companion.exists():
+        files.append(("number-request-documents.tar", _path(companion)))
     directories = {}
     captured = {}
     def walk_failed(error):
@@ -224,7 +229,7 @@ def _payload(dump, recordings, archive, snapshot):
         info = _path(path, directory=True).stat()
         if (info.st_ino, info.st_mtime_ns, info.st_ctime_ns) != signature:
             raise RecoveryError("recording inventory changed during capture; quiesce writers and retry")
-    return len(files) - 1
+    return sum(name.startswith("recordings/") for name, _ in files), "number-request-documents.tar" in manifest["files"]
 
 
 def publish(*, dump, recordings, destination=None, passphrase_file=None,
@@ -250,7 +255,8 @@ def publish(*, dump, recordings, destination=None, passphrase_file=None,
         staging = Path(tempfile.mkdtemp(prefix=".talky-offhost-", dir=destination))
         with tempfile.TemporaryDirectory(prefix=".talky-payload-", dir=Path(dump).parent) as temporary:
             payload = Path(temporary) / "payload.tar"
-            count = _payload(dump, recordings, payload, snapshot)
+            count, has_documents = _payload(dump, recordings, payload, snapshot)
+            coverage = "included" if has_documents else ("required_missing" if snapshot["documents_required"] else "unrecorded")
             plaintext_hash, plaintext_size = digest(payload), payload.stat().st_size
             encrypted = staging / "payload.tar.gpg"
             cipher.encrypt(payload, encrypted)
@@ -259,6 +265,7 @@ def publish(*, dump, recordings, destination=None, passphrase_file=None,
             receipt = {"format": 1, "status": "remote_verified", "encrypted": True,
                        "snapshot_time": snapshot["snapshot_time"], "published_at": _now(now).isoformat(),
                        "recording_files": count, "database_sha256": snapshot["sha256"],
+                       "number_request_documents": coverage,
                        "payload_sha256": plaintext_hash, "payload_bytes": plaintext_size,
                        "ciphertext_sha256": digest(encrypted), "ciphertext_bytes": encrypted.stat().st_size,
                        "mount_fingerprint": identity}
@@ -332,7 +339,7 @@ def restore_payload(bundle, destination, passphrase_file):
                     path = PurePosixPath(name)
                     if (not member.isfile() or name in names or not name or "\\" in name or ":" in name
                             or path.is_absolute() or ".." in path.parts
-                            or str(path) != name or name not in {"database.dump", "manifest.json"}
+                            or str(path) != name or name not in {"database.dump", "manifest.json", "number-request-documents.tar"}
                             and not name.startswith("recordings/")):
                         raise RecoveryError("restored archive contains an unsafe or unexpected member")
                     names.add(name)
@@ -356,7 +363,8 @@ def restore_payload(bundle, destination, passphrase_file):
                         expected = manifest["files"][member.name]
                         if target.stat().st_size != expected["bytes"] or digest(target) != expected["sha256"]:
                             raise RecoveryError("restored member failed manifest verification")
-            return {"status": "payload_restored", "files": len(members) - 1}
+            return {"status": "payload_restored", "files": len(members) - 1,
+                    "number_request_documents": receipt.get("number_request_documents", "unrecorded")}
     except Exception as exc:
         if created:
             shutil.rmtree(destination)
@@ -400,6 +408,8 @@ def main(argv=None):
         else:
             result = restore_payload(args.bundle, args.destination, args.passphrase_file)
         print(json.dumps(result, sort_keys=True))
+        if args.command in {"publish", "health"} and result.get("remote", result).get("number_request_documents") == "required_missing":
+            return 1
         return 0
     except (RecoveryError, OSError, ValueError, TypeError):
         print("OFFHOST FAILED: verify configured mount, private key, input integrity and capacity.", file=sys.stderr)

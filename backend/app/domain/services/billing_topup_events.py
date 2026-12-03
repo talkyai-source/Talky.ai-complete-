@@ -15,6 +15,13 @@ def _id(value):
     return value.get("id") if hasattr(value, "get") else value
 
 
+_DISPUTE_EVENTS = frozenset({"charge.dispute.created", "charge.dispute.updated",
+                             "charge.dispute.funds_withdrawn", "charge.dispute.closed"})
+# A real chargeback (money taken or lost); warning_* is an inquiry. Same set as
+# billing_state_events._MONEY_DISPUTE_STATUSES.
+_MONEY_DISPUTE_STATUSES = frozenset({"needs_response", "under_review", "lost"})
+
+
 def _review(reason, tenant_id=None):
     raise BillingTopupReviewRequired(reason, tenant_id)
 
@@ -53,7 +60,7 @@ async def _retrieve(billing, resource, identity):
 async def _current_reversal(billing, event_type, identity):
     dispute = None
     charge_id = identity
-    if event_type == "charge.dispute.created":
+    if event_type in _DISPUTE_EVENTS:
         dispute = await _retrieve(billing, "Dispute", identity)
         if dispute.get("id") != identity:
             _review("dispute_identity_mismatch")
@@ -92,7 +99,7 @@ def _receipt(order, session):
 
 
 async def apply_topup_event(conn, billing, event_type, data, event_id):
-    """Caller owns the transaction and durable signed-event receipt.
+    """Caller owns the transaction and supplies a receipt or repair-pass identity.
 
     Read failures propagate for retry; conflicting evidence raises review before
     any ledger mutation. No email or external financial write occurs here.
@@ -109,7 +116,7 @@ async def apply_topup_event(conn, billing, event_type, data, event_id):
         "checkout.session.async_payment_failed",
         "checkout.session.expired",
     }
-    reversal = event_type in {"charge.refunded", "charge.dispute.created"}
+    reversal = event_type == "charge.refunded" or event_type in _DISPUTE_EVENTS
     if not session_event and not reversal:
         return _result("ignored")
     payment_id = _id(data.get("payment_intent"))
@@ -167,6 +174,12 @@ async def apply_topup_event(conn, billing, event_type, data, event_id):
             _review("charge_payment_mismatch")
         if dispute is not None and _id(dispute.get("payment_intent")) not in {None, payment_id}:
             _review("dispute_identity_mismatch")
+        if (dispute is not None and event_type != "charge.dispute.created"
+                and dispute.get("status") not in _MONEY_DISPUTE_STATUSES):
+            # A later notice that is not (or no longer) a chargeback: an inquiry, a won dispute or a
+            # closed inquiry. Nothing is taken back here; billing_state_events gives a won dispute's
+            # minutes back (TopupService.reinstate_dispute).
+            return _result("ignored")
         metadata = None
 
     payment = None

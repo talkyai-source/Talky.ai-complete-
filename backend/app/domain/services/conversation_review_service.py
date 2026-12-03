@@ -235,6 +235,7 @@ class ConversationReviewService:
         rating: Any,
         tags: Sequence[str] | None = None,
         comment: str | None = None,
+        rating_only: bool = False,
     ) -> dict[str, Any]:
         """Create this user's review, or update it if they already left one.
 
@@ -257,8 +258,8 @@ class ConversationReviewService:
                 ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
                 ON CONFLICT (call_id, user_id) DO UPDATE
                    SET rating = EXCLUDED.rating,
-                       review_tags = EXCLUDED.review_tags,
-                       comment = EXCLUDED.comment,
+                       review_tags = CASE WHEN $11 THEN conversation_reviews.review_tags ELSE EXCLUDED.review_tags END,
+                       comment = CASE WHEN $11 THEN conversation_reviews.comment ELSE EXCLUDED.comment END,
                        updated_at = NOW()
                  WHERE conversation_reviews.tenant_id = $1
                 RETURNING {_COLUMNS}
@@ -267,6 +268,7 @@ class ConversationReviewService:
                 call["campaign_id"], self._uuid(user_id),
                 clean_rating, clean_tags, clean_comment,
                 call["prompt_template"], call["prompt_version"], call["prompt_hash"],
+                rating_only,
             )
 
         if row is None:
@@ -285,8 +287,8 @@ class ConversationReviewService:
             user_id=user_id,
             review_id=str(review["id"]),
             rating=clean_rating,
-            tags=clean_tags,
-            comment=clean_comment,
+            tags=review["review_tags"],
+            comment=review["comment"],
         )
         return review
 

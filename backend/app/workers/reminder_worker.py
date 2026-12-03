@@ -61,6 +61,8 @@ class ReminderWorker:
     BATCH_SIZE = 50  # Max reminders to process per scan
     PAYPAL_TOPUP_SWEEP_SECONDS = 300.0
     PAYPAL_TOPUP_SWEEP_TIMEOUT = 240.0
+    STRIPE_REPAIR_SECONDS = 300.0
+    STRIPE_REPAIR_TIMEOUT = 240.0
 
     # Retry configuration
     MAX_RETRIES = 3
@@ -139,6 +141,8 @@ class ReminderWorker:
         topup_usage_task = asyncio.create_task(self._topup_usage_loop())
         paypal_plans_task = asyncio.create_task(self._paypal_plans_loop())
         paypal_topups_task = asyncio.create_task(self._paypal_topups_loop())
+        stripe_topups_task = asyncio.create_task(self._stripe_topups_loop())
+        stripe_disputes_task = asyncio.create_task(self._stripe_plan_disputes_loop())
         connector_refresh_task = asyncio.create_task(self._connector_refresh_loop())
         campaign_alert_task = asyncio.create_task(self._campaign_alert_loop())
 
@@ -198,6 +202,9 @@ class ReminderWorker:
             except (asyncio.CancelledError, Exception):
                 pass
             topup_usage_task.cancel()
+            stripe_topups_task.cancel()
+            stripe_disputes_task.cancel()
+            await asyncio.gather(stripe_topups_task, stripe_disputes_task, return_exceptions=True)
             try:
                 await topup_usage_task
             except (asyncio.CancelledError, Exception):
@@ -319,6 +326,37 @@ class ReminderWorker:
             except Exception as exc:
                 logger.warning("PayPal bundles sweep failed: %s", type(exc).__name__)
             await asyncio.sleep(max(1.0, self.PAYPAL_TOPUP_SWEEP_SECONDS - (time.monotonic() - started)))
+
+    async def _stripe_topups_loop(self):
+        from app.domain.services.stripe_topup_sweep import sweep_stripe_topups
+        await self._stripe_repair_loop(sweep_stripe_topups, "Card bundles sweep")
+
+    async def _stripe_plan_disputes_loop(self):
+        from app.domain.services.stripe_plan_disputes import stop_disputed_plans
+        await self._stripe_repair_loop(stop_disputed_plans, "Card plan disputes pass")
+
+    async def _stripe_repair_loop(self, repair, label):
+        """Repair existing payments in the configured mode, including when new purchases are off."""
+        from app.core.postgres_adapter import PostgresClient
+        from app.domain.services.billing_service import BillingService
+
+        billing = None
+        passes = 0
+        while self.running:
+            started = time.monotonic()
+            try:
+                if billing is None:
+                    billing = BillingService(PostgresClient(self._db_pool))
+                if billing.billing_mode in {"live", "test"}:
+                    result = await asyncio.wait_for(
+                        repair(self._db_pool, billing=billing), timeout=self.STRIPE_REPAIR_TIMEOUT,
+                    )
+                    if passes % 12 == 0 or result.get("checked") or result.get("account_failures"):
+                        logger.info("%s alive: %s", label, result)
+                    passes += 1
+            except Exception as exc:
+                logger.warning("%s failed: %s", label, type(exc).__name__)
+            await asyncio.sleep(max(1.0, self.STRIPE_REPAIR_SECONDS - (time.monotonic() - started)))
 
     async def _voice_callback_loop(self):
         from app.services.voice_callback_service import drain_voice_callbacks

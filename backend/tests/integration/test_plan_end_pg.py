@@ -119,6 +119,7 @@ async def _dispute(fixture, invoice, session, status="needs_response"):
         "id": charge_id, "object": "charge", "livemode": False, "invoice": invoice["id"],
         "customer": session["customer"], "payment_intent": payment_id, "currency": "usd",
     }, "sk_test_synthetic")
+    fixture.objects[("PaymentIntent", payment_id)] = {"id": payment_id, "livemode": False, "metadata": {}}
     dispute = {"id": dispute_id, "object": "dispute", "livemode": False, "charge": charge_id,
                "payment_intent": payment_id, "status": status}
     fixture.objects[("Dispute", dispute_id)] = stripe.Dispute.construct_from(dispute, "sk_test_synthetic")

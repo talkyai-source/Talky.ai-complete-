@@ -63,6 +63,12 @@ _SENTENCES = {
         f"{_n(ev, 0)} {_plural(_n(ev, 0), 'payment needs', 'payments need')} a review. "
         f"{_n(ev, 1)} {_plural(_n(ev, 1), 'payment has', 'payments have')} been stuck for more than 6 hours."
         if status == "alert" else "The payment records could not be checked."),
+    "card_payments": lambda status, ev: (
+        f"Card bundles unfinished after 26 hours: {_n(ev, 0)}. "
+        f"Card plan checkouts awaiting confirmation: {_n(ev, 1)}. "
+        f"Card bundles credited by the repair job in the past 24 hours: {_n(ev, 2)}. "
+        "Check Stripe webhook delivery and the signing secret."
+        if status == "alert" else "The card payments could not be checked."),
     "units": lambda status, ev: (
         f"These scheduled jobs failed: {', '.join(ev.split('+'))}."
         if status == "alert" and ev else "Some scheduled jobs have failed."),

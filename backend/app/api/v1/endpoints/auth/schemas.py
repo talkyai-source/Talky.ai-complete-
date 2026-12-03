@@ -100,6 +100,9 @@ class MeResponse(BaseModel):
     terms_version: Optional[str] = None
     privacy_version: Optional[str] = None
     privacy_notice_dismissed_versions: list[str] = Field(default_factory=list)
+    privacy_notice_dismissals_available: bool = Field(
+        default=False, description="True when this response includes a successful read of the person's dismissal history."
+    )
     minutes_remaining: Optional[int] = None
     minutes_state: Literal["known", "unlimited", "unavailable"] = "unavailable"
 

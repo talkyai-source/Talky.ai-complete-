@@ -21,6 +21,7 @@ from tests.unit.test_legal_acceptance_gate import TENANT, USER, gate  # noqa: F4
 DISMISS = "/api/v1/auth/privacy-notice/dismiss"
 ME = "/api/v1/auth/me"
 FIELD = "privacy_notice_dismissed_versions"
+AVAILABLE = "privacy_notice_dismissals_available"
 VERSION = "2026-12-23"
 STAMP = datetime(2026, 12, 11, 17, 27, tzinfo=timezone.utc)
 
@@ -117,10 +118,12 @@ async def test_me_lists_the_newest_20_versions_in_order(notice, count):
     response = await call(notice, "GET", ME)
     assert response.status_code == 200, response.text
     assert response.json()[FIELD] == versions[-20:]
+    assert response.json()[AVAILABLE] is True
 
 
 async def test_me_recovers_only_the_notice_query_failure(notice, caplog):
     expected = (await call(notice, "GET", ME)).json()
+    expected[AVAILABLE] = False
     notice.db.broken_read = True
     response = await call(notice, "GET", ME)
     assert response.status_code == 200, response.text
@@ -128,6 +131,8 @@ async def test_me_recovers_only_the_notice_query_failure(notice, caplog):
     warnings = [r.getMessage() for r in caplog.records if r.levelno >= logging.WARNING]
     assert len(warnings) == 1 and "RuntimeError" in warnings[0]
     assert "private read detail" not in caplog.text
+    notice.db.broken_read = False
+    assert (await call(notice, "GET", ME)).json()[AVAILABLE] is True
 
 
 async def test_me_recovers_if_connection_drops_during_notice_read_and_release(notice, monkeypatch, caplog):
@@ -135,6 +140,7 @@ async def test_me_recovers_if_connection_drops_during_notice_read_and_release(no
     expected = (await call(notice, "GET", ME)).json()
     assert expected[FIELD] == [VERSION]
     expected[FIELD] = []
+    expected[AVAILABLE] = False
     events = []
     original_read = notice.db.fetchrow
 

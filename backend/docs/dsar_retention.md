@@ -35,6 +35,38 @@ venv/bin/python scripts/dsar.py export --tenant "$TENANT_ID" --actor "$ACTOR_ID"
 
 The phone/email above are synthetic examples. There is no `erase` command or `--apply` option. A successful CLI exit means the requested preview/archive was produced; inspect its completeness fields.
 
+## Account-holder privacy notice records
+
+Migration `0110_privacy_notice` keys both tables by profile UUID and policy version.
+Each row also has its own UUID. Neither table stores an email address or message body.
+
+| Table | Data held |
+| --- | --- |
+| `privacy_notice_dismissals` | The policy version the person dismissed and the time they dismissed it. |
+| `privacy_notice_emails` | The policy version, delivery outcome (`sent`, `failed` or `skipped`), last update time and, for a confirmed send, the sent time. A failed outcome can include an unconfirmed delivery. |
+
+Both `user_id` foreign keys reference `user_profiles.id` with `ON DELETE CASCADE`.
+The staff route `DELETE /api/v1/admin/users/{user_id}` removes both sets of rows
+when its receipt reports `deleted`. When other references block deletion, the
+route rolls back the attempted delete and reports `deactivated`: the profile
+and its notice records remain. Removing a tenant member through
+`DELETE /api/v1/rbac/tenant-users/{tenant_user_id}` marks the membership removed and
+retains the profile. Changing account status or a person's home membership
+also keeps the history. The profile's tenant foreign key does not cascade a
+tenant deletion to the profile.
+
+The staff route is the application's profile hard-delete path. The DSAR API
+and CLI offer preview and export only. Their tenant/phone/email operational
+registry excludes these person-level notice records, as does the retention
+worker. The support bot escalates a privacy or data-deletion request to staff.
+For an account-holder request, have the authorized operator verify
+the profile identity and include both notice histories in a separate review.
+A preview, export, deactivation or membership removal is insufficient evidence
+of erasure. For a completed profile deletion, the existing loopback PostgreSQL
+test `tests/integration/test_privacy_notice_pg.py` checks that both histories
+are gone and a second person's histories survive. Backup expiry, delivered
+mail and separately retained audit receipts have their own handling.
+
 ## Retention subset and proposed windows
 
 The worker's fixed table registry is `call_events`, `call_legs`, `stream_events`, `transcripts`, `conversations` and `call_guard_decisions`. Counts/deletes bind the tenant and one fixed UTC cutoff. Optional absent tables are reported/skipped. Missing hold schema prevents unchecked apply. Each delete transaction takes the same tenant hold lock used by compliance-hold creation, then rechecks the hold; a hold created after counting still prevents deletion.

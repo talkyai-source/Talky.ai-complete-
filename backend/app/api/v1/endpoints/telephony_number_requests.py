@@ -28,7 +28,10 @@ from pydantic import BaseModel
 
 from app.api.v1.dependencies import CurrentUser, get_current_user, get_db_pool
 from app.api.v1.endpoints.auth import limiter
+from app.core.container import get_container, redis_required
 from app.core.errors import ApiError
+from app.core.retry_wait import wait_words
+from app.core.security.auth_abuse import budget_key, claim_budget
 from app.core.security.rbac import normalize_role
 from app.domain.services.number_requests import config, errors, service
 from app.domain.services.number_requests.intake import SubmissionReader
@@ -72,6 +75,30 @@ def _user_key(request: Request) -> str:
     if uid:
         return f"number-requests-user:{uid}"
     return f"number-requests-ip:{request.client.host if request.client else 'unknown'}"
+
+
+async def _claim_shared_submission(user_id: str) -> None:
+    """Both production API units use the same Redis window before reading files."""
+    key = budget_key("number-request-submission", user_id)
+    try:
+        redis = get_container().redis
+        admitted = await claim_budget(redis, key, limit=config.MAX_SUBMISSIONS_PER_HOUR, seconds=3600)
+    except Exception as exc:
+        logger.warning("number_request_rate_store_unavailable error=%s", type(exc).__name__)
+        raise ApiError(code="service_unavailable", status=503,
+                       message="Your request could not be sent. Please try again.",
+                       headers={"Retry-After": "30"}) from None
+    if admitted:
+        return
+    try:
+        ttl = int(await redis.ttl(key))
+        retry = 3600 if ttl == -1 else max(1, ttl)
+    except Exception:
+        retry = 3600
+    raise ApiError(code="rate_limited", status=429,
+                   message=f"You have sent too many requests. Please try again in {wait_words(retry)}.",
+                   details={"limit": f"{config.MAX_SUBMISSIONS_PER_HOUR} per 1 hour", "retry_after_seconds": retry},
+                   headers={"Retry-After": str(retry)})
 
 
 def _require_member(current_user: CurrentUser = Depends(get_current_user)) -> None:
@@ -159,13 +186,15 @@ _FILE_FIELDS = {
     response_model=NumberRequestOut,
     openapi_extra={"requestBody": {"required": True, "content": {"multipart/form-data": {"schema": _FILE_FIELDS}}}},
 )
-@limiter.limit(config.SUBMISSIONS_PER_USER, key_func=_user_key)
+@limiter.limit(config.SUBMISSIONS_PER_USER, key_func=_user_key, exempt_when=redis_required)
 async def submit_number_request(
     request: Request,
     current_user: CurrentUser = Depends(get_current_user),
     _member: None = Depends(_require_member),
     pool: asyncpg.Pool = Depends(get_db_pool),
 ):
+    if redis_required():
+        await _claim_shared_submission(str(current_user.id))
     key = request.headers.get("Idempotency-Key")
     if not key:
         raise ApiError(code="idempotency_key_required", status=400,
