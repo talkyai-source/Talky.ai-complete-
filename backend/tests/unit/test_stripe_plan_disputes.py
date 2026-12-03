@@ -1,3 +1,4 @@
+from contextlib import asynccontextmanager
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
@@ -128,3 +129,201 @@ async def test_uncertain_custom_cancellation_date_cannot_be_extended():
     with pytest.raises(BillingStateReviewRequired):
         await run(ctx, "open")
     assert ctx.writes == []
+
+
+class SweepDatabase:
+    """Model platform account discovery and tenant-scoped candidate reads separately."""
+
+    def __init__(self, accounts, due):
+        self.accounts = accounts
+        self.due = due
+        self.cursors = []
+        self.queries = []
+        self.attempts = []
+
+    @asynccontextmanager
+    async def acquire(self, pool, scope):
+        assert pool is self
+
+        async def fetch(sql, *args):
+            if sql == plans._Q_ACCOUNTS:
+                assert scope is None
+                cursor, = args
+                self.cursors.append(cursor)
+                if isinstance(self.accounts, Exception):
+                    raise self.accounts
+                start = 0 if cursor is None else self.accounts.index(cursor) + 1
+                return [{"id": tenant} for tenant in self.accounts[start:start + 500]]
+            assert sql == plans._Q_DUE
+            tenant, limit, slot = args
+            assert tenant == scope
+            self.queries.append((tenant, limit, slot))
+            orders = self.due.get(tenant, [])
+            if isinstance(orders, Exception):
+                raise orders
+            return [{"stripe_subscription_id": sub} for sub in orders[:limit]]
+
+        yield SimpleNamespace(fetch=fetch, scope=scope)
+
+    def install(self, monkeypatch, outcomes, slot=0):
+        monkeypatch.setattr(plans, "acquire_with_tenant", self.acquire)
+        monkeypatch.setattr(plans, "time", SimpleNamespace(time=lambda: slot * 300))
+
+        async def apply(conn, billing, tenant, subscription):
+            assert conn.scope is None and subscription in self.due[tenant]
+            self.attempts.append((tenant, subscription))
+            result = outcomes[subscription]
+            if isinstance(result, Exception):
+                raise result
+            return result
+
+        monkeypatch.setattr(plans, "_apply", apply)
+
+
+async def test_account_pages_rotate_and_only_the_remaining_budget_is_requested(monkeypatch):
+    tenants = [f"tenant-{i:04d}" for i in range(501)]
+    first, second = tenants[-1], tenants[0]
+    db = SweepDatabase(tenants, {first: ["sub_a"], second: ["sub_b", "sub_excess"]})
+    db.install(monkeypatch, {"sub_a": "open", "sub_b": "lost"}, slot=500)
+    stats = await plans.stop_disputed_plans(db, billing=SimpleNamespace(billing_mode="test"), limit=2)
+    assert db.cursors == [None, tenants[499]]
+    assert db.queries == [(first, 2, "500"), (second, 1, "500")]
+    assert db.attempts == [(first, "sub_a"), (second, "sub_b")]
+    assert (stats["checked"], stats["open"], stats["lost"], stats["stopped"]) == (2, 1, 1, "run_limit")
+
+
+async def test_database_and_lock_failures_leave_other_accounts_processable(monkeypatch):
+    db = SweepDatabase(["unreadable", "busy", "vendor", "healthy"], {
+        "unreadable": ConnectionError(), "busy": ["sub_a"], "vendor": ["sub_b"], "healthy": ["sub_c"],
+    })
+    db.install(monkeypatch, {"sub_a": plans.BillingStateBusy(), "sub_b": RuntimeError(), "sub_c": "won"})
+    stats = await plans.stop_disputed_plans(db, billing=SimpleNamespace(billing_mode="test"))
+    assert db.attempts == [("busy", "sub_a"), ("vendor", "sub_b"), ("healthy", "sub_c")]
+    assert (stats["account_failures"], stats["busy"], stats["errors"], stats["won"], stats["checked"]) == (1, 1, 1, 1, 3)
+
+
+async def test_provider_outage_stops_before_fourth_financial_operation(monkeypatch):
+    db = SweepDatabase(["a", "b"], {"a": ["s1", "s2"], "b": ["s3", "s4"]})
+    db.install(monkeypatch, {"s1": "unreachable", "s2": "unreachable", "s3": "unreachable"})
+    stats = await plans.stop_disputed_plans(db, billing=SimpleNamespace(billing_mode="test"))
+    assert db.attempts == [("a", "s1"), ("a", "s2"), ("b", "s3")]
+    assert (stats["stopped"], stats["checked"], stats["unreachable"]) == ("stripe_unreachable", 3, 3)
+
+
+@pytest.mark.parametrize("accounts,reason,failures", [([], "no_accounts", 0), (ConnectionError(), "none", 1)])
+async def test_empty_or_unavailable_directory_never_touches_stripe(monkeypatch, accounts, reason, failures):
+    db = SweepDatabase(accounts, {})
+    db.install(monkeypatch, {})
+    stats = await plans.stop_disputed_plans(db, billing=SimpleNamespace(billing_mode="test"))
+    assert stats["stopped"] == reason and stats["account_failures"] == failures
+    assert not db.queries and not db.attempts
+
+
+@pytest.mark.parametrize("row", [
+    None, {"metadata": {"dispute": {"id": "dp_test", "status": "closed"}}},
+    {"metadata": {"dispute": {"id": "dp_test", "status": "lost"},
+                  "dispute_stop": {"dispute_id": "dp_test", "done": "lost"}}},
+])
+async def test_candidate_that_changed_before_lock_never_contacts_provider(row):
+    ctx = context("lost")
+    ctx.conn.fetchrow.return_value = row
+    ctx.billing._stripe_call = AsyncMock()
+    assert await plans._apply(ctx.conn, ctx.billing, "tenant", "sub_test") == "changed"
+    ctx.billing._stripe_call.assert_not_awaited()
+    ctx.conn.execute.assert_not_awaited()
+
+
+async def test_lost_response_after_provider_cancellation_does_not_charge_or_cancel_twice():
+    ctx = context("lost")
+    ctx.conn.fetchrow.return_value = {"stripe_customer_id": "cus_test",
+                                      "metadata": {"dispute": {"id": "dp_test", "status": "lost"}}}
+    ctx.conn.execute.side_effect = [ConnectionError("transaction lost"), "UPDATE 1", "INSERT 0 1"]
+    with pytest.raises(ConnectionError):
+        await plans._apply(ctx.conn, ctx.billing, "tenant", "sub_test")
+    assert ctx.sub["status"] == "canceled"
+    assert await plans._apply(ctx.conn, ctx.billing, "tenant", "sub_test") == "lost"
+    assert [method for method, _ in ctx.writes] == ["cancel"]
+    assert [args.args[0] for args in ctx.conn.execute.await_args_list] == [
+        plans._Q_MARK, plans._Q_MARK, plans._Q_REVIEW,
+    ]
+
+
+async def test_conflicting_final_update_cannot_publish_success_review():
+    ctx = context("lost")
+    ctx.conn.fetchrow.return_value = {"stripe_customer_id": "cus_test",
+                                      "metadata": {"dispute": {"id": "dp_test", "status": "lost"}}}
+    ctx.conn.execute.return_value = "UPDATE 0"
+    assert await plans._apply(ctx.conn, ctx.billing, "tenant", "sub_test") == "changed"
+    assert [args.args[0] for args in ctx.conn.execute.await_args_list] == [plans._Q_MARK]
+
+
+@pytest.mark.parametrize("missing", ["charge", "invoice"])
+async def test_missing_payment_chain_is_reviewed_without_cancelling(missing):
+    ctx = context("lost")
+    ctx.conn.fetchrow.return_value = {"stripe_customer_id": "cus_test",
+                                      "metadata": {"dispute": {"id": "dp_test", "status": "lost"}}}
+    if missing == "charge":
+        ctx.dispute.pop("charge")
+    else:
+        # First read acquires the advisory lock. The second finds no recorded invoice.
+        ctx.conn.fetchval.side_effect = [True, None]
+    assert await plans._apply(ctx.conn, ctx.billing, "tenant", "sub_test") == "failed"
+    ctx.conn.execute.assert_awaited_once()
+    assert ctx.conn.execute.await_args.args[4] == "plan_dispute_binding_review"
+    assert ctx.writes == []
+
+
+async def test_malformed_custom_cancellation_time_is_never_extended():
+    ctx = context("under_review")
+    ctx.sub["cancel_at"] = True
+    with pytest.raises(BillingStateReviewRequired, match="subscription_period_unavailable"):
+        await run(ctx, "open")
+    assert ctx.writes == []
+
+
+async def test_worker_builds_billing_service_from_its_pool_when_none_is_supplied(monkeypatch):
+    from app.core import postgres_adapter
+    from app.domain.services import billing_service
+
+    db = SweepDatabase([], {})
+    db.install(monkeypatch, {})
+    constructed = []
+    def make_client(pool):
+        assert pool is db
+        return SimpleNamespace(pool=pool)
+
+    def make_service(client):
+        constructed.append(client.pool)
+        return SimpleNamespace(billing_mode="test")
+
+    monkeypatch.setattr(postgres_adapter, "PostgresClient", make_client)
+    monkeypatch.setattr(billing_service, "BillingService", make_service)
+    stats = await plans.stop_disputed_plans(db)
+    assert constructed == [db] and stats["stopped"] == "no_accounts"
+
+
+async def test_unconfirmed_provider_write_is_retried_against_authoritative_state():
+    ctx = context("lost")
+    call = ctx.billing._stripe_call
+
+    async def bad_response(kind, method, identity, **kwargs):
+        response = await call(kind, method, identity, **kwargs)
+        if method == "cancel":
+            response["id"] = "different_subscription"
+        return response
+
+    ctx.billing._stripe_call = bad_response
+    with pytest.raises(RuntimeError, match="stripe_subscription_change_unconfirmed"):
+        await run(ctx, "lost")
+    assert await run(ctx, "lost") == ("ended", "plan_dispute_lost")
+    assert [method for method, _ in ctx.writes] == ["cancel"]
+
+
+async def test_won_dispute_with_renewal_still_enabled_needs_no_staff_action():
+    ctx = context("won")
+    ctx.conn.fetchrow.return_value = {"stripe_customer_id": "cus_test",
+                                      "metadata": {"dispute": {"id": "dp_test", "status": "won"}}}
+    ctx.conn.execute.return_value = "UPDATE 1"
+    assert await plans._apply(ctx.conn, ctx.billing, "tenant", "sub_test") == "won"
+    assert [args.args[0] for args in ctx.conn.execute.await_args_list] == [plans._Q_MARK]
+    assert not ctx.writes
