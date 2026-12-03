@@ -78,6 +78,7 @@ export const MeResponseSchema = z
         business_name: z.string().optional().nullable(),
         account_timezone: z.string().nullable().transform(value => value ?? undefined).optional(),
         privacy_notice_dismissed_versions: z.array(z.string()).optional(),
+        privacy_notice_dismissals_available: z.boolean().optional(),
         role: z.string(),
         minutes_remaining: z.number().int().nonnegative().nullable().optional(),
         minutes_state: z.enum(["known", "unlimited", "unavailable"]).optional(),

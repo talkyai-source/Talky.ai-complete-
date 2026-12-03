@@ -58,7 +58,7 @@ export function PaymentReviewsCard() {
     return <section className="card" aria-label="Payments that need a person">
         <div className="card-header"><h2 className="card-title">Payments that need a person</h2></div>
         <div className="card-body">
-            <p>A payment needs review when Stripe or PayPal told us about money for an account but the details did not match our records, so nothing was given or taken back automatically and a person has to check it. This list is what sets off the payments alert.</p>
+            <p>Each review explains what happened to the payment, minutes or plan and what to check in Stripe or PayPal. This list is what sets off the payments alert.</p>
             {message && <p role="status" data-testid="payment-reviews-message">{message}</p>}
             {read.error && <div className="error-banner inline" role="alert" data-testid="payment-reviews-error">
                 <p>The list of payments that need review could not be read. This does not mean there are none.</p>

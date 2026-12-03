@@ -521,6 +521,15 @@ class ExtendedApi {
         });
     }
 
+    /** Updates the rating without sending a cached copy of the reviewer's notes. */
+    async rateReview(callId: string, rating: number): Promise<ConversationReview> {
+        return this.client.request({
+            path: `/calls/${callId}/review`,
+            method: "PATCH",
+            body: { rating },
+        });
+    }
+
     /** Re-run transcription against the already-stored audio. */
     async retryCallFeedbackTranscription(callId: string): Promise<CallFeedback> {
         const res = await this.client.requestRaw({

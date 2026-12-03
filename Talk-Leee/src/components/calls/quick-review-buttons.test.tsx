@@ -15,7 +15,7 @@ import { notificationsStore } from "@/lib/notifications";
  * The thumbs beside a recording and in the Call review popup, on the app's own
  * query client (createAppQueryClient), so the toast the app raises for a failed
  * request is the real one. Requests are answered at the shared HTTP client:
- * getMyReview and submitReview run as they do in the app.
+ * getMyReview and rateReview run as they do in the app.
  */
 
 const CALL_ID = "call-1";
@@ -26,10 +26,10 @@ const review = (over: Partial<ConversationReview> = {}): ConversationReview => (
     prompt_template: null, prompt_version: null, prompt_hash: null, awarded_points: 0,
     created_at: "2026-11-30T10:00:00.000Z", updated_at: "2026-11-30T10:00:00.000Z", ...over,
 });
-const failure = (status: number, code: string, message: string, method: "GET" | "PUT") =>
+const failure = (status: number, code: string, message: string, method: "GET" | "PATCH") =>
     new ApiClientError({ code, message, status, url: `/calls/${CALL_ID}/review`, method });
 
-type Body = { rating: number; tags: string[]; comment: string | null };
+type Body = { rating: number };
 let reads = 0;
 let saves: Body[] = [];
 let answerRead: () => ConversationReview | null = () => null;
@@ -52,7 +52,7 @@ beforeEach(() => {
             reads += 1;
             return answerRead();
         }
-        assert.equal(options.method, "PUT");
+        assert.equal(options.method, "PATCH");
         const body = options.body as Body;
         saves.push(body);
         return answerSave(body);
@@ -120,7 +120,7 @@ test("read failed: Try again reads again", async () => {
     assert.deepEqual(saves, []);
 });
 
-test("read failed: after Try again succeeds, a thumb saves with the earlier tags and comment kept", async () => {
+test("read failed: after Try again succeeds, a thumb sends only the rating, even after loading a written review", async () => {
     await shownWithFailedRead();
     answerRead = () => review({ rating: 2, tags: ["wrong_info", "too_pushy"], comment: "Kept pitching after two refusals." });
     fireEvent.click(screen.getByRole("button", { name: "Try again" }));
@@ -133,7 +133,7 @@ test("read failed: after Try again succeeds, a thumb saves with the earlier tags
 
     fireEvent.click(thumbs()[0]);
     await waitFor(() => assert.equal(saves.length, 1));
-    assert.deepEqual(saves[0], { rating: 5, tags: ["wrong_info", "too_pushy"], comment: "Kept pitching after two refusals." });
+    assert.deepEqual(saves[0], { rating: 5 });
 });
 
 // ───────────────────────── C1: a failed review read is shown once ─────────────────────────
@@ -204,7 +204,7 @@ test("C3: without the popup's setting the thumbs column is left-aligned; with it
 
 // ───────────────────────── Fix 2: a 404 is "no earlier review", as today ─────────────────────────
 
-test("404 on the read: the thumbs are enabled, and a save sends tags [] and comment null", async () => {
+test("404 on the read: the thumbs are enabled, and a first save sends only the rating", async () => {
     answerRead = () => { throw failure(404, "not_found", "Not Found", "GET"); };
     show();
     await waitFor(() => assert.equal(reads, 1));
@@ -215,13 +215,13 @@ test("404 on the read: the thumbs are enabled, and a save sends tags [] and comm
 
     fireEvent.click(thumbs()[1]);
     await waitFor(() => assert.equal(saves.length, 1));
-    assert.deepEqual(saves[0], { rating: 2, tags: [], comment: null });
+    assert.deepEqual(saves[0], { rating: 2 });
 });
 
 // ───────────────────────── Fix 3: a failed save is shown once ─────────────────────────
 
 test("save failed: the line under the thumbs shows and no toast is raised", async () => {
-    answerSave = () => { throw failure(500, "server_error", "The review could not be saved.", "PUT"); };
+    answerSave = () => { throw failure(500, "server_error", "The review could not be saved.", "PATCH"); };
     show();
     await waitFor(() => assert.deepEqual(thumbs().map((button) => button.disabled), [false, false]));
     fireEvent.click(thumbs()[0]);
@@ -235,7 +235,7 @@ test("save failed: the line under the thumbs shows and no toast is raised", asyn
 });
 
 test("save failed with 401: the app's session-ended handling still runs (its toast and its sign-out)", async () => {
-    answerSave = () => { throw failure(401, "unauthorized", "Not authenticated", "PUT"); };
+    answerSave = () => { throw failure(401, "unauthorized", "Not authenticated", "PATCH"); };
     show();
     await waitFor(() => assert.deepEqual(thumbs().map((button) => button.disabled), [false, false]));
     fireEvent.click(thumbs()[0]);

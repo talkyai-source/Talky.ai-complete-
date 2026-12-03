@@ -29,7 +29,7 @@ import {
   canTopUp,
   formatMoney,
   isLowBalance,
-  newestOrder,
+  useReturnedTopupOrder,
   ORDER_STATUS_LABEL,
   ORDER_STATUS_TONE,
   returnOutcome,
@@ -66,7 +66,7 @@ function refusedBeforeOrder(err: unknown): string | null {
   return isApiClientError(err) && err.status !== undefined && [400, 403, 409].includes(err.status) ? err.message : null;
 }
 
-const PAYPAL_ORDER_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const ORDER_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const PAYPAL_PENDING_TEXT = "PayPal is still confirming this payment. Your AI minutes are added as soon as it is confirmed.";
 const PAYPAL_NOT_APPROVED_TEXT = "The PayPal payment was not completed. You have not been charged.";
 const PAYPAL_FAILED_TEXT = "PayPal could not take this payment. You have not been charged.";
@@ -88,40 +88,41 @@ export function TopupCard({
   const returned = params.get("topup"); // "success" | "cancelled" | null
   const returnedOrder = params.get("order_id");
   const returnedProvider = params.get("provider");
+  const orderId = returnedOrder && params.getAll("order_id").length === 1 && ORDER_ID.test(returnedOrder)
+    ? returnedOrder.toLowerCase() : null;
+  const knownReturn = returned === "success" || returned === "cancelled";
+  const stripeReturn = knownReturn && (returnedProvider === null || returnedProvider === "stripe");
+  const stripeOrderId = stripeReturn ? orderId : null;
 
   // A PayPal return: the server takes and verifies the payment (one capture
   // call); the address alone never proves it. A missing or malformed order
   // reference cannot be captured and reads as not completed.
   const paypalSuccess = returnedProvider === "paypal" && returned === "success";
-  const paypalOrderId = paypalSuccess && returnedOrder !== null && PAYPAL_ORDER_ID.test(returnedOrder) ? returnedOrder : null;
+  const paypalOrderId = paypalSuccess ? orderId : null;
   const paypalMalformed = paypalSuccess && paypalOrderId === null;
   const [paypalCapture, setPaypalCapture] = useState<{ orderId: string; state: PaypalCaptureState } | null>(null);
   const paypalState: PaypalCaptureState | null = paypalOrderId !== null && paypalCapture?.orderId === paypalOrderId ? paypalCapture.state : null;
   const paypalFinalNo = paypalMalformed || paypalState === "not_approved" || paypalState === "failed" || paypalState === "review";
 
-  // After ?topup=success the saved order and balance are read every few
-  // seconds until the provider's webhook has settled the newest order one way
-  // or the other, or the window closes. The intervals die with the observers
-  // on unmount; the manual refresh below stays either way.
-  const settling = returned === "success" && !paypalFinalNo;
-  const [settleExpired, setSettleExpired] = useState(false);
+  const settling = returned === "success" && (stripeOrderId !== null || paypalOrderId !== null) && !paypalFinalNo;
+  const returnKey = `${returnedProvider ?? "stripe"}:${orderId}`;
+  const [expiredReturn, setExpiredReturn] = useState<string | null>(null);
   useEffect(() => {
     if (!settling) return;
-    const timer = setTimeout(() => setSettleExpired(true), settleTimeoutMs);
+    const timer = setTimeout(() => setExpiredReturn(returnKey), settleTimeoutMs);
     return () => clearTimeout(timer);
-  }, [settling, settleTimeoutMs]);
-  const settleActive = settling && !settleExpired;
-  // A PayPal return names its order; a Stripe return does not, so it reads the newest one.
-  const orderForReturn = (read: TopupOrder[]): TopupOrder | null =>
-    paypalOrderId !== null ? read.find((order) => order.id === paypalOrderId) ?? null : newestOrder(read);
-  const pollWhileUnconfirmed = (read: TopupOrder[] | undefined) =>
-    returnOutcome("success", read !== undefined, orderForReturn(read ?? [])) === "unconfirmed" ? settlePollMs : false;
-
+  }, [settling, returnKey, settleTimeoutMs]);
+  const settleActive = settling && expiredReturn !== returnKey;
+  const paypalOrder = (orders: TopupOrder[] | undefined) =>
+    orders?.find((order) => order.id.toLowerCase() === orderId) ?? null;
   const packagesQ = useTopupPackages();
-  const ordersQ = useTopupOrders(settleActive ? pollWhileUnconfirmed : undefined);
-  const newest = orderForReturn(ordersQ.data ?? []);
-  const outcome = returnOutcome(returned, ordersQ.isSuccess, newest);
-  const balanceQ = useTopupBalance(settleActive && outcome === "unconfirmed" ? settlePollMs : undefined);
+  const ordersQ = useTopupOrders(paypalOrderId && settleActive ? (orders) =>
+    returnOutcome(returned, orders !== undefined, paypalOrder(orders)) === "unconfirmed" ? settlePollMs : false : undefined);
+  const stripeOrderQ = useReturnedTopupOrder(stripeOrderId, settleActive ? settlePollMs : undefined);
+  const savedOrder = stripeOrderId ? stripeOrderQ.data ?? null : returnedProvider === "paypal" ? paypalOrder(ordersQ.data) : null;
+  const loaded = stripeOrderId ? stripeOrderQ.isSuccess && stripeOrderQ.isFetchedAfterMount : ordersQ.isSuccess;
+  const outcome = returnOutcome(returned, loaded, savedOrder);
+  const balanceQ = useTopupBalance(settleActive && outcome === "unconfirmed" && !stripeOrderQ.isError ? settlePollMs : undefined);
   const start = useStartTopup();
   const recordedRefusal = useBillingRefusal("topup");
   // Known before a click (GET /billing/config): the server's reason when it
@@ -140,15 +141,17 @@ export function TopupCard({
   // and the settings "AI minutes remaining" (user.minutes_remaining from
   // /auth/me). Once per order; the card's own queries were just polled.
   const creditedFor = useRef<string | null>(null);
-  const newestId = newest?.id ?? null;
+  const savedId = savedOrder?.id ?? null;
   useEffect(() => {
-    if (!settling || outcome !== "paid" || !newestId || creditedFor.current === newestId) return;
-    creditedFor.current = newestId;
+    if (paypalFinalNo || outcome !== "paid" || !savedId || creditedFor.current === savedId) return;
+    creditedFor.current = savedId;
+    void qc.invalidateQueries({ queryKey: topupKeys.orders() });
+    void qc.invalidateQueries({ queryKey: topupKeys.balance() });
     for (const queryKey of [billingKeys.plan(), billingKeys.usage(), billingKeys.dailyUsage(), queryKeys.dashboardSummary()]) {
       void qc.invalidateQueries({ queryKey });
     }
     void refreshUser({ silent: true });
-  }, [settling, outcome, newestId, qc, refreshUser]);
+  }, [paypalFinalNo, outcome, savedId, qc, refreshUser]);
 
   // One capture per returned order. The promise is held in a ref (written and
   // read only inside the effect) so a double render or strict mode cannot start it twice.
@@ -327,23 +330,32 @@ export function TopupCard({
         {returned && <div role="status" className="space-y-2 rounded-lg border p-3 text-sm">
           {paypalFinalNo ? (
             <p>{paypalState === "review" ? PAYPAL_REVIEW_TEXT : paypalMalformed || paypalState === "not_approved" ? PAYPAL_NOT_APPROVED_TEXT : PAYPAL_FAILED_TEXT}</p>
-          ) : outcome === "paid" && newest ? (
+          ) : outcome === "paid" && savedOrder ? (
             <p className="font-semibold text-emerald-700 dark:text-emerald-400">
-              {ORDER_STATUS_LABEL.paid}: {newest.minutes.toLocaleString()} AI minutes. The saved order below confirms this payment.
+              {ORDER_STATUS_LABEL.paid}: {savedOrder.minutes.toLocaleString()} AI minutes. The saved order confirms this payment.
             </p>
           ) : outcome === "failed" ? (
             <p className="font-semibold text-red-700 dark:text-red-400">
-              {ORDER_STATUS_LABEL.failed}: the newest saved order was not paid. Check the saved order status below.
+              {ORDER_STATUS_LABEL.failed}: the saved order shows that this payment failed.
             </p>
+          ) : outcome === "refunded" || outcome === "disputed" ? (
+            <p>{ORDER_STATUS_LABEL[outcome]} for this order.</p>
           ) : outcome === "cancelled" ? (
             <p>Checkout was cancelled. No payment was taken for this attempt.</p>
           ) : (
             <p>Returned from checkout. This browser return does not confirm a payment, cancellation or AI minute credit. Check the saved order status below.</p>
           )}
+          {stripeReturn && !stripeOrderId ? (
+            <p>This return link has no valid order reference. Check your saved orders or contact billing support.</p>
+          ) : stripeOrderId && stripeOrderQ.isError ? (
+            <p>We could not verify the order in this return link. Refresh its status or contact billing support.</p>
+          ) : stripeOrderId && loaded && savedOrder?.status === "pending" ? (
+            <p>The saved order is still pending.</p>
+          ) : null}
           {paypalState === "pending" ? <p>{PAYPAL_PENDING_TEXT}</p> : null}
           {paypalState === "error" ? <p>{PAYPAL_UNCONFIRMED_TEXT}</p> : null}
-          {returnedOrder && orders.some((order) => order.id === returnedOrder) && <p className="break-all">Order reference: {returnedOrder}</p>}
-          <Button variant="outline" size="sm" onClick={() => { void ordersQ.refetch(); void balanceQ.refetch(); }}>Refresh saved status</Button>
+          {savedOrder && loaded && <p className="break-all">Order reference: {savedOrder.id}</p>}
+          <Button variant="outline" size="sm" onClick={() => { if (stripeOrderId) void stripeOrderQ.refetch(); void ordersQ.refetch(); void balanceQ.refetch(); }}>Refresh saved status</Button>
         </div>}
 
         {mockNotice ?? notice ? (
@@ -571,7 +583,7 @@ export function TopupCard({
             </ul>
           </div>
         ) : <p className="text-sm text-muted-foreground">No saved top-up orders recorded.</p>}
-        <BillingSupport reference={orders.find((order) => order.id === returnedOrder)?.id} />
+        <BillingSupport reference={loaded ? savedOrder?.id : undefined} />
       </CardContent>
     </Card>
   );

@@ -23,13 +23,8 @@
  *
  * IT MUST NOT DESTROY A WRITTEN REVIEW
  * -------------------------------------
- * `submitReview` is a PUT of the whole review. A naive quick-thumb would send
- * `tags: []` and `comment: null` and silently wipe the reviewer's own carefully
- * tagged assessment (a review belongs to one user) — they would have no idea.
- * So the existing tags and comment are read back and resent unchanged; a thumb
- * edits the RATING only. They are read FRESH from the server at the moment of
- * the click, not from the cached answer: another tab or device may have added
- * tags or a comment since this one loaded. If that read fails, nothing is saved.
+ * A thumb sends only the rating. The server preserves the reviewer's latest
+ * tags and comment even if another tab edited them after this view loaded.
  */
 import { useCallback, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -93,20 +88,16 @@ export function QuickReviewButtons({
     });
 
     const existing = mine.data ?? null;
-    // "No earlier review" is a 404 and arrives here as null (getMyReview). Any
-    // other failed read leaves the earlier tags and comment unknown, so a save
-    // then would send them empty and wipe them.
+    // A 404 means no review yet. On other read failures, offer the existing
+    // retry so the reviewer can see their current rating before changing it.
     const readFailed = mine.isError;
 
     const save = useMutation({
         mutationKey: ["quickReviewSave", callId],
         mutationFn: async (rating: number) => {
-            // Read the earlier review fresh, not from the cached answer: another
-            // tab or device may have added tags or a comment since this one
-            // loaded, and the save replaces the whole review.
-            let latest: ConversationReview | null;
+            // A failed refresh keeps the retry and session-ended behavior of the review controls.
             try {
-                latest = await queryClient.fetchQuery({
+                await queryClient.fetchQuery({
                     queryKey: reviewQueryKey(callId),
                     queryFn: () => extendedApi.getMyReview(callId),
                     staleTime: 0,
@@ -118,12 +109,7 @@ export function QuickReviewButtons({
                 // "could not be loaded" state with Try again. Nothing is saved.
                 throw new FreshReadFailed(err);
             }
-            return extendedApi.submitReview(callId, {
-                rating,
-                // Preserve, never clobber — see the file header.
-                tags: latest?.tags ?? [],
-                comment: latest?.comment ?? null,
-            });
+            return extendedApi.rateReview(callId, rating);
         },
         // The failure is shown in the line under the thumbs, so the app's toast
         // would repeat it. A session that ended (401) keeps the app's handling.

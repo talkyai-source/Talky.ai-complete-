@@ -11,7 +11,7 @@ import { sharedHttpClient } from "@/lib/api";
 import { notificationSeenKey, notificationsStore } from "@/lib/notifications";
 import { PRIVACY_NOTICE_DAYS, PRIVACY_POLICY_DATES, PRIVACY_POLICY_START_DATE, PRIVACY_POLICY_VERSION, addDaysToIsoDate, formatPolicyDate, privacyNoticeInWindow } from "@/lib/privacy-policy-dates";
 
-type Person = { id: string; email: string; role: string; tenant_id?: string | null; privacy_notice_dismissed_versions?: string[] };
+type Person = { id: string; email: string; role: string; tenant_id?: string | null; privacy_notice_dismissed_versions?: string[]; privacy_notice_dismissals_available?: boolean };
 let signedIn: Person | null = null;
 
 const loader = Module as unknown as { _load: (id: string, ...args: unknown[]) => unknown };
@@ -67,6 +67,18 @@ function signIn(role = "user", tenant: string | null = "tenant-1"): Person {
 const notice = () => document.querySelector<HTMLElement>("[data-privacy-policy-notice]");
 const shown = () => notice() !== null;
 const mount = (now = INSIDE) => render(<PrivacyPolicyNotice now={now} />);
+
+test("an unavailable dismissal history waits for a successful profile read and leaves no local dismissal", () => {
+    const person = signIn();
+    person.privacy_notice_dismissals_available = false;
+    const view = mount();
+    assert.equal(shown(), false);
+    assert.equal(notificationsStore.readSeen(SOURCE)?.size ?? 0, 0);
+    signedIn = { ...person, privacy_notice_dismissals_available: true };
+    view.rerender(<PrivacyPolicyNotice now={INSIDE} />);
+    assert.equal(shown(), true);
+    assert.equal(requests.length, 0);
+});
 
 test("a fresh browser hides a server-dismissed version and shows the current version to a person who dismissed only an older one", () => {
     const person = signIn();

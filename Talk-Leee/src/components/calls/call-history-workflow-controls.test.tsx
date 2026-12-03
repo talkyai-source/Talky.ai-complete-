@@ -25,12 +25,12 @@ ensureDom();
 if (!Element.prototype.scrollIntoView) Element.prototype.scrollIntoView = () => {};
 
 const originalGetMyReview = extendedApi.getMyReview;
-const originalSubmitReview = extendedApi.submitReview;
+const originalRateReview = extendedApi.rateReview;
 
 afterEach(() => {
     cleanup();
     extendedApi.getMyReview = originalGetMyReview;
-    extendedApi.submitReview = originalSubmitReview;
+    extendedApi.rateReview = originalRateReview;
 });
 
 test("lead dropdown exposes cold, warm, hot, and follow-up color states", async () => {
@@ -121,16 +121,16 @@ test("C1 + C3: in the popup a failed review read shows its line once, with no to
 test("call review opens as a pop-up and saves a thumbs-up through the review API", async () => {
     extendedApi.getMyReview = async () => null;
     let submittedRating = 0;
-    extendedApi.submitReview = async (callId, review) => {
-        submittedRating = review.rating;
+    extendedApi.rateReview = async (callId, rating) => {
+        submittedRating = rating;
         return {
             id: "review-1",
             call_id: callId,
             campaign_id: null,
             user_id: "user-1",
-            rating: review.rating,
-            tags: review.tags,
-            comment: review.comment ?? null,
+            rating,
+            tags: [],
+            comment: null,
             prompt_template: null,
             prompt_version: null,
             prompt_hash: null,
