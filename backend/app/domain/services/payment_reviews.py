@@ -396,6 +396,11 @@ def reason_text(provider: str, state: str, code: str | None) -> str:
                 "The message came from another Stripe account or the wrong mode (test or live). "
                 "Nothing was changed."
             )
+        if code == "plan_dispute_overlap":
+            return (
+                "This subscription has overlapping chargebacks. Check every dispute, the account's access, "
+                "and the subscription's renewal in Stripe before resuming billing or access."
+            )
         if code in {"plan_dispute_binding_review", "dispute_status_unconfirmed"}:
             return (
                 "The dispute status, subscription or customer could not be confirmed in Stripe. "

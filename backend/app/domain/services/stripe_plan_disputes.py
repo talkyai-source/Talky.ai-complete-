@@ -42,7 +42,7 @@ _Q_REVIEW = (
 )
 
 
-async def _review(conn, mode, tenant, dispute_id, code, *, reopen=False):
+async def record_dispute_review(conn, mode, tenant, dispute_id, code, *, reopen=False):
     payload = {"data": {"object": {"id": dispute_id, "mode": "subscription", "metadata": {"tenant_id": str(tenant)}}}}
     await conn.execute(_Q_REVIEW, f"local:stripe:plan-dispute:{dispute_id}:{code}",
                        json.dumps(payload), mode, code, tenant, reopen)
@@ -73,7 +73,7 @@ async def _apply(conn, billing, tenant, sub_id):
         logger.warning("stripe_plan_dispute_unconfirmed step=%s error=%s", step, type(exc).__name__)
         code = ("plan_dispute_binding_review" if isinstance(exc, BillingStateReviewRequired) or step == "won"
                 else f"plan_dispute_{step}_failed")
-        await _review(conn, billing.billing_mode, tenant, dispute_id, code, reopen=True)
+        await record_dispute_review(conn, billing.billing_mode, tenant, dispute_id, code, reopen=True)
         if isinstance(exc, (asyncio.TimeoutError, ConnectionError)) or type(exc).__name__ in {
             "APIConnectionError", "AuthenticationError", "RateLimitError"
         }:
@@ -84,7 +84,7 @@ async def _apply(conn, billing, tenant, sub_id):
     if await conn.execute(_Q_MARK, tenant, sub_id, dispute_id, step, marker) != "UPDATE 1":
         return "changed"
     if review:
-        await _review(conn, billing.billing_mode, tenant, dispute_id, review)
+        await record_dispute_review(conn, billing.billing_mode, tenant, dispute_id, review)
     return step
 
 

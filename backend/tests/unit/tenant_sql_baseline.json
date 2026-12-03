@@ -7465,7 +7465,7 @@
       "unresolved": false,
       "bypass": null,
       "count": 1,
-      "reason": "Inherited platform break-glass query newly discovered by 0087 schema inventory; table has no tenant_id. Resolves one platform request UUID for the session owner check (endpoint:146–151) or details path (235–246), which restricts response to requestor/recorded approver/admin condition. Current HTTP entry also has platform-only permission admission described above. Query does not fetch tenant business data."
+      "reason": "Inherited platform break-glass query newly discovered by 0087 schema inventory; table has no tenant_id. Resolves one platform request UUID for the session owner check (endpoint:146â€“151) or details path (235â€“246), which restricts response to requestor/recorded approver/admin condition. Current HTTP entry also has platform-only permission admission described above. Query does not fetch tenant business data."
     },
     {
       "id": "40180cd0c72b803ac3fb18f7c65b0094834a683a8a83588e920708d7457ce04a",
@@ -7680,7 +7680,7 @@
       "unresolved": false,
       "bypass": null,
       "count": 1,
-      "reason": "Inherited platform break-glass query newly discovered by 0087 schema inventory; table has no tenant_id. Platform emergency approver endpoint:114–123 denies one UUID request and records the authenticated denier. A platform operator may deny another operator's request; no tenant table is touched."
+      "reason": "Inherited platform break-glass query newly discovered by 0087 schema inventory; table has no tenant_id. Platform emergency approver endpoint:114â€“123 denies one UUID request and records the authenticated denier. A platform operator may deny another operator's request; no tenant table is touched."
     },
     {
       "id": "88f35fff60cb59b9a98e20316917ca26c3a3db1b116f6d76b785e7d26ca4666b",
@@ -8368,7 +8368,7 @@
       "unresolved": false,
       "bypass": null,
       "count": 1,
-      "reason": "Inherited platform break-glass query newly discovered by 0087 schema inventory; table has no tenant_id. Intentional global pending/unexpired platform recovery queue, exposed only by emergency admin endpoint:202–207. Tenant filtering would hide other platform operators' incidents."
+      "reason": "Inherited platform break-glass query newly discovered by 0087 schema inventory; table has no tenant_id. Intentional global pending/unexpired platform recovery queue, exposed only by emergency admin endpoint:202â€“207. Tenant filtering would hide other platform operators' incidents."
     },
     {
       "id": "471a7659026a7e512d546a27da3938c03896782fc09e711ee1b78271556acdd9",
@@ -8411,7 +8411,7 @@
       "line": 691,
       "method": "_Step",
       "tables": [],
-      "sql": "Set up and loaded — waiting for the provider to answer the phone system's checks.",
+      "sql": "Set up and loaded â€” waiting for the provider to answer the phone system's checks.",
       "scoped": false,
       "unresolved": true,
       "bypass": null,
@@ -10216,7 +10216,7 @@
       "unresolved": false,
       "bypass": null,
       "count": 1,
-      "reason": "Inherited platform break-glass query newly discovered by 0087 schema inventory; table has no tenant_id. Current endpoint:277–285 requires emergency admin, resolved as platform-admin admission; stores post-incident review for one platform request. Reviewer may differ from requestor by design."
+      "reason": "Inherited platform break-glass query newly discovered by 0087 schema inventory; table has no tenant_id. Current endpoint:277â€“285 requires emergency admin, resolved as platform-admin admission; stores post-incident review for one platform request. Reviewer may differ from requestor by design."
     },
     {
       "id": "8b306ca2296c4b569131c5edd05350f56861b9a089bded22612486c62f03df3a",
@@ -10576,7 +10576,7 @@
       "unresolved": false,
       "bypass": null,
       "count": 1,
-      "reason": "Inherited platform break-glass query newly discovered by 0087 schema inventory; table has no tenant_id. Current sole app caller endpoint:140–153 first loads the request and requires requestor_id equal authenticated user ID. Service fetches that platform request, checks approved/unexpired/not-created state. Identity ownership, not tenant ownership, governs issuance."
+      "reason": "Inherited platform break-glass query newly discovered by 0087 schema inventory; table has no tenant_id. Current sole app caller endpoint:140â€“153 first loads the request and requires requestor_id equal authenticated user ID. Service fetches that platform request, checks approved/unexpired/not-created state. Identity ownership, not tenant ownership, governs issuance."
     },
     {
       "id": "77b6c526191a18c4c06b066b2461ccc379e47f1d11246437e5ca4fe3b2866fd2",
@@ -11426,7 +11426,7 @@
       "unresolved": false,
       "bypass": null,
       "count": 1,
-      "reason": "Inherited platform break-glass query newly discovered by 0087 schema inventory; table has no tenant_id. Current HTTP caller endpoint:176–185 is platform-admin admitted; revokes one platform request/session and records the terminating identity. Deliberate platform revocation across requestors, not tenant row access."
+      "reason": "Inherited platform break-glass query newly discovered by 0087 schema inventory; table has no tenant_id. Current HTTP caller endpoint:176â€“185 is platform-admin admitted; revokes one platform request/session and records the terminating identity. Deliberate platform revocation across requestors, not tenant row access."
     },
     {
       "id": "d67624825fa5e26422d83fc0e90c487d10e7b867b5d7521b74761bcbcc9f6791",
@@ -11736,7 +11736,7 @@
       "unresolved": false,
       "bypass": null,
       "count": 1,
-      "reason": "Inherited platform break-glass query newly discovered by 0087 schema inventory; table has no tenant_id. Creates one new platform emergency request for the authenticated requestor supplied by endpoint:54–59. Platform account/recovery object; no tenant column or tenant business data."
+      "reason": "Inherited platform break-glass query newly discovered by 0087 schema inventory; table has no tenant_id. Creates one new platform emergency request for the authenticated requestor supplied by endpoint:54â€“59. Platform account/recovery object; no tenant column or tenant business data."
     },
     {
       "id": "ee00fe265e734353d5b5f33f0090f9625d2cbe739e17aa59b9cb375fa259b944",
@@ -12779,9 +12779,9 @@
       "category": "operator_billing_reconciliation"
     },
     {
-      "id": "b8f4381c210e1873eb0b0421aa4dd552a9ffbf319d97677993ed10223c28cab6",
+      "id": "45026cf2cff442895eeb82bfa0ca5bff0796dc519d9b01c010a14c0e886a42b7",
       "file": "app/domain/services/stripe_plan_disputes.py",
-      "function": "_review",
+      "function": "record_dispute_review",
       "line": 47,
       "method": "execute",
       "tables": [
@@ -12796,7 +12796,7 @@
       "category": "operator_billing_reconciliation"
     },
     {
-      "id": "99232f2928ccb0e28b910b2346cc2195ba9c3935e177c7443b8e4795fb2182a3",
+      "id": "856bac49640e03d374aaaebaa5bbb57c4752f5c251b687138287fd3aebcf7dfa",
       "file": "app/domain/services/stripe_plan_disputes.py",
       "function": "_provider_step",
       "line": 138,

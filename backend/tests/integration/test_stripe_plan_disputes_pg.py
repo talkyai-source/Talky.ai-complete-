@@ -67,3 +67,45 @@ async def test_open_failed_retry_then_terminal_dispute(state_db, final):
         if isinstance(metadata, str):
             metadata = json.loads(metadata)
         assert metadata["dispute_stop"]["done"] == final
+
+@pytest.mark.parametrize("sequence,expected_status", [
+    (("a-open", "a-lost", "b-open", "b-won"), "lost"),
+    (("a-open", "b-open", "b-lost", "a-won"), "lost"),
+    (("a-open", "b-open", "a-won", "b-won"), "won"),
+])
+async def test_overlapping_invoice_disputes_keep_unresolved_holds_and_review(state_db, sequence, expected_status):
+    from copy import deepcopy
+
+    f = state_db
+    tenant = f.tenants[0]
+    _, sub, session, invoice_a = await _paid(f)
+    await _apply(f, "invoice.paid", invoice_a)
+    invoice_b = deepcopy(invoice_a)
+    invoice_b["id"] += "_renewal"
+    for line in invoice_b["lines"]["data"]:
+        line["invoice"] = invoice_b["id"]
+        line["id"] += "_renewal"
+    f.objects[("Invoice", invoice_b["id"])] = invoice_b
+    await _apply(f, "invoice.paid", invoice_b)
+    disputes = {"a": await _dispute(f, invoice_a, session), "b": await _dispute(f, invoice_b, session)}
+    for index, transition in enumerate(sequence):
+        which, status = transition.split("-")
+        notice = disputes[which]
+        f.objects[("Dispute", notice["id"])]["status"] = "needs_response" if status == "open" else status
+        await _apply(f, "charge.dispute.created" if status == "open" else "charge.dispute.closed", notice)
+        async with acquire_with_tenant(f.pool, None) as conn:
+            assert await conn.fetchval("SELECT subscription_status FROM tenants WHERE id=$1", tenant) == (
+                "active" if expected_status == "won" and index == len(sequence) - 1 else "suspended")
+    async with acquire_with_tenant(f.pool, None) as conn:
+        primary = await conn.fetchval(
+            "SELECT metadata->'dispute' FROM subscriptions WHERE tenant_id=$1 AND stripe_subscription_id=$2",
+            tenant, sub["id"])
+        primary = json.loads(primary) if isinstance(primary, str) else primary
+        assert primary["status"] == expected_status
+        if expected_status == "lost":
+            lost = next(transition[0] for transition in sequence if transition.endswith("-lost"))
+            assert primary["id"] == disputes[lost]["id"]
+            assert await conn.fetch(plans._Q_DUE, tenant, 5, "worker")
+        assert await conn.fetchval(
+            "SELECT count(*) FROM processed_webhook_events WHERE tenant_id=$1 AND last_error_code='plan_dispute_overlap'",
+            tenant) >= 1
