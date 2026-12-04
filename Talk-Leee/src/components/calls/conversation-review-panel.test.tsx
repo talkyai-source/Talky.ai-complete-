@@ -6,7 +6,7 @@ import userEvent from "@testing-library/user-event";
 import React from "react";
 
 import { ConversationReviewPanel } from "@/components/calls/conversation-review-panel";
-import { extendedApi } from "@/lib/extended-api";
+import { extendedApi, type ConversationReview } from "@/lib/extended-api";
 import { inboundQueryKeys } from "@/lib/queries/inbound-queries";
 import { ensureDom } from "@/test-utils/dom";
 import { createTestQueryClient } from "@/test-utils/render";
@@ -17,6 +17,7 @@ const originalOptions = extendedApi.getReviewOptions;
 const originalMine = extendedApi.getMyReview;
 const originalList = extendedApi.listCallReviews;
 const originalSubmit = extendedApi.submitReview;
+const originalRate = extendedApi.rateReview;
 
 // Each test builds its own QueryClient. Left uncleared, its default
 // ~5-minute gcTime keeps a timer alive past the test that created it. Track
@@ -29,6 +30,7 @@ afterEach(() => {
     extendedApi.getMyReview = originalMine;
     extendedApi.listCallReviews = originalList;
     extendedApi.submitReview = originalSubmit;
+    extendedApi.rateReview = originalRate;
     for (const client of activeQueryClients.splice(0)) client.clear();
 });
 
@@ -71,12 +73,51 @@ function renderPanel(permissions: string[]) {
     );
 }
 
+const writtenReview: ConversationReview = {
+    id: "review-1", call_id: "call-1", campaign_id: null, user_id: "reviewer", rating: 2,
+    tags: ["good_conversation"], comment: "Keep this note.", prompt_template: null, prompt_version: null,
+    prompt_hash: null, awarded_points: 0, created_at: "2026-11-01T10:00:00Z", updated_at: "2026-11-01T10:00:00Z",
+};
+
+test("changing only the stars on a written review saves the rating independently", async () => {
+    stubReads();
+    extendedApi.getMyReview = async () => writtenReview;
+    const ratings: number[] = [];
+    extendedApi.rateReview = async (_callId, rating) => {
+        ratings.push(rating);
+        return { ...writtenReview, rating, comment: "An edit from another tab.", updated_at: "2026-11-01T11:00:00Z" };
+    };
+    renderPanel(["calls:read", "calls:create"]);
+    const user = userEvent.setup({ document });
+    await screen.findByDisplayValue(writtenReview.comment!);
+    await user.click(screen.getByRole("radio", { name: "4 out of 5" }));
+    await user.click(screen.getByRole("button", { name: /update review/i }));
+    await screen.findByDisplayValue("An edit from another tab.");
+    assert.deepEqual(ratings, [4]);
+});
+
+test("explicitly removing the final tag and comment saves empty details with PUT", async () => {
+    stubReads();
+    extendedApi.getMyReview = async () => writtenReview;
+    const edits: unknown[] = [];
+    extendedApi.submitReview = async (_callId, edit) => {
+        edits.push(edit);
+        return { ...writtenReview, ...edit, comment: edit.comment ?? null };
+    };
+    renderPanel(["calls:read", "calls:create"]);
+    const user = userEvent.setup({ document });
+    await user.clear(await screen.findByDisplayValue(writtenReview.comment!));
+    await user.click(screen.getByRole("button", { name: /good conversation/i }));
+    await user.click(screen.getByRole("button", { name: /update review/i }));
+    await waitFor(() => assert.deepEqual(edits, [{ rating: 2, tags: [], comment: null }]));
+});
+
 // ── the gate ────────────────────────────────────────────────────────────────
 
 test("a read-only account is told it cannot review instead of being shown the form", async () => {
     stubReads();
     let submitted = 0;
-    extendedApi.submitReview = async () => {
+    extendedApi.rateReview = async () => {
         submitted += 1;
         throw Object.assign(new Error("Forbidden"), { status: 403 });
     };
@@ -156,7 +197,7 @@ test("teammates' reviews stay visible to an account that cannot write one", asyn
 test("a 403 on submit does not offer a Try again that would be refused identically", async () => {
     stubReads();
     let submitted = 0;
-    extendedApi.submitReview = async () => {
+    extendedApi.rateReview = async () => {
         submitted += 1;
         throw Object.assign(new Error("Forbidden"), { status: 403 });
     };
@@ -175,7 +216,7 @@ test("a 403 on submit does not offer a Try again that would be refused identical
 test("a server fault still offers Try again, and it re-sends", async () => {
     stubReads();
     let submitted = 0;
-    extendedApi.submitReview = async () => {
+    extendedApi.rateReview = async () => {
         submitted += 1;
         throw Object.assign(new Error("Service unavailable"), { status: 503 });
     };
@@ -259,7 +300,7 @@ test("a saved review confirms the save without announcing an award", async () =>
         daily_cap: 20,
         bare_rating_earns_reward: true,
     });
-    extendedApi.submitReview = async () => ({
+    extendedApi.rateReview = async () => ({
         id: "r-mine",
         call_id: "call-1",
         campaign_id: null,

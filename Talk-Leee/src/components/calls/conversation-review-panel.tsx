@@ -35,7 +35,7 @@
  * the env var is deployed and a ledger row can be shown to exist, put the copy
  * back and delete the guard test in this component's spec.
  */
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { AlertCircle, Check, Loader2, MessageSquare, RotateCcw, Star } from "lucide-react";
 
@@ -103,6 +103,7 @@ export function ConversationReviewPanel({ callId }: { callId: string }) {
     const [rating, setRating] = useState(0);
     const [tags, setTags] = useState<string[]>([]);
     const [comment, setComment] = useState("");
+    const originalDetails = useRef<{ tags: string[]; comment: string }>({ tags: [], comment: "" });
     const [justSaved, setJustSaved] = useState<ConversationReview | null>(null);
     // The status is kept alongside the message because it decides whether a
     // retry is offered at all, and a formatted message cannot be interrogated
@@ -120,17 +121,22 @@ export function ConversationReviewPanel({ callId }: { callId: string }) {
     // change means it re-seeds when the saved review really changed, and stays
     // out of the way otherwise.
     useEffect(() => {
-        if (!existing) return;
+        originalDetails.current = { tags: existing?.tags ?? [], comment: existing?.comment ?? "" };
         // eslint-disable-next-line react-hooks/set-state-in-effect -- seeds the edit form from a fetched/refetched review, keyed on id+updated_at so it doesn't clobber in-progress typing
-        setRating(existing.rating);
-        setTags(existing.tags ?? []);
-        setComment(existing.comment ?? "");
+        setRating(existing?.rating ?? 0);
+        setTags(originalDetails.current.tags);
+        setComment(originalDetails.current.comment);
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [existing?.id, existing?.updated_at]);
+    }, [callId, existing?.id, existing?.updated_at]);
 
     const save = useMutation({
-        mutationFn: () =>
-            extendedApi.submitReview(callId, { rating, tags, comment: comment.trim() || null }),
+        mutationFn: () => {
+            const original = originalDetails.current;
+            const sameTags = tags.length === original.tags.length && tags.every((tag) => original.tags.includes(tag));
+            const text = comment.trim();
+            if (sameTags && text === original.comment.trim()) return extendedApi.rateReview(callId, rating);
+            return extendedApi.submitReview(callId, { rating, tags, comment: text || null });
+        },
         onSuccess: (saved) => {
             queryClient.setQueryData(reviewQueryKey(callId), saved);
             void queryClient.invalidateQueries({ queryKey: ["conversationReviews", callId] });

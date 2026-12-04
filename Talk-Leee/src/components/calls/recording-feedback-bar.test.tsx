@@ -12,9 +12,8 @@ import { ApiClientError, type HttpRequestOptions } from "@/lib/http-client";
 import { notificationsStore } from "@/lib/notifications";
 
 /*
- * Every save from the feedback bar (thumb or comment) replaces the whole review on the
- * server, so it must read the review fresh first and send the fields it does not edit
- * from that read; if the read fails nothing is saved.
+ * A comment replaces the full review after a fresh read. A thumb sends only
+ * the rating, so concurrent written feedback stays on the server.
  */
 
 const CALL_ID = "call-1";
@@ -30,20 +29,20 @@ const failure = (status: number, code: string, message: string) =>
 const notFound = () => failure(404, "not_found", "Not Found");
 const serverError = () => failure(500, "server_error", "Internal Server Error");
 
-type Body = { rating: number; tags: string[]; comment: string | null };
+type Body = { rating: number; tags?: string[]; comment?: string | null };
 let reads = 0;
 let saves: Body[] = [];
 let answerRead: () => ConversationReview | null = () => null;
-let holdPut: Promise<void> | null = null;
-let putFails = false;
+let holdSave: Promise<void> | null = null;
+let saveFails = false;
 let qc: QueryClient;
 
 beforeEach(() => {
     reads = 0;
     saves = [];
     answerRead = () => { throw notFound(); };
-    holdPut = null;
-    putFails = false;
+    holdSave = null;
+    saveFails = false;
     window.localStorage.clear();
     notificationsStore.setIdentity(null);
     notificationsStore.setIdentity({ tenantId: "tenant-a", userId: "user-a" });
@@ -53,11 +52,11 @@ beforeEach(() => {
             reads += 1;
             return answerRead();
         }
-        assert.equal(options.method, "PUT");
         const body = options.body as Body;
+        assert.equal(options.method, "comment" in body ? "PUT" : "PATCH");
         saves.push(body);
-        if (holdPut) await holdPut;
-        if (putFails) throw failure(500, "server_error", "Internal Server Error");
+        if (holdSave) await holdSave;
+        if (saveFails) throw failure(500, "server_error", "Internal Server Error");
         return review(body);
     });
     qc = createAppQueryClient(() => undefined);
@@ -87,8 +86,8 @@ const openText = (value: string) => {
 };
 let releaseHeld: () => void = () => {};
 const hold = () => {
-    holdPut = new Promise<void>((resolve) => { releaseHeld = resolve; });
-    return () => { holdPut = null; releaseHeld(); };
+    holdSave = new Promise<void>((resolve) => { releaseHeld = resolve; });
+    return () => { holdSave = null; releaseHeld(); };
 };
 const settle = () => new Promise((resolve) => setTimeout(resolve, 60));
 
@@ -112,7 +111,7 @@ test("stale tab, thumb: the first read said no review, the server now holds tags
     answerRead = () => review({ rating: 3, tags: ["too_pushy"], comment: "Kept pitching." });
     fireEvent.click(thumbs()[0]);
     await waitFor(() => assert.equal(saves.length, 1));
-    assert.deepEqual(saves[0], { rating: 5, tags: ["too_pushy"], comment: "Kept pitching." });
+    assert.deepEqual(saves[0], { rating: 5 });
 });
 
 test("first load failed (500): the thumbs and Save are disabled and nothing can be sent", async () => {
@@ -198,7 +197,7 @@ test("C1: a failed note save (PUT) still raises the app's toast, as before", asy
     show();
     await waitFor(() => assert.deepEqual(thumbs().map((button) => button.disabled), [false, false]));
     openText("A comment");
-    putFails = true;
+    saveFails = true;
     fireEvent.click(saveButton());
     await waitFor(() => assert.equal(screen.queryAllByText("Internal Server Error").length, 1));
     await waitFor(() => assert.deepEqual(toasts(), ["Server error: Something went wrong. Try again."]));
@@ -229,13 +228,13 @@ test("C2: canReview true, and the setting left out: the thumbs show, left-aligne
     await waitFor(() => assert.equal(thumbCount(), 2));
 });
 
-test("plain first review: one thumb sends one PUT, one comment sends one PUT, with today's fields", async () => {
+test("plain first review: one thumb sends a rating PATCH and one comment sends a full PUT", async () => {
     show();
     await waitFor(() => assert.equal(reads, 1));
     await waitFor(() => assert.deepEqual(thumbs().map((button) => button.disabled), [false, false]));
     fireEvent.click(thumbs()[1]);
     await waitFor(() => assert.equal(saves.length, 1));
-    assert.deepEqual(saves[0], { rating: 2, tags: [], comment: null });
+    assert.deepEqual(saves[0], { rating: 2 });
     await settle();
     assert.equal(saves.length, 1);
     cleanup();
@@ -303,7 +302,7 @@ test("a failed PUT shows its error; a retry whose fresh read fails leaves exactl
     show();
     await waitFor(() => assert.deepEqual(thumbs().map((button) => button.disabled), [false, false]));
     openText("A comment");
-    putFails = true;
+    saveFails = true;
     fireEvent.click(saveButton());
     await waitFor(() => assert.equal(screen.queryAllByText("Internal Server Error").length, 1));
 

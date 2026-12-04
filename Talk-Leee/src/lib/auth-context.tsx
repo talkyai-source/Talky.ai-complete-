@@ -33,6 +33,7 @@ interface MeResponse {
     business_name?: string;
     account_timezone?: string;
     privacy_notice_dismissed_versions?: string[];
+    privacy_notice_dismissals_available?: boolean;
     role: string;
     minutes_remaining: number | null;
     minutes_state?: MinutesState;

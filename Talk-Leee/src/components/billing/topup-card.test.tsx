@@ -35,7 +35,7 @@ const ME = { id: "user-a", email: "owner@example.test", role: "owner", tenant_id
 // Fast polling with a deadline far beyond the test; DEADLINE is the one case that must expire.
 const SETTLE = { settlePollMs: 20, settleTimeoutMs: 5000 };
 const DEADLINE = { settlePollMs: 20, settleTimeoutMs: 100 };
-function setup(query: string, orders: unknown[] = [], failure?: string, packages: unknown[] = [], settle?: typeof SETTLE) {
+function setup(query: string, orders: unknown[] = [], failure?: string, packages: unknown[] = [], settle?: typeof SETTLE, returnedDetail?: () => Response) {
   reads = {}; ordersNow = () => orders;
   globalThis.fetch = async (input) => {
     const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
@@ -45,6 +45,13 @@ function setup(query: string, orders: unknown[] = [], failure?: string, packages
     if (path.includes("/auth/")) return json({ detail: "Not authenticated" }, 401);
     if (path.endsWith("/topups/checkout")) return checkout();
     const bad = failure && path.endsWith(failure);
+    const detailId = path.match(/\/topups\/([0-9a-f-]{36})$/i)?.[1];
+    if (detailId && !bad) {
+      if (returnedDetail) return returnedDetail();
+      const detail = ordersNow().find((item) => (item as TopupOrder)?.id === detailId) as TopupOrder | undefined;
+      return detail ? json(detail)
+        : json({ detail: "Order not found" }, 404);
+    }
     const data = bad ? { detail: "Synthetic unavailable" } : path.endsWith("/balance") ? balance : path.endsWith("/packages") ? packages : { orders: ordersNow() };
     return json(data, bad ? 503 : 200);
   };
@@ -67,7 +74,7 @@ test("an unrelated aggregate increase cannot confirm this returned purchase; pre
   await screen.findByText("Paid order");
   await act(async () => { result.qc.setQueryData(topupKeys.balance(), { ...balance, purchased_minutes: 999 }); });
   assert.equal(screen.queryByText(/Your AI minutes have been added/), null);
-  assert.ok(screen.getByText(`Order reference: ${order.id}`));
+  assert.ok(await screen.findByText(`Order reference: ${order.id}`));
   assert.ok(screen.getByText(/Payment: pi_synthetic/));
 });
 
@@ -115,16 +122,16 @@ test("an account without a plan is offered pay as you go, not a top-up to a paid
 const pendingOrder: TopupOrder = { ...order, status: "pending", paid_at: null };
 const CAUTIOUS = /This browser return does not confirm a payment/;
 const CANCELLED = "Checkout was cancelled. No payment was taken for this attempt.";
-const PAID = "Paid order: 250 AI minutes. The saved order below confirms this payment.";
-const FAILED = "Payment failed: the newest saved order was not paid. Check the saved order status below.";
+const PAID = "Paid order: 250 AI minutes. The saved order confirms this payment.";
+const FAILED = "Payment failed: the saved order shows that this payment failed.";
 
-test("topup=success polls orders and balance until the newest order is paid, then refreshes every minute figure once", async () => {
-  const view = setup("topup=success", [pendingOrder], undefined, [], SETTLE);
+test("topup=success polls orders and balance until the returned order is paid, then refreshes every minute figure once", async () => {
+  const view = setup(`topup=success&order_id=${order.id}`, [pendingOrder], undefined, [], SETTLE);
   view.qc.setQueryData(billingKeys.plan(), { seeded: true }); view.qc.setQueryData(billingKeys.usage(), { seeded: true });
   view.qc.setQueryData(billingKeys.dailyUsage(), []); view.qc.setQueryData(queryKeys.dashboardSummary(), { seeded: true });
   await screen.findByText("Payment unconfirmed"); assert.ok(screen.getByText(CAUTIOUS));
   await sleep(70);
-  assert.ok(count("/orders") >= 2 && count("/balance") >= 2, `polled orders=${count("/orders")} balance=${count("/balance")}`);
+  assert.ok(count(order.id) >= 2 && count("/balance") >= 2, `polled orders=${count(order.id)} balance=${count("/balance")}`);
   assert.equal(count("/auth/me"), 1, "no minute refresh before the payment is confirmed");
   ordersNow = () => [order];
   await screen.findByText(PAID, undefined, { timeout: 2000 });
@@ -133,56 +140,56 @@ test("topup=success polls orders and balance until the newest order is paid, the
     assert.equal(view.qc.getQueryState(key)?.isInvalidated, true, JSON.stringify(key));
   }
   await sleep(30); assert.equal(count("/auth/me"), 2, "settings minutes are refreshed through /auth/me exactly once");
-  const settled = count("/orders") + count("/balance");
-  await sleep(80); assert.equal(count("/orders") + count("/balance"), settled, "polling stops on the final state");
+  const settled = count(order.id) + count("/balance");
+  await sleep(80); assert.equal(count(order.id) + count("/balance"), settled, "polling stops on the final state");
   assert.ok(screen.getByRole("button", { name: "Refresh saved status" }));
 });
 
-test("topup=success with the newest order failed shows Payment failed inside the notice, stops polling and refreshes nothing", async () => {
-  setup("topup=success", [{ ...pendingOrder, status: "failed" }], undefined, [], SETTLE);
+test("topup=success with the returned order failed shows Payment failed inside the notice, stops polling and refreshes nothing", async () => {
+  setup(`topup=success&order_id=${order.id}`, [{ ...pendingOrder, status: "failed" }], undefined, [], SETTLE);
   await screen.findByText(FAILED);
   assert.equal(screen.queryByText(CAUTIOUS) === null, true);
-  const settled = count("/orders") + count("/balance");
-  await sleep(80); assert.equal(count("/orders") + count("/balance"), settled);
+  const settled = count(order.id) + count("/balance");
+  await sleep(80); assert.equal(count(order.id) + count("/balance"), settled);
   assert.equal(count("/auth/me"), 1);
   assert.ok(screen.getByRole("button", { name: "Refresh saved status" }));
 });
 
 test("topup=success polling stops at the deadline while still unconfirmed and keeps the cautious text and manual refresh", async () => {
-  setup("topup=success", [pendingOrder], undefined, [], DEADLINE);
+  setup(`topup=success&order_id=${order.id}`, [pendingOrder], undefined, [], DEADLINE);
   await screen.findByText("Payment unconfirmed");
   await sleep(160);
-  const atDeadline = count("/orders") + count("/balance");
+  const atDeadline = count(order.id) + count("/balance");
   assert.ok(atDeadline >= 4, `polled ${atDeadline} reads before the deadline`);
-  await sleep(100); assert.equal(count("/orders") + count("/balance"), atDeadline, "no reads after the deadline");
+  await sleep(100); assert.equal(count(order.id) + count("/balance"), atDeadline, "no reads after the deadline");
   assert.ok(screen.getByText(CAUTIOUS)); assert.ok(screen.getByRole("button", { name: "Refresh saved status" }));
 });
 
 test("topup=success polling stops on unmount", async () => {
-  const view = setup("topup=success", [pendingOrder], undefined, [], SETTLE);
+  const view = setup(`topup=success&order_id=${order.id}`, [pendingOrder], undefined, [], SETTLE);
   await screen.findByText("Payment unconfirmed"); await sleep(50);
   view.unmount();
-  const atUnmount = count("/orders") + count("/balance");
-  await sleep(100); assert.equal(count("/orders") + count("/balance"), atUnmount, "no reads after unmount");
+  const atUnmount = count(order.id) + count("/balance");
+  await sleep(100); assert.equal(count(order.id) + count("/balance"), atUnmount, "no reads after unmount");
 });
 
 // ── Task 11: return texts the saved orders can back ──
-test("topup=cancelled says no payment was taken only once the orders read shows the newest order unpaid", async () => {
-  setup("topup=cancelled", [pendingOrder]);
+test("topup=cancelled uses the saved cancellation on the returned order", async () => {
+  setup(`topup=cancelled&order_id=${order.id}`, [{ ...pendingOrder, status: "cancelled" }]);
   await screen.findByText(CANCELLED);
   assert.equal(screen.queryByText(CAUTIOUS) === null, true);
 });
 
-test("topup=cancelled keeps the cautious text when the orders read fails", async () => {
-  setup("topup=cancelled", [pendingOrder], "/orders");
-  await screen.findByText(/Your recent top-ups did not load/);
+test("topup=cancelled keeps the cautious text when the returned order read fails", async () => {
+  setup(`topup=cancelled&order_id=${order.id}`, [pendingOrder], order.id);
+  await screen.findByText("Payment unconfirmed");
   assert.ok(screen.getByText(CAUTIOUS)); assert.equal(screen.queryByText(CANCELLED) === null, true);
 });
 
-test("topup=cancelled with the newest order paid never claims no payment was taken", async () => {
-  setup("topup=cancelled", [order]);
-  await screen.findByText("Paid order");
-  assert.ok(screen.getByText(CAUTIOUS)); assert.equal(screen.queryByText(CANCELLED) === null, true);
+test("topup=cancelled with the returned order paid never claims no payment was taken", async () => {
+  setup(`topup=cancelled&order_id=${order.id}`, [order]);
+  await screen.findByText(PAID);
+  assert.equal(screen.queryByText(CANCELLED), null);
 });
 
 // ── Task 10: a refusal the backend can only make after the click ──
@@ -266,4 +273,35 @@ test("an answer with no payment address shows a notice (forms audit B-F10)", asy
   setup("", [], undefined, [paygPackage, secondPackage]);
   fireEvent.click(await screen.findByRole("button", { name: /^Buy 125 AI minutes/ }));
   await screen.findByText(/no payment address came back/);
+});
+
+test("an older paid return is confirmed even when it is absent from recent history", async () => {
+  const other = { ...order, id: "00000000-0000-4000-8000-000000000505", status: "failed" };
+  setup(`topup=success&order_id=${order.id}`, [other], undefined, [], undefined, () => json(order));
+  await screen.findByText(PAID);
+  assert.ok(await screen.findByText(`Order reference: ${order.id}`));
+});
+
+for (const [name, detail] of [
+  ["missing", () => json({}, 404)],
+  ["malformed", () => json({ id: order.id, minutes: 250, status: "paid" })],
+  ["mismatched", () => json({ ...order, id: "00000000-0000-4000-8000-000000000505" })],
+  ["pending", () => json({ ...order, status: "pending" })],
+] as const) {
+  test(`a ${name} returned order cannot be confirmed by another paid order`, async () => {
+    const other = { ...order, id: "00000000-0000-4000-8000-000000000505" };
+    setup(`topup=success&order_id=${order.id}`, [other], undefined, [], undefined, detail);
+    await screen.findByText("Paid order");
+    await sleep(40);
+    assert.ok(count(order.id) >= 1);
+    assert.ok(screen.getByText(CAUTIOUS));
+    assert.equal(screen.queryByText(PAID), null);
+  });
+}
+
+test("a cancelled return for a pending order cannot confirm nonpayment", async () => {
+  setup(`topup=cancelled&order_id=${order.id}`, [pendingOrder]);
+  await screen.findByText(`Order reference: ${order.id}`);
+  assert.ok(screen.getByText(CAUTIOUS));
+  assert.equal(screen.queryByText(CANCELLED), null);
 });

@@ -30,7 +30,7 @@ const PENDING_TEXT = "PayPal is still confirming this payment. Your AI minutes a
 const NOT_APPROVED_TEXT = "The PayPal payment was not completed. You have not been charged.";
 const FAILED_TEXT = "PayPal could not take this payment. You have not been charged.";
 const UNCONFIRMED_TEXT = "We could not confirm the payment yet. If PayPal took it, your AI minutes are added shortly.";
-const PAID_TEXT = "Paid order: 125 AI minutes. The saved order below confirms this payment.";
+const PAID_TEXT = "Paid order: 125 AI minutes. The saved order confirms this payment.";
 const REVIEW_TEXT = "This payment needs a manual check. Nothing has been added to your AI minutes yet. Please contact support and give the order reference below.";
 const CANCELLED_TEXT = "Checkout was cancelled. No payment was taken for this attempt.";
 
@@ -222,7 +222,7 @@ test("return with an unknown capture status is treated as a failed call", async 
 });
 
 test("cancelled return shows the existing cancelled message and makes no capture call", async () => {
-  setup(`topup=cancelled&provider=paypal&order_id=${ORDER_ID}`, [pendingOrder]);
+  setup(`topup=cancelled&provider=paypal&order_id=${ORDER_ID}`, [{ ...pendingOrder, status: "cancelled" }]);
   await screen.findByText(CANCELLED_TEXT);
   await sleep(30);
   assert.equal(count("/paypal/capture"), 0);

@@ -23,11 +23,8 @@
  * afterwards. They are not merged because a voice note is a recording with a
  * lifecycle (upload, transcribe, retry) and a review is a structured judgement.
  *
- * NOTHING HERE OVERWRITES ANYTHING ELSE
- * --------------------------------------
- * `submitReview` is a PUT of the whole review, so saving a comment resends the
- * existing rating and tags untouched, and a thumb resends the existing comment.
- * Without that, whichever control you used last would silently erase the other.
+ * A written comment uses the full review save with the displayed rating and
+ * tags. A thumb submits only the rating, preserving the latest stored comment.
  */
 import { useCallback, useRef, useState } from "react";
 import { useIsMutating, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";

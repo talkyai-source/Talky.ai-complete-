@@ -40,6 +40,7 @@ export const topupKeys = {
   packages: () => ["billing", "topups", "packages"] as const,
   balance: () => ["billing", "topups", "balance"] as const,
   orders: () => ["billing", "topups", "orders"] as const,
+  order: (id: string | null) => ["billing", "topups", "order", id] as const,
   ledger: () => ["billing", "topups", "ledger"] as const,
   config: () => ["billing", "config"] as const,
 };
@@ -109,49 +110,37 @@ export function useTopupOrders(pollMs?: number | ((orders: TopupOrder[] | undefi
   });
 }
 
-// ── settling a checkout return ──────────────────────────────────────────────
-//
-// The return URL carries no order id (BACKEND GAP G8), so the only saved fact
-// a browser return can be matched against is the newest order's status.
+// The single-order endpoint returns the saved purchase, without the history-only refund fields.
+const returnedOrderSchema = topupOrderSchema.omit({ provider_payment_id: true, refund_details: true }).extend({
+  minutes: z.number().int().safe().positive(),
+});
+type ReturnedOrder = z.infer<typeof returnedOrderSchema>;
 
-/** Poll the saved order and balance this often after ?topup=success ... */
-export const TOPUP_SETTLE_POLL_MS = 3000;
-/** ... and give up (leaving the manual refresh) after this long. */
-export const TOPUP_SETTLE_TIMEOUT_MS = 120_000;
-
-/**
- * The newest saved order. The server lists newest first
- * (topup_service.py: ORDER BY created_at DESC); the latest created_at wins
- * and an undated row never outranks a dated one.
- */
-export function newestOrder(orders: TopupOrder[]): TopupOrder | null {
-  let newest: TopupOrder | null = null;
-  for (const order of orders) {
-    if (!newest) { newest = order; continue; }
-    if (order.created_at && (!newest.created_at || order.created_at > newest.created_at)) newest = order;
-  }
-  return newest;
+export function useReturnedTopupOrder(id: string | null, pollMs?: number) {
+  return useQuery({
+    queryKey: topupKeys.order(id),
+    enabled: id !== null,
+    refetchOnMount: "always",
+    queryFn: async () => {
+      if (id === null) throw new Error("Missing order reference.");
+      const order = returnedOrderSchema.parse(await api.request({ path: `/billing/topups/${id}` }));
+      if (order.id.toLowerCase() !== id) throw new Error("The saved order reference did not match.");
+      return order;
+    },
+    retry: false,
+    refetchInterval: (query) => pollMs && query.state.status !== "error" &&
+      (!query.state.data || query.state.data.status === "pending") ? pollMs : false,
+  });
 }
 
-export type ReturnOutcome = "unconfirmed" | "paid" | "failed" | "cancelled";
+export const TOPUP_SETTLE_POLL_MS = 3000;
+export const TOPUP_SETTLE_TIMEOUT_MS = 120_000;
 
-/**
- * What a checkout return may say, given what the orders read established.
- * Anything short of a successful read with a newest order stays unconfirmed:
- * a browser return never proves a payment, a cancellation or a credit.
- */
-export function returnOutcome(returned: string | null, ordersLoaded: boolean, newest: TopupOrder | null): ReturnOutcome {
-  if (!ordersLoaded || !newest) return "unconfirmed";
-  if (returned === "success") {
-    if (newest.status === "paid") return "paid";
-    if (newest.status === "failed") return "failed";
+export function returnOutcome(returned: string | null, loaded: boolean, order: ReturnedOrder | null) {
+  if (!loaded || !order || (returned !== "success" && returned !== "cancelled") || order.status === "pending") {
     return "unconfirmed";
   }
-  if (returned === "cancelled") {
-    // Only a read that shows the newest order unpaid lets the card say so.
-    return newest.status === "pending" || newest.status === "cancelled" || newest.status === "failed" ? "cancelled" : "unconfirmed";
-  }
-  return "unconfirmed";
+  return order.status;
 }
 
 export function useTopupLedger() {

@@ -13,7 +13,7 @@ import { notificationsStore } from "@/lib/notifications";
 
 /*
  * A tab that loaded "no review yet" must not erase tags and a comment the same
- * user wrote elsewhere since: a thumb click reads the review fresh before it saves.
+ * user wrote elsewhere since. The thumb updates only the rating.
  */
 
 const CALL_ID = "call-1";
@@ -28,16 +28,21 @@ const failure = (status: number, code: string, message: string) =>
     new ApiClientError({ code, message, status, url: `/calls/${CALL_ID}/review`, method: "GET" });
 const notFound = () => failure(404, "not_found", "Not Found");
 
-type Body = { rating: number; tags: string[]; comment: string | null };
+type Body = { rating: number };
 let reads = 0;
 let saves: Body[] = [];
+let storedReview: ConversationReview | null;
 let answerRead: () => ConversationReview | null = () => null;
 let qc: QueryClient;
 
 beforeEach(() => {
     reads = 0;
     saves = [];
-    answerRead = () => { throw notFound(); };
+    storedReview = null;
+    answerRead = () => {
+        if (!storedReview) throw notFound();
+        return storedReview;
+    };
     window.localStorage.clear();
     notificationsStore.setIdentity(null);
     notificationsStore.setIdentity({ tenantId: "tenant-a", userId: "user-a" });
@@ -47,10 +52,11 @@ beforeEach(() => {
             reads += 1;
             return answerRead();
         }
-        assert.equal(options.method, "PUT");
+        assert.equal(options.method, "PATCH");
         const body = options.body as Body;
         saves.push(body);
-        return review(body);
+        storedReview = { ...(storedReview ?? review()), ...body };
+        return storedReview;
     });
     qc = createAppQueryClient(() => undefined);
     qc.setDefaultOptions({
@@ -77,10 +83,12 @@ test("stale tab: the first read said no review, the server now holds tags and a 
     await waitFor(() => assert.deepEqual(thumbs().map((button) => button.disabled), [false, false]));
 
     // Another tab wrote tags and a comment meanwhile.
-    answerRead = () => review({ rating: 3, tags: ["wrong_info", "too_pushy"], comment: "Kept pitching after two refusals." });
+    storedReview = review({ rating: 3, tags: ["wrong_info", "too_pushy"], comment: "Kept pitching after two refusals." });
     fireEvent.click(thumbs()[0]);
     await waitFor(() => assert.equal(saves.length, 1));
-    assert.deepEqual(saves[0], { rating: 5, tags: ["wrong_info", "too_pushy"], comment: "Kept pitching after two refusals." });
+    assert.deepEqual(saves, [{ rating: 5 }]);
+    assert.deepEqual(storedReview?.tags, ["wrong_info", "too_pushy"]);
+    assert.equal(storedReview?.comment, "Kept pitching after two refusals.");
 });
 
 test("fresh read fails on click: nothing is saved, the could-not-be-loaded state and Try again show", async () => {
@@ -97,14 +105,14 @@ test("fresh read fails on click: nothing is saved, the could-not-be-loaded state
     assert.equal(screen.getAllByRole("alert").length, 1);
 });
 
-test("plain case: no review at all, one click sends one PUT with the rating, empty tags and no comment", async () => {
+test("one click on a call with no previous review sends only the rating once", async () => {
     show();
     await waitFor(() => assert.equal(reads, 1));
     await waitFor(() => assert.deepEqual(thumbs().map((button) => button.disabled), [false, false]));
 
     fireEvent.click(thumbs()[1]);
     await waitFor(() => assert.equal(saves.length, 1));
-    assert.deepEqual(saves[0], { rating: 2, tags: [], comment: null });
+    assert.deepEqual(saves[0], { rating: 2 });
     await new Promise((resolve) => setTimeout(resolve, 60));
     assert.equal(saves.length, 1);
 });

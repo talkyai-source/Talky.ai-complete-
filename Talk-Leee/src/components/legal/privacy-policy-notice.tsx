@@ -95,8 +95,8 @@ export function PrivacyPolicyNotice({ now, scopeWaitMs = SCOPE_WAIT_MS }: {
     // Bumped by Dismiss so this render reads the marker it just wrote.
     const [, setDismissals] = useState(0);
 
-    // The login response seeds the user before /auth/me loads their dismissal history.
-    if (!user?.privacy_notice_dismissed_versions || dismissedOnServer) return null;
+    // Wait for a profile with readable history. Older servers supply only the version list.
+    if (!user?.privacy_notice_dismissed_versions || user.privacy_notice_dismissals_available === false || dismissedOnServer) return null;
     if (!privacyNoticeInWindow(now ?? clock)) return null;
 
     // The seen markers belong to an account scope (tenant + person), which arrives a moment after

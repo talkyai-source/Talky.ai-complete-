@@ -64,15 +64,15 @@ const listItem = (call: { id: string; number: string }, status: string) => ({
 // ───────────────────────── the stand-in for the server ─────────────────────────
 
 type Server = {
-    /** GETs no mock answered, and writes other than the review PUT. */
+    /** GETs no mock answered, and writes other than the review PATCH. */
     unanswered: string[];
     /** The ended call's status, as the list reports it. */
     ended: boolean;
     listReadsSinceEnded: number;
     /** Reads of the earlier review, per call. */
     reads: Record<string, number>;
-    /** The review PUTs, per call, with their bodies. */
-    saves: Array<{ callId: string; body: { rating: number; tags: string[]; comment: string | null } }>;
+    /** The review PATCHs, per call, with their bodies. */
+    saves: Array<{ callId: string; body: { rating: number } }>;
     /** Hold the next read / save of the ending call until release(). */
     holdRead: boolean;
     holdSave: boolean;
@@ -133,12 +133,13 @@ async function openApp(page: Page, options: { theme: Theme; role: Role; recordin
             if (callId === FAILED.id) return server.failedReadWorks ? json(route, 200, review(callId, 2, EARLIER_TAGS, EARLIER_COMMENT)) : json(route, 500, { detail: "Internal Server Error" });
             return route.fallback();
         }
-        if (request.method() === "PUT") {
-            const body = request.postDataJSON() as { rating: number; tags: string[]; comment: string | null };
+        if (request.method() === "PATCH") {
+            const body = request.postDataJSON() as { rating: number };
             server.saves.push({ callId, body });
             if (callId === ENDING.id && server.holdSave) await gate;
             if (callId === DOWN.id) return json(route, 500, { error: { code: "server_error", message: SAVE_REFUSAL, request_id: "r-e2e" } });
-            return json(route, 200, review(callId, body.rating, body.tags, body.comment));
+            const saved = callId === FAILED.id ? review(callId, body.rating, EARLIER_TAGS, EARLIER_COMMENT) : review(callId, body.rating);
+            return json(route, 200, saved);
         }
         return route.fallback();
     });
@@ -380,8 +381,8 @@ for (const role of [ACCOUNT_ADMIN, MEMBER]) {
                 await expect(up).toBeDisabled();
                 await expect(down).toBeDisabled();
                 await shot(page, where, "5 saving (spinner)", [THUMB_UP, THUMB_DOWN, "Open call details", "Maybe later"], []);
-                // After a 404 the save carries no tags and no comment, as before.
-                expect(server.saves[0]).toEqual({ callId: ENDING.id, body: { rating: 5, tags: [], comment: null } });
+                // A first thumb sends only a rating.
+                expect(server.saves[0]).toEqual({ callId: ENDING.id, body: { rating: 5 } });
 
                 // 6. saved ("Review saved" and "Done")
                 server.holdSave = false;
@@ -417,8 +418,8 @@ for (const role of [ACCOUNT_ADMIN, MEMBER]) {
                 const saveFailed = await readPopup(page);
                 expect(saveFailed.toasts, "no toast for the failed save").toEqual([]);
                 await shot(page, where, "7 save failed", [THUMB_UP, THUMB_DOWN, "Open call details", "Maybe later"], [SAVE_REFUSAL]);
-                // The earlier tags and comment went with the refused save: nothing was dropped.
-                expect(server.saves[1]).toEqual({ callId: DOWN.id, body: { rating: 5, tags: EARLIER_TAGS, comment: EARLIER_COMMENT } });
+                // A thumb leaves the stored tags and comment to the server, including on retry.
+                expect(server.saves[1]).toEqual({ callId: DOWN.id, body: { rating: 5 } });
                 await close("Maybe later");
 
                 // 8. read failed: the sentence and Try again (the app reads three times, 1 s and 2 s apart, before it gives up)
@@ -452,7 +453,7 @@ for (const role of [ACCOUNT_ADMIN, MEMBER]) {
                 // The thumbs work as before: the save keeps the earlier tags and comment.
                 await up.evaluate((el) => (el as HTMLElement).click());
                 await expect(popup.getByRole("status")).toHaveText("Review saved");
-                expect(server.saves[2]).toEqual({ callId: FAILED.id, body: { rating: 5, tags: EARLIER_TAGS, comment: EARLIER_COMMENT } });
+                expect(server.saves[2]).toEqual({ callId: FAILED.id, body: { rating: 5 } });
                 expect(server.saves.length).toBe(3);
                 await close("Done");
 

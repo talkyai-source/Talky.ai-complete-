@@ -57,6 +57,11 @@ test("a completed older /auth/me response allows the local privacy notice, but a
     let body: unknown = older;
     t.mock.method(sharedHttpClient(), "request", async () => body);
     assert.deepEqual((await api.getMe()).privacy_notice_dismissed_versions, []);
+    assert.equal((await api.getMe()).privacy_notice_dismissals_available, undefined);
+    body = { ...older, privacy_notice_dismissed_versions: [], privacy_notice_dismissals_available: false };
+    assert.equal((await api.getMe()).privacy_notice_dismissals_available, false);
+    body = { ...older, privacy_notice_dismissals_available: "false" };
+    await assert.rejects(api.getMe());
     body = { ...older, privacy_notice_dismissed_versions: [17] };
     await assert.rejects(api.getMe());
 });
