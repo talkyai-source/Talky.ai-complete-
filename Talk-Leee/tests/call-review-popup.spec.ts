@@ -158,14 +158,24 @@ type ControlReading = {
     reachable: boolean;
     /** elementFromPoint at the centre and at two corners, 4px in: each must land on the control. */
     covered: string[];
+    rectangularHits?: HitReading[];
+    curvedHits?: HitReading[];
+    circular?: boolean;
+    bounds?: number[];
     /** scrollWidth <= clientWidth and scrollHeight <= clientHeight. */
     clipped: boolean;
 };
+type HitReading = {
+    point: string; x: number; y: number; hit: string | null; passed: boolean; insideShape: boolean;
+};
+type ScrollReading = { element: string; x: number; y: number; scrollable: boolean };
 type Reading = {
     missing: boolean;
     rect: number[];
     /** The whole popup inside the device window. */
     inside: boolean;
+    scrollBefore?: ScrollReading[];
+    scrollAfter?: ScrollReading[];
     /** Its content scrolls inside it. */
     scrollsInside: boolean;
     controls: ControlReading[];
@@ -200,31 +210,97 @@ function installProbe() {
     const toastList = () => Array.from(document.querySelectorAll('[role="status"][aria-label$=" notification"], [role="alert"][aria-label$=" notification"]')).filter(visible);
     const clipped = (el: Element) => el.scrollWidth > el.clientWidth || el.scrollHeight > el.clientHeight;
     const crosses = (a: DOMRect, b: DOMRect) => Math.min(a.right, b.right) - Math.max(a.left, b.left) > 1 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 1;
+    const scrollOffsets = (el: Element) => {
+        const offsets: ScrollReading[] = [];
+        for (let parent = el.parentElement; parent; parent = parent.parentElement) {
+            const style = getComputedStyle(parent);
+            const viewport = parent === document.scrollingElement;
+            const scrollable = ((viewport || /^(auto|scroll)$/.test(style.overflowX)) && parent.scrollWidth > parent.clientWidth)
+                || ((viewport || /^(auto|scroll)$/.test(style.overflowY)) && parent.scrollHeight > parent.clientHeight);
+            offsets.push({ element: parent.id || parent.tagName.toLowerCase(), x: parent.scrollLeft, y: parent.scrollTop, scrollable });
+        }
+        return offsets;
+    };
 
     const measure = (root: Element | null, isPopup: boolean): Reading => {
         const toasts = toastList();
         if (!root) return { missing: true, rect: [], inside: false, scrollsInside: false, controls: [], lines: [], noSpill: false, scrollWidth: 0, innerWidth, toasts: toasts.map(name), toastOverArea: false, thumbs: null };
         const scroller = isPopup ? (Array.from(root.children).find((child) => /(auto|scroll)/.test(getComputedStyle(child).overflowY)) as HTMLElement | undefined) : undefined;
         const controls: ControlReading[] = [];
-        for (const el of Array.from(root.querySelectorAll("button, a[href]")).filter(visible)) {
+        const recordingCard = root.hasAttribute("data-e2e-recording-card");
+        const scrollBefore = recordingCard ? scrollOffsets(root) : undefined;
+        const controlSelector = recordingCard
+            ? 'button, a[href], input:not([type="hidden"]), select, textarea, summary, audio[controls], video[controls], [tabindex], [contenteditable="true"], [role="button"], [role="link"], [role="slider"]'
+            : "button, a[href]";
+        for (const el of Array.from(root.querySelectorAll(controlSelector)).filter(visible)) {
             el.scrollIntoView({ block: "center", inline: "nearest" });
             // On a page, scrollIntoView can also move a Modal-like clipped ancestor; a popup's own box must not move.
             if (isPopup) (root as HTMLElement).scrollTop = 0;
             const box = root.getBoundingClientRect();
             const r = el.getBoundingClientRect();
-            const inWindow = r.left >= -1 && r.top >= -1 && r.right <= innerWidth + 1 && r.bottom <= innerHeight + 1;
-            const inRoot = r.left >= box.left - 1 && r.right <= box.right + 1 && (!isPopup || (r.top >= box.top - 1 && r.bottom <= box.bottom + 1));
-            const points: Array<[string, number, number]> = [["centre", r.left + r.width / 2, r.top + r.height / 2], ["top-left corner", r.left + 4, r.top + 4], ["bottom-right corner", r.right - 4, r.bottom - 4]];
-            const covered: string[] = [];
-            for (const [where, x, y] of points) {
-                const top = document.elementFromPoint(x, y);
-                if (!top || !el.contains(top)) covered.push(`${where} <- ${top ? `${top.tagName.toLowerCase()}:${name(top).slice(0, 40)}` : "nothing"}`);
+            const allowance = recordingCard ? 0 : 1;
+            const inWindow = r.left >= -allowance && r.top >= -allowance && r.right <= innerWidth + allowance && r.bottom <= innerHeight + allowance;
+            const inRoot = r.left >= box.left - allowance && r.right <= box.right + allowance
+                && (!isPopup && !recordingCard || (r.top >= box.top - allowance && r.bottom <= box.bottom + allowance));
+            const style = getComputedStyle(el);
+            const radii = [style.borderTopLeftRadius, style.borderTopRightRadius, style.borderBottomRightRadius, style.borderBottomLeftRadius].map((value) => {
+                const [horizontal, vertical = horizontal] = value.replace(/calc\(infinity \* 1px\)/g, "1e20px").split(/\s+/);
+                const resolve = (part: string, size: number) => (parseFloat(part) || 0) * (part.endsWith("%") ? size / 100 : 1);
+                return { x: resolve(horizontal, r.width), y: resolve(vertical, r.height) };
+            });
+            const [tl, tr, br, bl] = radii;
+            // CSS reduces all radii by the same factor when adjacent corners overlap.
+            const factor = Math.min(1, r.width / (tl.x + tr.x), r.width / (bl.x + br.x), r.height / (tl.y + bl.y), r.height / (tr.y + br.y));
+            for (const radius of radii) {
+                radius.x *= factor;
+                radius.y *= factor;
             }
-            controls.push({ name: name(el), disabled: (el as HTMLButtonElement).disabled === true, reachable: inWindow && inRoot, covered, clipped: clipped(el) });
+            const halfWidth = r.width / 2;
+            const halfHeight = r.height / 2;
+            // Use a subpixel allowance for shape classification only, never for hit coordinates or viewport bounds.
+            const circular = recordingCard && Math.abs(r.width - r.height) < 0.01
+                && radii.every(({ x, y }) => Math.abs(x - halfWidth) < 0.01 && Math.abs(y - halfHeight) < 0.01);
+            const covered: string[] = [];
+            const rectangularPoints: Array<[string, number, number]> = [
+                ["centre", (r.left + r.right) / 2, (r.top + r.bottom) / 2],
+                ["top-left", r.left + 4, r.top + 4],
+                ["bottom-right", r.right - 4, r.bottom - 4],
+            ];
+            const sample = ([point, x, y]: [string, number, number]): HitReading => {
+                const hit = document.elementFromPoint(x, y);
+                const localX = x - r.left;
+                const localY = y - r.top;
+                const left = localX < halfWidth;
+                const top = localY < halfHeight;
+                const radius = top ? (left ? tl : tr) : (left ? bl : br);
+                const dx = Math.max(0, radius.x - (left ? localX : r.width - localX));
+                const dy = Math.max(0, radius.y - (top ? localY : r.height - localY));
+                return {
+                    point, x, y,
+                    hit: hit ? `${hit.tagName.toLowerCase()}${hit.id ? `#${hit.id}` : ""}${hit.classList.length ? `.${Array.from(hit.classList).join(".")}` : ""}` : null,
+                    passed: hit !== null && el.contains(hit),
+                    insideShape: localX >= 0 && localX <= r.width && localY >= 0 && localY <= r.height
+                        && ((dx === 0 || radius.x === 0 || dy === 0 || radius.y === 0) || Math.hypot(dx / radius.x, dy / radius.y) <= 1),
+                };
+            };
+            const rectangularHits = rectangularPoints.map(sample);
+            const diagonal = Math.min(halfWidth, halfHeight) / Math.SQRT2 - 4 / Math.SQRT2;
+            const curvedHits = circular ? ([
+                ["top-left curved edge", r.left + halfWidth - diagonal, r.top + halfHeight - diagonal],
+                ["bottom-right curved edge", r.left + halfWidth + diagonal, r.top + halfHeight + diagonal],
+            ] satisfies Array<[string, number, number]>).map(sample) : undefined;
+            for (const hit of curvedHits ? [rectangularHits[0], ...curvedHits] : rectangularHits) {
+                if (!hit.passed) covered.push(`${hit.point} <- ${hit.hit ?? "nothing"}`);
+            }
+            controls.push({ name: name(el), disabled: (el as HTMLButtonElement).disabled === true, reachable: inWindow && inRoot, covered, clipped: clipped(el),
+                rectangularHits: recordingCard ? rectangularHits : undefined, curvedHits,
+                circular: recordingCard ? circular : undefined, bounds: recordingCard ? [r.left, r.top, r.right, r.bottom] : undefined,
+            });
         }
         if (scroller) scroller.scrollTop = 0;
         if (isPopup) (root as HTMLElement).scrollTop = 0;
-        const lines = Array.from(root.querySelectorAll('p[role="alert"], p[role="status"]')).filter(visible).map((el) => ({ text: name(el), clipped: clipped(el) }));
+        const lineSelector = root.hasAttribute("data-e2e-recording-card") ? "span, p" : 'p[role="alert"], p[role="status"]';
+        const lines = Array.from(root.querySelectorAll(lineSelector)).filter(visible).map((el) => ({ text: name(el), clipped: clipped(el) }));
         // The thumbs group, and everything under it in its column.
         const group = Array.from(root.querySelectorAll('[role="group"][aria-label="Rate how the agent handled this call"]')).find(visible);
         let thumbs: Reading["thumbs"] = null;
@@ -247,8 +323,10 @@ function installProbe() {
         const rect = root.getBoundingClientRect();
         return {
             thumbs,
-            missing: false, rect: [rect.left, rect.top, rect.right, rect.bottom].map(Math.round),
-            inside: rect.left >= -1 && rect.top >= -1 && rect.right <= innerWidth + 1 && rect.bottom <= innerHeight + 1,
+            missing: false, rect: recordingCard ? [rect.left, rect.top, rect.right, rect.bottom] : [rect.left, rect.top, rect.right, rect.bottom].map(Math.round),
+            inside: recordingCard ? rect.left >= 0 && rect.top >= 0 && rect.right <= innerWidth && rect.bottom <= innerHeight
+                : rect.left >= -1 && rect.top >= -1 && rect.right <= innerWidth + 1 && rect.bottom <= innerHeight + 1,
+            scrollBefore, scrollAfter: recordingCard ? scrollOffsets(root) : undefined,
             scrollsInside: scroller ? scroller.scrollHeight > scroller.clientHeight + 1 : false,
             controls, lines,
             noSpill: document.documentElement.scrollWidth <= innerWidth, scrollWidth: document.documentElement.scrollWidth, innerWidth,
@@ -327,6 +405,30 @@ async function openCallHistory(page: Page, where: Where) {
 const press = (page: Page, selector: string) => page.locator(selector).first().evaluate((el) => (el as HTMLElement).click());
 
 // ───────────────────────── the popup, every state / size / theme, for the two roles that can save ─────────────────────────
+
+test("isolated Play overlap probe detects an obstruction and clears after removal", async ({ page }) => {
+    await page.setContent('<div data-e2e-recording-card><button style="width:36px;height:36px;border-radius:50%">Play</button></div>');
+    await page.evaluate(installProbe);
+    const selector = "[data-e2e-recording-card]";
+    const before = (await readArea(page, selector)).controls[0];
+    expect(before.circular).toBe(true);
+    const point = before.curvedHits?.[0];
+    expect(point).toMatchObject({ passed: true, insideShape: true });
+    if (!point) throw new Error("Missing curved sample");
+    await page.evaluate(({ x, y }) => {
+        const overlay = document.createElement("div");
+        overlay.id = "sample-obstruction";
+        Object.assign(overlay.style, { position: "fixed", left: `${x - 2}px`, top: `${y - 2}px`, width: "4px", height: "4px", zIndex: "10" });
+        document.body.append(overlay);
+    }, point);
+    const blocked = (await readArea(page, selector)).controls[0];
+    expect(blocked.curvedHits?.[0]).toMatchObject({ passed: false, insideShape: true, hit: "div#sample-obstruction" });
+    expect(blocked.covered).toHaveLength(1);
+    await page.locator("#sample-obstruction").evaluate((el) => el.remove());
+    const restored = (await readArea(page, selector)).controls[0];
+    expect(restored.curvedHits?.[0]).toMatchObject({ passed: true, insideShape: true });
+    expect(restored.covered).toEqual([]);
+});
 
 for (const role of [ACCOUNT_ADMIN, MEMBER]) {
     for (const [width, height] of SIZES) {
@@ -494,31 +596,119 @@ for (const [width, height] of SIZES) {
 
 // ───────────────────────── Recordings: the same thumbs, read failed, for each role that sees them ─────────────────────────
 
-// All three roles can list recordings (recordings:read). The thumbs show only to the two that can save a review (calls:create).
+// All three roles can list recordings (recordings:read). The feedback bar shows only to the two that can save a review (calls:create).
 for (const [width, height] of SIZES) {
     for (const theme of THEMES) {
-        test(`recordings, ${READ_ONLY_MEMBER.label} ${width}x${height} ${theme}: no thumbs, and a failed review read raises no toast`, async ({ page }) => {
+        test(`recordings, ${READ_ONLY_MEMBER.label} ${width}x${height} ${theme}: no feedback buttons or panels, and nothing saved`, async ({ page }, testInfo) => {
             const where: Where = { role: READ_ONLY_MEMBER, width, height, theme };
-            const server = await openApp(page, { theme, role: READ_ONLY_MEMBER, recordings: true });
-            await page.setViewportSize({ width, height });
-            await page.goto("/recordings", { waitUntil: "domcontentloaded" });
-            const voiceNote = page.getByRole("button", { name: "Record a voice note", exact: true });
-            await voiceNote.waitFor({ timeout: 60_000 });
-            expect(await page.evaluate(() => document.documentElement.classList.contains("dark")), "theme").toBe(theme === "dark");
-            // The bar still reads the earlier review (for its written-feedback button); that read fails three times (1 s and 2 s apart).
-            await expect.poll(() => server.reads[FAILED.id] ?? 0, { timeout: 20_000 }).toBe(3);
-            await page.waitForTimeout(900);
-            await expect(page.getByRole("group", { name: "Rate how the agent handled this call" }), "no thumbs").toHaveCount(0);
-            await expect(page.getByRole("button", { name: THUMB_UP })).toHaveCount(0);
-            await expect(page.getByRole("button", { name: THUMB_DOWN })).toHaveCount(0);
-            await expect(page.getByRole("button", { name: "Try again", exact: true })).toHaveCount(0);
-            await expect(page.locator(TOASTS), "no toast for the failed read").toHaveCount(0);
-            // The bar: the voice note and written feedback buttons, as before.
-            await voiceNote.evaluate((el) => el.parentElement?.setAttribute("data-e2e-feedback-bar", ""));
-            await shot(page, where, "recordings read-only member: no thumbs", ["Record a voice note", "Write feedback"], []);
-            expect((await readArea(page, "[data-e2e-feedback-bar]")).thumbs, "no thumbs in the bar").toBeNull();
-            expect(server.saves, "nothing saved").toEqual([]);
-            expect(server.unanswered, "requests no mock answered").toEqual([]);
+            const saves = { voiceNote: 0, writtenFeedback: 0 };
+            page.on("request", (request) => {
+                const path = new URL(request.url()).pathname;
+                if (request.method() === "POST" && /\/api\/v1\/calls\/[^/]+\/feedback\/?$/.test(path)) saves.voiceNote++;
+                if (request.method() === "PUT" && /\/api\/v1\/calls\/[^/]+\/review\/?$/.test(path)) saves.writtenFeedback++;
+            });
+            let evidence: Record<string, unknown> = {};
+            try {
+                const server = await openApp(page, { theme, role: READ_ONLY_MEMBER, recordings: true });
+                await page.setViewportSize({ width, height });
+                await page.goto("/recordings", { waitUntil: "domcontentloaded" });
+                await page.getByRole("button", { name: "Play recording" }).waitFor({ timeout: 60_000 });
+                const card = page.getByText(FAILED.number, { exact: true }).locator("xpath=../../..");
+                const layout = await card.evaluate(async (el) => {
+                    el.setAttribute("data-e2e-recording-card", "");
+                    const bounds = () => {
+                        const r = el.getBoundingClientRect();
+                        return [r.left, r.top, r.right, r.bottom];
+                    };
+                    const initial = bounds();
+                    let previous = initial;
+                    let consecutive = 0;
+                    let frames = 0;
+                    for (; frames < 150 && consecutive < 6; frames++) {
+                        await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+                        const current = bounds();
+                        let animating = false;
+                        for (let node: Element | null = el; node; node = node.parentElement) {
+                            animating ||= node.getAnimations().some((animation) =>
+                                animation.playState === "running" && Number.isFinite(animation.effect?.getComputedTiming().endTime));
+                        }
+                        const stable = document.fonts.status === "loaded" && !animating
+                            && current.every((value, index) => Math.abs(value - previous[index]) < 0.01);
+                        consecutive = stable ? consecutive + 1 : 0;
+                        previous = current;
+                    }
+                    return { initial, settled: previous, stable: consecutive === 6, frames };
+                });
+                const reading = await readArea(page, "[data-e2e-recording-card]");
+                const settledInside = layout.settled[0] >= 0 && layout.settled[1] >= 0
+                    && layout.settled[2] <= width && layout.settled[3] <= height;
+                const scrollReachable = Boolean(reading.scrollAfter?.some((offset) => offset.scrollable))
+                    && reading.controls.length > 0 && reading.controls.every((control) => control.reachable);
+                const feedback = {
+                    thumbs: await page.getByRole("group", { name: "Rate how the agent handled this call" }).count()
+                        + await page.getByRole("button", { name: THUMB_UP }).count()
+                        + await page.getByRole("button", { name: THUMB_DOWN }).count(),
+                    voiceNote: await page.getByRole("button", { name: "Record a voice note", exact: true }).count(),
+                    written: await page.getByRole("button", { name: "Write feedback", exact: true }).count(),
+                    panels: await page.getByRole("textbox", { name: "Written feedback about this call" }).count()
+                        + await page.getByRole("button", { name: "Record", exact: true }).count()
+                        + await page.getByRole("button", { name: "Try again", exact: true }).count(),
+                };
+                evidence = { reading, layout, settledInside, scrollReachable, feedback };
+                expect.soft(await page.evaluate(() => document.documentElement.classList.contains("dark")), "theme").toBe(theme === "dark");
+                expect.soft(feedback, "feedback absence").toEqual({ thumbs: 0, voiceNote: 0, written: 0, panels: 0 });
+                expect.soft(await page.locator(TOASTS).count(), "toasts").toBe(0);
+                expect.soft(reading.missing).toBe(false);
+                expect.soft(layout.stable, "card bounds settled within 150 frames").toBe(true);
+                expect.soft(settledInside || scrollReachable, "card fits or all controls reachable in scrollable container").toBe(true);
+                expect.soft(reading.controls.filter((control) => !control.reachable || control.covered.length > 0 || control.clipped)).toEqual([]);
+                expect.soft(reading.noSpill).toBe(true);
+                expect.soft(reading.lines.map((line) => line.text)).toContain("Audio loads only when you press play.");
+                expect.soft(reading.lines.filter((line) => line.clipped)).toEqual([]);
+                expect.soft(server.reads[FAILED.id] ?? 0).toBe(0);
+                expect.soft(server.saves, "nothing saved").toEqual([]);
+                expect.soft(server.unanswered, "requests no mock answered").toEqual([]);
+                expect.soft(reading.controls.map((control) => control.name)).toEqual(["Play recording"]);
+                for (const control of reading.controls) {
+                    expect.soft(control.rectangularHits, `${control.name}: exact samples`).toHaveLength(3);
+                    expect.soft(control.rectangularHits?.filter((hit) =>
+                        !hit.passed && (!(control.name === "Play recording" && control.circular) || hit.point === "centre" || hit.insideShape)
+                    ), `${control.name}: required exact samples`).toEqual([]);
+                    if (control.name === "Play recording") {
+                        expect.soft(control.circular, "Play rendered shape").toBe(true);
+                        expect.soft(control.curvedHits, "Play curved-edge samples").toHaveLength(2);
+                        expect.soft(control.curvedHits?.filter((hit) => !hit.passed || !hit.insideShape), "Play curved-edge hits").toEqual([]);
+                    }
+                }
+                if (width === 320 && height === 568 && theme === "light") {
+                    const fixture = await page.context().newPage();
+                    try {
+                        await fixture.setContent('<div data-e2e-recording-card><button style="width:60px;height:30px;border-radius:0">Rectangle</button></div>');
+                        await fixture.evaluate(installProbe);
+                        const rectangle = await readArea(fixture, "[data-e2e-recording-card]");
+                        evidence.rectangleFixture = rectangle.controls;
+                        expect.soft(rectangle.controls).toHaveLength(1);
+                        for (const control of rectangle.controls) {
+                            const [left, top, right, bottom] = control.bounds ?? [];
+                            expect.soft(control.circular).toBe(false);
+                            expect.soft(control.curvedHits).toBeUndefined();
+                            expect.soft(control.rectangularHits?.map(({ x, y, passed, insideShape }) => [x, y, passed, insideShape])).toEqual([
+                                [(left + right) / 2, (top + bottom) / 2, true, true],
+                                [left + 4, top + 4, true, true],
+                                [right - 4, bottom - 4, true, true],
+                            ]);
+                        }
+                    } finally {
+                        await fixture.close();
+                    }
+                }
+            } finally {
+                record({ surface: "recordings", state: "recordings read-only member: no feedback buttons or panels",
+                    role: where.role.label, size: `${width}x${height}`, theme, repeat: testInfo.repeatEachIndex, ...evidence, saves: { ...saves },
+                });
+                expect.soft(saves.voiceNote, "voice-note POST requests").toBe(0);
+                expect.soft(saves.writtenFeedback, "written-feedback PUT requests").toBe(0);
+            }
         });
     }
 }

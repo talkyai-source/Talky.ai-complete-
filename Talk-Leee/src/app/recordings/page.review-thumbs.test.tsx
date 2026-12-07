@@ -1,7 +1,7 @@
 /**
- * C2 — Recordings shows the thumbs only to someone who can save a review
+ * C2 — Recordings shows feedback controls only to someone who can save a review
  * (getReviewCapabilities(...).canWrite: calls:create, or platform:admin).
- * Loading or unreadable permissions show no thumbs. The feedback bar is the
+ * Loading or unreadable permissions show no feedback controls. The feedback bar is the
  * real one; only the page's surroundings are replaced.
  */
 import Module from "node:module";
@@ -38,11 +38,9 @@ const SLOW = 15_000;
 const NUMBER = "+447400123001";
 let qc: QueryClient;
 let listed = 0;
-let reviewReads = 0;
 
 beforeEach(() => {
     listed = 0;
-    reviewReads = 0;
     mock.method(extendedApi, "listRecordings", async () => {
         listed += 1;
         return {
@@ -51,7 +49,7 @@ beforeEach(() => {
         } as never;
     });
     // GET /calls/{id}/review: no earlier review.
-    mock.method(sharedHttpClient(), "request", async () => { reviewReads += 1; return null; });
+    mock.method(sharedHttpClient(), "request", async () => null);
     qc = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 }, mutations: { retry: false, gcTime: 0 } } });
 });
 afterEach(() => { cleanup(); qc.clear(); mock.restoreAll(); permissions = {}; });
@@ -62,23 +60,27 @@ const listShown = () => screen.queryByText(NUMBER) !== null;
 const pause = () => new Promise((resolve) => setTimeout(resolve, 80));
 const granted = (...names: string[]): Q => ({ isSuccess: true, data: { permissions: names } });
 
-test("C2: a read-only member (no calls:create) sees no thumbs; the other two feedback buttons stay", async () => {
+const assertNoFeedback = () => {
+    assert.equal(thumbCount(), 0);
+    assert.equal(screen.queryByRole("group", { name: "Rate how the agent handled this call" }), null);
+    assert.equal(screen.queryAllByRole("button", { name: "Record a voice note" }).length, 0, "Record a voice note");
+    assert.equal(screen.queryAllByRole("button", { name: "Write feedback" }).length, 0, "Write feedback");
+    assert.equal(screen.queryByRole("textbox", { name: "Written feedback about this call" }), null);
+    assert.equal(screen.queryByRole("button", { name: /^Record$/ }), null);
+};
+
+test("C2: a read-only member (no calls:create) sees no feedback buttons or panels", async () => {
     permissions = granted("recordings:read", "calls:read");
     show();
     await waitFor(() => assert.equal(listShown(), true), { timeout: SLOW });
-    await waitFor(() => assert.equal(reviewReads > 0, true), { timeout: SLOW });
-    await pause();
-    assert.equal(thumbCount(), 0);
-    assert.equal(screen.queryAllByRole("group", { name: "Rate how the agent handled this call" }).length, 0);
-    assert.equal(screen.getAllByRole("button", { name: "Record a voice note" }).length, 1);
-    assert.equal(screen.getAllByRole("button", { name: "Write feedback" }).length, 1);
+    assertNoFeedback();
 });
 
 for (const [who, names] of [
     ["a member with calls:create", ["recordings:read", "calls:read", "calls:create"]],
     ["a platform admin", ["platform:admin"]],
 ] as const) {
-    test(`C2: ${who} sees the thumbs`, async () => {
+    test(`C2: ${who} sees the feedback buttons`, async () => {
         permissions = granted(...names);
         show();
         await waitFor(() => assert.equal(listShown(), true), { timeout: SLOW });
@@ -88,18 +90,18 @@ for (const [who, names] of [
     });
 }
 
-test("C2: while permissions are loading there are no thumbs", async () => {
+test("C2: while permissions are loading there are no feedback buttons or panels", async () => {
     permissions = { isLoading: true, isPending: true };
     show();
     await pause();
-    assert.equal(thumbCount(), 0);
+    assertNoFeedback();
     assert.equal(listed, 0);
 });
 
-test("C2: when permissions cannot be read there are no thumbs", async () => {
+test("C2: when permissions cannot be read there are no feedback buttons or panels", async () => {
     permissions = { isError: true, error: new Error("down"), refetch: () => {} };
     show();
     await pause();
-    assert.equal(thumbCount(), 0);
+    assertNoFeedback();
     assert.equal(screen.queryByText("Recording permissions could not be verified. Please refresh and try again.") !== null, true);
 });

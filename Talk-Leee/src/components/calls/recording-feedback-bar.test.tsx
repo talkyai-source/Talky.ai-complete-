@@ -206,20 +206,21 @@ test("C1: a failed note save (PUT) still raises the app's toast, as before", asy
 // ───────── C2: the thumbs show only to someone who can save a review ─────────
 const thumbCount = () => screen.queryAllByRole("button", { name: /conversation (good|poor)|^Rated (good|poor)/ }).length;
 
-test("C2: canReview false: no thumbs; the voice-note and written-feedback buttons are unchanged", async () => {
-    render(<QueryClientProvider client={qc}><RecordingFeedbackBar callId={CALL_ID} canReview={false} /></QueryClientProvider>);
-    await waitFor(() => assert.equal(reads, 1));
-    await settle();
+test("C2: canReview false: no thumbs, voice-note button, written-feedback button, or panel", async () => {
+    const { container } = render(<QueryClientProvider client={qc}><RecordingFeedbackBar callId={CALL_ID} canReview={false} /></QueryClientProvider>);
     assert.equal(thumbCount(), 0);
     assert.equal(screen.queryAllByRole("group", { name: "Rate how the agent handled this call" }).length, 0);
     assert.equal(document.querySelectorAll("fieldset").length, 0);
-    assert.equal(screen.getAllByRole("button", { name: "Record a voice note" }).length, 1);
-    assert.equal(screen.getAllByRole("button", { name: "Write feedback" }).length, 1);
+    assert.equal(screen.queryAllByRole("button", { name: "Record a voice note" }).length, 0, "Record a voice note");
+    assert.equal(screen.queryAllByRole("button", { name: "Write feedback" }).length, 0, "Write feedback");
+    assert.equal(container.firstChild, null);
 });
 
 test("C2: canReview true, and the setting left out: the thumbs show, left-aligned as before", async () => {
     render(<QueryClientProvider client={qc}><RecordingFeedbackBar callId={CALL_ID} canReview /></QueryClientProvider>);
     await waitFor(() => assert.equal(thumbCount(), 2));
+    assert.ok(screen.getByRole("button", { name: "Record a voice note" }));
+    assert.ok(screen.getByRole("button", { name: "Write feedback" }));
     const column = screen.getByRole("group", { name: "Rate how the agent handled this call" }).parentElement as HTMLElement;
     assert.equal(column.classList.contains("items-start"), true);
     assert.equal(column.classList.contains("items-center"), false);

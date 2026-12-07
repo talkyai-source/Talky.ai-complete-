@@ -61,9 +61,14 @@ export function RecordingFeedbackBar({
 }: {
     callId: string;
     className?: string;
-    /** False hides the thumbs: this person cannot save a review (review-permissions.ts canWrite). */
+    /** False hides the feedback bar. */
     canReview?: boolean;
 }) {
+    if (!canReview) return null;
+    return <WritableRecordingFeedbackBar callId={callId} className={className} />;
+}
+
+function WritableRecordingFeedbackBar({ callId, className }: { callId: string; className: string }) {
     const queryClient = useQueryClient();
     const [mode, setMode] = useState<"none" | "voice" | "text">("none");
     const [text, setText] = useState("");
@@ -206,11 +211,9 @@ export function RecordingFeedbackBar({
         <div className={`flex flex-col gap-2 ${className}`}>
             <div className="flex items-center gap-1">
                 {/* A fieldset disables the thumbs while a text Save is in flight. */}
-                {canReview ? (
-                    <fieldset disabled={noteSaving} className="m-0 min-w-0 border-0 p-0">
-                        <QuickReviewButtons callId={callId} />
-                    </fieldset>
-                ) : null}
+                <fieldset disabled={noteSaving} className="m-0 min-w-0 border-0 p-0">
+                    <QuickReviewButtons callId={callId} />
+                </fieldset>
 
                 <button
                     type="button"
