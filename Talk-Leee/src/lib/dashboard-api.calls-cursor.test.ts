@@ -39,7 +39,8 @@ test("the first call-history page is requested in cursor mode with the filters a
         const first = await dashboardApi.listCallsCursor(null, 50, { direction: "inbound", inboundCampaignId: "inbound-1" });
 
         const query = urls[0]!.searchParams;
-        assert.equal(urls[0]!.pathname, "/api/v1/calls");
+        // The server's route is /calls/; without the slash every read costs a redirect.
+        assert.equal(urls[0]!.pathname, "/api/v1/calls/");
         assert.equal(query.get("pagination"), "cursor");
         assert.equal(query.get("page_size"), "50");
         assert.equal(query.get("direction"), "inbound");

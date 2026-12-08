@@ -94,7 +94,8 @@ beforeEach(() => {
     mock.method(window.HTMLCanvasElement.prototype, "getContext", () => null);
     mock.method(window.HTMLMediaElement.prototype, "pause", () => {});
     mock.method(sharedHttpClient(), "request", async (options: HttpRequestOptions) => {
-        assert.equal(options.path, "/calls", "Only the call-history list may be requested");
+        // The server's route: asking without the slash costs a redirect on every read.
+        assert.equal(options.path, "/calls/", "Only the call-history list may be requested, at the server's own route");
         const params: Params = { ...(options.params ?? {}) };
         listRequests.push(params);
         return respond(params);
@@ -116,7 +117,7 @@ test("the first page is requested in cursor mode, never with a page number", asy
     assert.equal(first.pagination, "cursor", `first request must use cursor mode; sent ${JSON.stringify(first)}`);
     assert.equal(first.cursor, undefined, "the first page has no cursor yet");
     assert.equal(first.page, undefined, "cursor mode must not carry a page number");
-    assert.equal(first.page_size, "50");
+    assert.equal(first.page_size, "100", "the all-calls walk reads the server's largest page");
 });
 
 test("Next loads the following page with the cursor the server returned, and Previous returns", async () => {
@@ -159,13 +160,18 @@ test("Next loads the following page with the cursor the server returned, and Pre
     listRequests = [];
     respond = (params) => {
         const pageNumber = Number(params.cursor ?? 1);
-        return { items: Array.from({ length: 50 }, (_, index) => ({ ...item(1), id: `limit-${pageNumber}-${index}` })), total: null, next_cursor: String(pageNumber + 1) };
+        return { items: Array.from({ length: 100 }, (_, index) => ({ ...item(1), id: `limit-${pageNumber}-${index}` })), total: null, next_cursor: String(pageNumber + 1) };
     };
     renderWithQueryClient(<CallsPage />);
-    await waitFor(() => assert.equal(listRequests.length, 100), { timeout: 30_000 });
+    await waitFor(() => assert.equal(listRequests.length, 50), { timeout: 30_000 });
     assert.ok(await screen.findByText("Showing 1 to 50 calls", undefined, { timeout: 30_000 }));
     assert.equal(screen.queryByText(/ of \d+ calls/), null);
-    assert.equal(listRequests.length, 100, "reading stops at 5,000 calls");
+    assert.equal(listRequests.length, 50, "reading stops at 5,000 calls");
+    // The reading has ended at its limit: the Download button must not wait for ever.
+    const download = await screen.findByRole("button", { name: "Download" }, { timeout: 30_000 }) as HTMLButtonElement;
+    assert.equal(download.disabled, false, "past the limit the loaded calls can still be downloaded");
+    assert.ok(screen.getByText("Only the newest 5,000 calls are loaded. The file will say so."));
+    assert.equal(screen.queryByRole("button", { name: /^Loading every call/ }), null);
 });
 
 test("the filters are sent on the first request and replayed on every continuation, and a changed filter starts a new cursor chain", async () => {
