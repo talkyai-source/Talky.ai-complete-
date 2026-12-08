@@ -31,9 +31,11 @@ export const PUBLIC_CONNECTORS: readonly PublicConnector[] = [
     },
     {
         name: "HubSpot",
-        status: "Available",
+        // Not switched on in production: the dashboard card reads "Unavailable".
+        // Back to "Available" only when a sign-in from that card works there.
+        status: "Limited",
         does: "Logs calls on the matching HubSpot contact, and creates the contact when an email is known.",
-        customerMust: "Connect HubSpot under Connectors. With a Business plan or prepaid AI minutes, calls are logged when CRM call logging is enabled for your account.",
+        customerMust: "Its card under Connectors shows Unavailable until HubSpot is switched on for the service; contact support to turn it on. With a Business plan or prepaid AI minutes, connect HubSpot and calls are logged when CRM call logging is enabled for your account.",
     },
     {
         name: "Google Drive",
