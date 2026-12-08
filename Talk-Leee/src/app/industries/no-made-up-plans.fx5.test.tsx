@@ -82,13 +82,14 @@ for (const [route, Page, planHeading, hadPricingLink] of pages) {
     });
 }
 
-test("professional-services: one View Pricing link to /pricing instead of three plan cards", (context) => {
+test("professional-services: the Pricing section and its View Pricing link are gone", (context) => {
     context.mock.method(globalThis, "fetch", async () => { throw new Error("no network in this test"); });
     renderPublic("/industries/professional-services/", <ProfessionalServicesPage />);
-    const section = Array.from(document.querySelectorAll("section")).find((node) => node.querySelector("h2")?.textContent === "Pricing");
-    assert.ok(section, "the Pricing section replaces the plan cards");
-    const links = Array.from(section.querySelectorAll("a"));
-    assert.deepEqual(links.map((a) => [a.textContent?.trim(), a.getAttribute("href")]), [["View Pricing", "/pricing"]]);
+    const headings = Array.from(document.querySelectorAll("section")).map((node) => node.querySelector("h2")?.textContent);
+    assert.equal(headings.includes("Pricing"), false, "no section is headed Pricing");
+    const labels = Array.from(document.querySelectorAll("a")).map((a) => a.textContent?.trim());
+    assert.equal(labels.includes("View Pricing"), false, "no View Pricing link");
+    assert.equal(mainText().includes("Prices are fixed and public"), false, "the section's sentence is gone");
 });
 
 test("integrations that stay are still named", (context) => {

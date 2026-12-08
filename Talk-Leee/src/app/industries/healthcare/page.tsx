@@ -35,7 +35,6 @@ export default function HealthcareIndustryPage() {
   const buttonSizeClassName = "rounded-full min-h-12 sm:min-h-14 h-auto whitespace-normal text-center max-w-full px-8 sm:px-10 text-sm sm:text-base font-semibold";
   const primaryButtonClassName = `${buttonSizeClassName} bg-blue-600 hover:bg-blue-700 text-white`;
   const outlineButtonClassName = `${buttonSizeClassName} bg-blue-950 hover:bg-blue-950 text-white hover:text-white border-blue-950 hover:border-blue-950 dark:bg-blue-900 dark:hover:bg-blue-900 dark:text-white dark:hover:text-white dark:border-blue-900 dark:hover:border-blue-900`;
-  const centeredCtaClassName = "mt-10 flex justify-center";
 
   const callPreview = [
     {
@@ -453,13 +452,6 @@ export default function HealthcareIndustryPage() {
                 <p className={cardBodyClassName}>{item.description}</p>
               </div>
             ))}
-          </div>
-          <div className={centeredCtaClassName}>
-            <Button asChild size="lg" variant="outline" className={outlineButtonClassName}>
-              <Link href="/book-a-demo">
-                Discuss Your Workflow
-              </Link>
-            </Button>
           </div>
         </section>
 

@@ -390,13 +390,6 @@ export default function RealEstateIndustryPage() {
               </div>
             ))}
           </div>
-          <div className={centeredCtaClassName}>
-            <Button asChild size="lg" className={primaryButtonClassName}>
-              <Link href="/auth/register">
-                Get Started
-              </Link>
-            </Button>
-          </div>
         </section>
 
         <section className="mt-14">
@@ -536,13 +529,6 @@ export default function RealEstateIndustryPage() {
                 <p className={cardBodyClassName}>{item.description}</p>
               </div>
             ))}
-          </div>
-          <div className={centeredCtaClassName}>
-            <Button asChild size="lg" className={primaryButtonClassName}>
-              <Link href="/auth/register">
-                Get Started
-              </Link>
-            </Button>
           </div>
         </section>
 

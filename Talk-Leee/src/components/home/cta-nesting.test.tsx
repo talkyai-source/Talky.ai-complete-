@@ -45,10 +45,12 @@ function renderPublic(pathname: string, ui: React.ReactElement) {
 const BUTTON_BASE = ["inline-flex", "items-center", "justify-center"];
 
 const cases: Array<[string, React.ComponentType, number]> = [
-    // FX5: 6, not 9. The three made-up plan cards (Starter / Growth or Practice / Enterprise)
+    // FX5: 9 -> 6. The three made-up plan cards (Starter / Growth or Practice / Enterprise)
     // and their three buttons were removed from each page.
-    ["/industries/healthcare/", HealthcarePage, 6],
-    ["/industries/education/", EducationPage, 6],
+    // Then Healthcare 6 -> 5 ("Discuss Your Workflow") and Education 6 -> 4 ("Get Started"
+    // under "What We Do", "Book a Demo" under "How It Works") were removed.
+    ["/industries/healthcare/", HealthcarePage, 5],
+    ["/industries/education/", EducationPage, 4],
     ["/pricing/", PricingPage, 5],
     ["/", CTASection, 1],
 ];

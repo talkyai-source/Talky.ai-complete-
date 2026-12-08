@@ -36,7 +36,6 @@ export default function EducationIndustryPage() {
     "rounded-full min-h-12 h-auto whitespace-normal text-center max-w-full px-8 bg-indigo-600 text-white hover:bg-indigo-700 dark:bg-indigo-500 dark:hover:bg-indigo-600";
   const outlineButtonClassName =
     "rounded-full min-h-12 h-auto whitespace-normal text-center max-w-full px-8 bg-blue-950 hover:bg-blue-950 text-white hover:text-white border-blue-950 hover:border-blue-950 dark:bg-blue-900 dark:hover:bg-blue-900 dark:text-white dark:hover:text-white dark:border-blue-900 dark:hover:border-blue-900";
-  const centeredCtaClassName = "mt-10 flex justify-center";
   const ctaPairClassName = "mt-8 flex flex-col sm:flex-row items-center justify-center gap-3 sm:gap-4";
 
   const whyItMattersPoints = [
@@ -324,13 +323,6 @@ export default function EducationIndustryPage() {
               </div>
             ))}
           </div>
-          <div className={centeredCtaClassName}>
-            <Button asChild size="lg" className={primaryButtonClassName}>
-              <Link href="/auth/register">
-                Get Started
-              </Link>
-            </Button>
-          </div>
         </section>
 
         <section className="mt-14">
@@ -402,14 +394,6 @@ export default function EducationIndustryPage() {
                 <p className={cardBodyClassName}>{item.description}</p>
               </div>
             ))}
-          </div>
-          <div className={centeredCtaClassName}>
-            <Button asChild size="lg" className={outlineButtonClassName}>
-              <Link href="/book-a-demo">
-                <Video aria-hidden />
-                Book a Demo
-              </Link>
-            </Button>
           </div>
         </section>
 

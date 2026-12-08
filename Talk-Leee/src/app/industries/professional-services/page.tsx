@@ -542,18 +542,6 @@ export default function ProfessionalServicesIndustryPage() {
         </section>
 
         <section className="mt-14">
-          <h2 className={headingClassName}>Pricing</h2>
-          <p className={bodyClassName}>Prices are fixed and public. See the pricing page for the current plans.</p>
-          <div className={centeredCtaClassName}>
-            <Button asChild size="lg" className={primaryButtonClassName}>
-              <Link href="/pricing">
-                View Pricing
-              </Link>
-            </Button>
-          </div>
-        </section>
-
-        <section className="mt-14">
           <h2 className={headingClassName}>Frequently Asked Questions</h2>
           <div className="mt-8 grid grid-cols-1 md:grid-cols-2 gap-4">
             {faqs.map((faq) => (
