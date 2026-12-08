@@ -141,6 +141,14 @@ const nextConfig: NextConfig = {
                 ignored: ignoredPatterns,
             };
         }
+        // The spreadsheet export's library (exceljs) loads unzipper in its Node build, and
+        // unzipper has an optional S3 helper that requires "@aws-sdk/client-s3". Nothing here
+        // calls that helper and the package is not installed, so the bundler must not try to
+        // resolve it: without this line the production build stops with "Module not found".
+        config.resolve = {
+            ...(config.resolve ?? {}),
+            alias: { ...(config.resolve?.alias ?? {}), "@aws-sdk/client-s3": false },
+        };
         return config;
     },
     // Next 16 expects hostnames here, not full URL origins. Supplying a scheme
