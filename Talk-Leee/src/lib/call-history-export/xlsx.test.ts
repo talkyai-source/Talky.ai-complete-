@@ -82,9 +82,10 @@ test("workbook has the two sheets, header cells, frozen pane, filter and propert
     assert.equal(view.state, "frozen");
     assert.equal(view.xSplit, 1);
     assert.equal(view.ySplit, headerRow);
-    // exceljs hands the filter back as an "A7:AB7" range string after a load
+    // exceljs hands the filter back as a range string after a load. It runs from the
+    // header to the last of the three call rows, so every call is inside the filter.
     const lastLetter = ws.getRow(headerRow).getCell(CALL_EXPORT_COLUMNS.length).address.replace(/\d+$/, "");
-    assert.equal(ws.autoFilter, `A${headerRow}:${lastLetter}${headerRow}`);
+    assert.equal(ws.autoFilter, `A${headerRow}:${lastLetter}${headerRow + 3}`);
     assert.equal(ws.pageSetup.orientation, "landscape");
     assert.equal(ws.pageSetup.fitToWidth, 1);
     assert.equal(ws.pageSetup.printTitlesRow, `${headerRow}:${headerRow}`);
@@ -174,4 +175,21 @@ test("the raw +447700900123 survives as a string when it is written unformatted"
     assert.equal(from.value, "+447700900123");
     assert.equal(note.type, ExcelJS.ValueType.String);
     assert.equal(note.value, '=HYPERLINK("http://x","y")');
+});
+
+test("the filter runs from the header to the last call row, whatever the number of calls", async () => {
+    for (const count of [0, 1, 40]) {
+        const calls = Array.from({ length: count }, (_, i) => makeCall({ id: `filter-${i}` }));
+        const bytes = await buildCallHistoryWorkbook(buildExportRows(calls, {}, "Asia/Karachi"), meta(), brand, null);
+        const wb = new ExcelJS.Workbook();
+        await wb.xlsx.load(bytes as unknown as ArrayBuffer);
+        const ws = wb.getWorksheet("Call history")!;
+        let headerRow = 0;
+        ws.eachRow((row, n) => { if (row.getCell(1).value === "Date and time") headerRow = n; });
+        assert.ok(headerRow > 0, `${count} calls: the header row is found`);
+        const lastLetter = ws.getRow(headerRow).getCell(CALL_EXPORT_COLUMNS.length).address.replace(/\d+$/, "");
+        assert.equal(ws.autoFilter, `A${headerRow}:${lastLetter}${headerRow + count}`, `${count} calls`);
+        // Nothing is written below the calls, so the filter ends on the sheet's last row.
+        assert.equal(ws.lastRow?.number, headerRow + count, `${count} calls: the filter ends on the last row`);
+    }
 });
