@@ -16,7 +16,7 @@ const known = { "call-0": { leadType: "hot" as const, notes: "n", form: { contac
 
 function view(exportFn: typeof exportCallHistory, over: Partial<React.ComponentProps<typeof CallHistoryDownload>> = {}) {
     return render(
-        <CallHistoryDownload calls={makeCalls(120)} complete knownWorkflow={known} filters={["Direction: incoming"]} timeZone="Europe/London" accountName="Acme Ltd" brand={brand} exportFn={exportFn} {...over} />,
+        <CallHistoryDownload calls={makeCalls(120)} complete limited={false} loadedCount={120} knownWorkflow={known} filters={["Direction: incoming"]} timeZone="Europe/London" accountName="Acme Ltd" brand={brand} exportFn={exportFn} {...over} />,
     );
 }
 const trigger = () => screen.getByRole("button", { name: "Download" });
@@ -50,12 +50,34 @@ test("choosing Excel exports every call it was given with filters, zone, brand a
 
 test("not complete: disabled and says Loading every call…; no calls: disabled", () => {
     const fn = (async () => ({ fileName: "f", calls: 0 })) as typeof exportCallHistory;
-    view(fn, { complete: false });
+    view(fn, { complete: false, loadedCount: 0 });
     const button = screen.getByRole("button", { name: "Loading every call…" }) as HTMLButtonElement;
     assert.equal(button.disabled, true);
     cleanup();
     view(fn, { calls: [] });
     assert.equal((trigger() as HTMLButtonElement).disabled, true);
+});
+
+test("not complete and not limited: the label counts the calls read so far", () => {
+    const fn = (async () => ({ fileName: "f", calls: 0 })) as typeof exportCallHistory;
+    view(fn, { complete: false, loadedCount: 1200 });
+    const button = screen.getByRole("button", { name: "Loading every call… 1,200 read" }) as HTMLButtonElement;
+    assert.equal(button.disabled, true);
+    cleanup();
+    view(fn, { complete: false, loadedCount: 0 });
+    assert.equal((screen.getByRole("button", { name: "Loading every call…" }) as HTMLButtonElement).disabled, true);
+});
+
+test("limited: the button is enabled, the note is shown and the file is marked not complete", async () => {
+    const seen: Args[] = [];
+    const fn = (async (args: Args) => { seen.push(args); return { fileName: "f.xlsx", calls: 120 }; }) as typeof exportCallHistory;
+    view(fn, { complete: false, limited: true, loadedCount: 5000 });
+    assert.equal((trigger() as HTMLButtonElement).disabled, false);
+    assert.ok(screen.getByText("Only the newest 5,000 calls are loaded. The file will say so."));
+    fireEvent.click(trigger());
+    fireEvent.click(screen.getByRole("menuitem", { name: "Excel (.xlsx)" }));
+    await waitFor(() => assert.equal(seen.length, 1));
+    assert.equal(seen[0].meta?.complete, false);
 });
 
 test("progress is shown in words, a second export cannot start, Cancel aborts quietly", async () => {

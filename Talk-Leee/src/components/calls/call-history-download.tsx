@@ -38,6 +38,8 @@ function isAbort(error: unknown): boolean {
 export function CallHistoryDownload({
     calls,
     complete,
+    limited,
+    loadedCount,
     knownWorkflow,
     filters,
     timeZone,
@@ -47,6 +49,8 @@ export function CallHistoryDownload({
 }: {
     calls: Call[];
     complete: boolean;
+    limited: boolean;
+    loadedCount: number;
     knownWorkflow: Record<string, CallHistoryWorkflowEntry | undefined>;
     filters: string[];
     timeZone?: string | null;
@@ -86,7 +90,7 @@ export function CallHistoryDownload({
     }, [menuOpen, focusTick]);
 
     const running = phase.kind === "running";
-    const loading = !complete;
+    const loading = !complete && !limited;
     const empty = calls.length === 0;
 
     const openMenu = (index: number) => {
@@ -165,7 +169,7 @@ export function CallHistoryDownload({
         else if (event.key === "Tab") setMenuOpen(false);
     };
 
-    const label = loading ? "Loading every call…" : running ? (phase.kind === "running" ? phase.text : "") : "Download";
+    const label = loading ? (loadedCount > 0 ? `Loading every call… ${loadedCount.toLocaleString("en-US")} read` : "Loading every call…") : running ? (phase.kind === "running" ? phase.text : "") : "Download";
 
     return (
         <div ref={rootRef} className="relative flex flex-col items-start gap-1 sm:items-end" data-call-history-download>
@@ -217,6 +221,8 @@ export function CallHistoryDownload({
                 </div>
             ) : null}
             <p role="status" aria-live="polite" className="sr-only">{announce}</p>
+            {/* The reading stopped at its limit with more calls on the server: say so, and let the person download what is loaded. */}
+            {limited ? <p className="text-xs text-muted-foreground">{`Only the newest ${loadedCount.toLocaleString("en-US")} calls are loaded. The file will say so.`}</p> : null}
             {phase.kind === "done" ? <p className="text-xs text-muted-foreground">{phase.text}</p> : null}
             {phase.kind === "error" ? (
                 <p role="alert" className="text-xs text-red-700 dark:text-red-300">

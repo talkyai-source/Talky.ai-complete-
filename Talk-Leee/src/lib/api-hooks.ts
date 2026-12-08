@@ -709,8 +709,15 @@ export function mergeNewestCalls(
 /** The most calls Call History reads: the same 5,000 as the other all-pages lists. */
 export const CALL_HISTORY_MAX_CALLS = CONTACTS_PAGE_SIZE * CONTACTS_MAX_PAGES;
 
-/** `complete` is false when the 5,000-call limit stopped the reading (or it is still running). */
-export type AllCalls = { calls: Call[]; complete: boolean };
+/** Calls per request while reading every call: 100 is the server's maximum page size. */
+export const CALL_HISTORY_READ_SIZE = 100;
+
+/**
+ * `complete`: the cursor ended, so every call was read. `limited`: the walk
+ * stopped at the 5,000-call limit while more calls exist on the server. Both
+ * are false while the reading is still running.
+ */
+export type AllCalls = { calls: Call[]; complete: boolean; limited: boolean };
 
 /**
  * Every call under the given server filters, read with the server's cursor
@@ -734,22 +741,24 @@ export function useCalls(scope: string | null, pageSize: number, filters: CallLi
         queryKey,
         queryFn: async ({ signal }) => {
             const calls: Call[] = [];
-            const maxPages = Math.ceil(CALL_HISTORY_MAX_CALLS / pageSize);
+            const maxPages = Math.ceil(CALL_HISTORY_MAX_CALLS / CALL_HISTORY_READ_SIZE);
             let cursor: string | null = null;
             let complete = false;
+            let limited = false;
             for (let page = 0; page < maxPages; page++) {
-                const read = await dashboardApi.listCallsCursor(cursor, pageSize, filters, signal);
+                const read = await dashboardApi.listCallsCursor(cursor, CALL_HISTORY_READ_SIZE, filters, signal);
                 calls.push(...read.calls);
                 if (read.nextCursor === null) {
                     complete = true;
                     break;
                 }
                 cursor = read.nextCursor;
+                if (page === maxPages - 1) limited = true;
                 if (!signal.aborted) setPartial({ key: keyText, calls: uniqueCalls(calls) });
             }
             // A call that arrives between two page reads shifts the pages by
             // one row; keep the first copy of any call read twice.
-            return { calls: uniqueCalls(calls), complete };
+            return { calls: uniqueCalls(calls), complete, limited };
         },
         placeholderData: keepPreviousData,
     });
@@ -765,7 +774,7 @@ export function useCalls(scope: string | null, pageSize: number, filters: CallLi
         queryFn: async ({ signal }) => {
             const newest = await dashboardApi.listCallsCursor(null, pageSize, filters, signal);
             queryClient.setQueryData<AllCalls>(queryKey, (loaded) => loaded
-                ? { calls: mergeNewestCalls({ calls: loaded.calls, total: loaded.calls.length }, { calls: newest.calls, total: newest.calls.length }).calls, complete: loaded.complete }
+                ? { calls: mergeNewestCalls({ calls: loaded.calls, total: loaded.calls.length }, { calls: newest.calls, total: newest.calls.length }).calls, complete: loaded.complete, limited: loaded.limited }
                 : loaded);
             return newest.calls.length;
         },
@@ -777,7 +786,7 @@ export function useCalls(scope: string | null, pageSize: number, filters: CallLi
     // left while the first page loads. `complete` (every page read, so the
     // count of the rows is exact) is true for this scope's finished answer only.
     const data = useMemo<AllCalls | undefined>(
-        () => own ?? (reading ? { calls: reading, complete: false } : all.data ? { calls: all.data.calls, complete: false } : undefined),
+        () => own ?? (reading ? { calls: reading, complete: false, limited: false } : all.data ? { calls: all.data.calls, complete: false, limited: false } : undefined),
         [own, reading, all.data],
     );
     return { data, isLoading: all.isLoading && !reading, isError: all.isError, error: all.error, refetch: all.refetch };

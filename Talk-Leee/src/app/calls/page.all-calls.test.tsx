@@ -104,7 +104,7 @@ function rowIds() {
 
 test("every page of calls is read through the all-pages helper", async () => {
     await renderLoaded();
-    assert.deepEqual(requests, [{ page: 1, pageSize: 50 }, { page: 2, pageSize: 50 }, { page: 3, pageSize: 50 }]);
+    assert.deepEqual(requests, [{ page: 1, pageSize: 100 }, { page: 2, pageSize: 100 }]);
     assert.equal(rowIds().length, 50);
 });
 
@@ -213,7 +213,7 @@ test("while a call is live the refresh reads only the newest page and merges it"
     all[0] = { ...all[0], status: "in_progress" };
     await renderLoaded();
     const afterLoad = requests.length;
-    assert.deepEqual(requests.slice(0, 3), [{ page: 1, pageSize: 50 }, { page: 2, pageSize: 50 }, { page: 3, pageSize: 50 }]);
+    assert.deepEqual(requests.slice(0, 2), [{ page: 1, pageSize: 100 }, { page: 2, pageSize: 100 }]);
 
     // A new call arrives and a loaded one changes on the server.
     all = [{ ...all[0], id: "call-new", phone_number: "+447400555000", status: "completed" }, ...all];
@@ -240,5 +240,5 @@ test("a filter change reads every page again", async () => {
     await renderLoaded();
     const afterLoad = requests.length;
     await user.click(screen.getByRole("button", { name: "Issues" }));
-    await waitFor(() => assert.deepEqual(requests.slice(afterLoad), [{ page: 1, pageSize: 50 }, { page: 2, pageSize: 50 }, { page: 3, pageSize: 50 }]));
+    await waitFor(() => assert.deepEqual(requests.slice(afterLoad), [{ page: 1, pageSize: 100 }, { page: 2, pageSize: 100 }]));
 });

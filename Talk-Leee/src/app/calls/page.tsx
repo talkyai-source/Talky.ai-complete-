@@ -1049,6 +1049,8 @@ export default function CallsPage() {
                         <CallHistoryDownload
                             calls={calls}
                             complete={q.data?.complete === true}
+                            limited={q.data?.limited === true}
+                            loadedCount={allCalls.length}
                             knownWorkflow={workflow}
                             filters={describeCallHistoryFilters({ direction, filter, search, did: selectedDid, campaignName: inboundCampaignId ? campaignOptions.find((option) => option.id === inboundCampaignId)?.name ?? inboundCampaignId : undefined })}
                             timeZone={user?.account_timezone}

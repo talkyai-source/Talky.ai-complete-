@@ -885,7 +885,9 @@ class DashboardApi {
         signal?: AbortSignal,
     ): Promise<{ calls: Call[]; response: T }> {
         const response = await this.client.request<T>({
-            path: "/calls",
+            // The server's route is /calls/; without the slash every read costs a
+            // redirect and a second CORS preflight.
+            path: "/calls/",
             method: "GET",
             signal,
             params,

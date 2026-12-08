@@ -73,5 +73,6 @@ test("the default view is the list and the Download button waits until every cal
     render(<CallsPage />);
     await waitFor(() => assert.equal(listShown(), true));
     assert.equal(tableShown(), false);
-    assert.equal((screen.getByRole("button", { name: "Loading every call…" }) as HTMLButtonElement).disabled, true);
+    // The stub above has read one call and has not finished: the label counts it.
+    assert.equal((screen.getByRole("button", { name: "Loading every call… 1 read" }) as HTMLButtonElement).disabled, true);
 });
