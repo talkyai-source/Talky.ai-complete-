@@ -252,3 +252,60 @@ test("the removed illustrations stay deleted from disk", () => {
         assert.equal(existsSync(image), false, image);
     }
 });
+
+// The customer support page keeps one "Book a Demo" at the top and one in the closing box.
+const supportRoute = "/use-cases/customer-services-support";
+type SupportLink = { label: string; href: string };
+
+function supportSection(text: string) {
+    const marker = [...renderPage(supportRoute, Support).querySelectorAll("section h2, section p")]
+        .find((element) => plain(element) === text);
+    const section = marker?.closest("section");
+    assert.ok(section, `no section carries "${text}"`);
+    return section;
+}
+
+function supportLinks(scope: Element): SupportLink[] {
+    return [...scope.querySelectorAll("a")].map((link) => ({
+        label: plain(link),
+        href: (link.getAttribute("href") ?? "").replace(/(?<=.)\/$/, ""),
+    }));
+}
+
+test("the customer support section \"Automate Customer Support With AI\" has no \"Book a Demo\"", () => {
+    const section = supportSection("Automate Customer Support With AI");
+    assert.deepEqual(supportLinks(section), []);
+    assert.equal(section.querySelectorAll("button").length, 0);
+    assert.doesNotMatch(plain(section), /book a demo/i);
+    assert.equal(section.lastElementChild?.querySelectorAll("img").length, 1, "the section ends on its picture");
+});
+
+test("the customer support section \"What we provide\" has no \"Book a Demo\"", () => {
+    const section = supportSection("What we provide");
+    assert.deepEqual(supportLinks(section), []);
+    assert.equal(section.querySelectorAll("button").length, 0);
+    assert.doesNotMatch(plain(section), /book a demo/i);
+    assert.equal(section.lastElementChild?.querySelectorAll("h3").length, 6, "the section ends on its card grid");
+});
+
+test("the customer support page keeps its top buttons, its pricing link and its closing \"Book a Demo\"", () => {
+    const content = renderPage(supportRoute, Support);
+    const header = content.querySelector("header");
+    assert.ok(header);
+    assert.deepEqual(supportLinks(header), [
+        { label: "Book a Demo", href: "/book-a-demo" },
+        { label: "Get Started", href: "/auth/register" },
+    ]);
+    assert.deepEqual(supportLinks(supportSection("Frequently Asked Questions")), [{ label: "pricing page", href: "/pricing" }]);
+    assert.deepEqual(supportLinks(supportSection("See your AI customer support agent in action.")), [
+        { label: "Book a Demo", href: "/book-a-demo" },
+    ]);
+});
+
+test("the customer support page has exactly two \"Book a Demo\" links", () => {
+    const demoLinks = supportLinks(renderPage(supportRoute, Support)).filter((link) => /book a demo/i.test(link.label));
+    assert.deepEqual(demoLinks, [
+        { label: "Book a Demo", href: "/book-a-demo" },
+        { label: "Book a Demo", href: "/book-a-demo" },
+    ]);
+});

@@ -32,7 +32,6 @@ export default function CustomerServicesSupportUseCasePage() {
   const buttonSizeClassName = "rounded-full h-12 sm:h-14 px-8 sm:px-10 text-sm sm:text-base font-semibold";
   const primaryButtonClassName = `${buttonSizeClassName} bg-blue-600 hover:bg-blue-700 text-white`;
   const outlineButtonClassName = `${buttonSizeClassName} bg-blue-950 hover:bg-blue-950 text-white hover:text-white border-blue-950 hover:border-blue-950 dark:bg-blue-900 dark:hover:bg-blue-900 dark:text-white dark:hover:text-white dark:border-blue-900 dark:hover:border-blue-900`;
-  const centeredCtaClassName = "mt-10 flex justify-center";
 
   const heroStats = [
     "Incoming calls",
@@ -347,13 +346,6 @@ export default function CustomerServicesSupportUseCasePage() {
               </div>
             </div>
           </div>
-          <div className={centeredCtaClassName}>
-            <Button asChild size="lg" className={primaryButtonClassName}>
-              <Link href="/book-a-demo">
-                Book a Demo
-              </Link>
-            </Button>
-          </div>
         </section>
 
         <section className="mt-14">
@@ -426,13 +418,6 @@ export default function CustomerServicesSupportUseCasePage() {
                 <p className={cardBodyClassName}>{solution.description}</p>
               </div>
             ))}
-          </div>
-          <div className={centeredCtaClassName}>
-            <Button asChild size="lg" variant="outline" className={outlineButtonClassName}>
-              <Link href="/book-a-demo">
-                Book a Demo
-              </Link>
-            </Button>
           </div>
         </section>
 
