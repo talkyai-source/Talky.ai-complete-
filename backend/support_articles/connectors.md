@@ -12,7 +12,7 @@ Limited means the connector works only as described here. Google must also allow
 | --- | --- | --- | --- |
 | **Google Calendar** | Limited | Lets the assistant read your upcoming events and book, change or cancel meetings. | Connect Google Calendar under Connectors. Used by the assistant in the dashboard, not by calls. |
 | **Gmail** | Limited | Lets the assistant read your inbox and send emails from your account. A call can send a follow-up email. | Connect Gmail under Connectors. A call sends email only when the campaign has an email action and the caller confirms the address. |
-| **HubSpot** | Available | Logs calls on the matching HubSpot contact, and creates the contact when an email is known. | Connect HubSpot under Connectors. With a Business plan or prepaid AI minutes, calls are logged when CRM call logging is enabled for your account. |
+| **HubSpot** | Limited | Logs calls on the matching HubSpot contact, and creates the contact when an email is known. | Its card under Connectors shows Unavailable until HubSpot is switched on for the service; contact support to turn it on. With a Business plan or prepaid AI minutes, connect HubSpot and calls are logged when CRM call logging is enabled for your account. |
 | **Google Drive** | Limited | Lets the assistant list your files and read text files. | Connect Google Drive under Connectors. Used by the assistant in the dashboard, not by calls. |
 | **Salesforce** | Limited | Logs calls as Salesforce Tasks, creates Leads for new callees, and lets Salesforce request a call on an outgoing campaign. | Its card appears under Connectors once Salesforce is switched on for the service. With a Business plan or prepaid AI minutes, connect Salesforce and turn on call logging in its settings. |
 

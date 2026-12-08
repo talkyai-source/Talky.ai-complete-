@@ -260,7 +260,8 @@ test("W6-T5 the connectors page has one status table equal to the public connect
     assert.deepEqual(connectorTableProblems(pageText("connectors.md")), []));
 test("W6-T5 fixture: a wrong status, a missing connector or a second table is flagged", () => {
     assert.deepEqual(connectorTableProblems(connectorTableText(PUBLIC_CONNECTORS)), []);
-    const wrongStatus = PUBLIC_CONNECTORS.map((c) => (c.name === "HubSpot" ? { ...c, status: "Limited" } : c));
+    // A status that differs from the data file's, whichever one that file holds.
+    const wrongStatus = PUBLIC_CONNECTORS.map((c) => (c.name === "HubSpot" ? { ...c, status: c.status === "Available" ? "Limited" : "Available" } : c));
     assert.equal(connectorTableProblems(connectorTableText(wrongStatus)).length > 0, true);
     assert.equal(connectorTableProblems(connectorTableText(PUBLIC_CONNECTORS.slice(1))).length > 0, true);
     assert.equal(connectorTableProblems(`${connectorTableText(PUBLIC_CONNECTORS)}\n\ntext\n\n${connectorTableText(PUBLIC_CONNECTORS)}`).length > 0, true);

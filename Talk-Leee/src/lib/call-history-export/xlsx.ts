@@ -147,9 +147,11 @@ export async function buildCallHistoryWorkbook(
     });
 
     sheet.views = [{ state: "frozen", xSplit: 1, ySplit: headerRowNumber, activeCell: `B${headerRowNumber + 1}` }];
+    // The filter names the header and every call row. A range that stops at the
+    // header leaves it to each spreadsheet program to guess where the rows end.
     sheet.autoFilter = {
         from: { row: headerRowNumber, column: 1 },
-        to: { row: headerRowNumber, column: columnCount },
+        to: { row: headerRowNumber + rows.length, column: columnCount },
     };
     sheet.pageSetup.printTitlesRow = `${headerRowNumber}:${headerRowNumber}`;
 

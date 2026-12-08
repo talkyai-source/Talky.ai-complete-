@@ -25,10 +25,20 @@ test("W5-T2 each status follows owner decision O4", () => {
     assert.deepEqual(status, {
         "Google Calendar": "Limited",
         "Gmail": "Limited",
-        "HubSpot": "Available",
+        // Not switched on in production (its card read "Unavailable" on 8 December 2026).
+        "HubSpot": "Limited",
         "Google Drive": "Limited",
         "Salesforce": "Limited",
     });
+});
+
+test("a connector that is not switched on in production is not offered as ready", () => {
+    const hubspot = PUBLIC_CONNECTORS.find((c) => c.name === "HubSpot")!;
+    assert.notEqual(hubspot.status, "Available");
+    // The dashboard card's own word, and the way to get it switched on.
+    assert.match(hubspot.customerMust, /shows Unavailable until HubSpot is switched on for the service/);
+    assert.match(hubspot.customerMust, /contact support/i);
+    assert.doesNotMatch(hubspot.customerMust, /^Connect HubSpot under Connectors/);
 });
 
 test("W5-T2 the sentences promise no more than the dashboard cards", () => {
