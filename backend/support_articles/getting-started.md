@@ -27,7 +27,7 @@ Notes:
 
 The public **Pricing** page lists subscription plans and Pay as you go AI minutes. Review the current prices and included features before choosing an option.
 
-![The Monthly and Annual billing switch on the Pricing page, with Annual selected](/docs/getting-started-03-pricing-annual.webp)
+![The Annual and Monthly billing switch on the Pricing page, with Annual selected](/docs/getting-started-03-pricing-annual.webp)
 
 1. Select **Pricing** from the navigation menu, or open the pricing page directly.
 2. Use the **Annual / Monthly** switch above the plan cards to change which price is shown. Annual is shown by default.
