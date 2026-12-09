@@ -1806,7 +1806,7 @@ export default function DashboardPage() {
                 // QA F1-34: the shape of the cards and chart being loaded, not a lone spinner.
                 <div className="space-y-8" role="status" aria-live="polite">
                     <span className="sr-only">Loading dashboard</span>
-                    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6" aria-hidden="true">
+                    <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-6" aria-hidden="true">
                         {Array.from({ length: 4 }).map((_, i) => (
                             <div key={i} className="content-card">
                                 <LoadingSkeleton variant="text" lines={2} showAction={false} />
@@ -1822,7 +1822,7 @@ export default function DashboardPage() {
                     {/* Stats Grid */}
                     <div data-testid="dashboard-kpi-timezone" className="text-xs font-bold text-muted-foreground">{timezoneLabel(chartZone)}</div>
                     <div data-testid="dashboard-kpi-row" className="!mt-2 grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-6 items-stretch">
-                        {failedCard(["summary"], "md:col-span-2 lg:col-span-4") ?? kpis.map((k) => (
+                        {failedCard(["summary"], "md:col-span-2 xl:col-span-4") ?? kpis.map((k) => (
                             <KpiCard
                                 key={k.title}
                                 title={k.title}
