@@ -17,6 +17,11 @@ const dashboard = {
 const extended = {
     getCallAnalytics: async (...args: unknown[]) => { requests.push({ method: "analytics", args }); return { timezone: baseline.timezone, series: [] }; },
     getCallAnalyticsByCampaign: async () => ({ timezone: baseline.timezone, campaigns: [] }),
+    // The exact window for the selected preset range: one honest, empty bucket.
+    getCallWindow: async (hours: number) => ({
+        series: [], timezone: baseline.timezone, direction: "outbound", include_tests: false, window_hours: hours, bucket_minutes: 60,
+        buckets: [{ start: "2026-11-06T09:00:00Z", end: "2026-11-06T10:00:00Z", total_calls: 0, answered: 0, failed: 0, other: 0 }],
+    }),
 };
 const Nothing = () => null;
 const motionTags = new Map<string, React.ComponentType<Record<string, unknown>>>();

@@ -182,6 +182,43 @@ function hourLabel(ms: number): string {
 }
 
 /*
+ * GET /analytics/calls?window_hours=N (extendedApi.getCallWindow), as the backend answers it
+ * (backend/app/api/v1/endpoints/analytics.py, _window_buckets): the last N hours ending at `nowMs`,
+ * cut into 15-minute (1h, 4h), 30-minute (8h) or 60-minute (24h) buckets, every bucket present,
+ * `series` empty. Times carry microseconds and the zone's offset, as Python's isoformat() writes them.
+ */
+function callWindow(hours: number, nowMs: number) {
+    const minutes = hours <= 4 ? 15 : hours === 8 ? 30 : 60;
+    const stepMs = minutes * 60 * 1000;
+    const startMs = nowMs - hours * HOUR_MS;
+    const stamp = (ms: number) => new Date(ms).toISOString().replace("Z", "000+00:00");
+    const buckets = Array.from({ length: (hours * 60) / minutes }, (_, i) => {
+        const total = 3 + (i % 3);
+        const answered = Math.round(total * 0.65);
+        const failed = Math.round(total * 0.1);
+        return {
+            start: stamp(startMs + i * stepMs),
+            end: stamp(startMs + (i + 1) * stepMs),
+            total_calls: total,
+            answered,
+            failed,
+            other: total - answered - failed,
+        };
+    });
+    const sum = (field: "total_calls" | "answered" | "failed" | "other") => buckets.reduce((a, b) => a + b[field], 0);
+    return {
+        series: [],
+        timezone: "UTC",
+        direction: "outbound",
+        include_tests: false,
+        summary: { total_calls: sum("total_calls"), answered: sum("answered"), failed: sum("failed"), other: sum("other"), goal_achieved: 0 },
+        window_hours: hours,
+        bucket_minutes: minutes,
+        buckets,
+    };
+}
+
+/*
  * GET /analytics/calls (src/lib/extended-api.ts:222): { series, timezone, direction, include_tests },
  * rows { date, total_calls, answered, failed }. `group_by=hour` rows are
  * "YYYY-MM-DDTHH:00", `group_by=day` rows "YYYY-MM-DD", both in the summary's
@@ -189,6 +226,8 @@ function hourLabel(ms: number): string {
  * (last 4 h from its own clock), so the hours are built backwards from `nowMs`.
  */
 function callAnalytics(url: URL, nowMs: number) {
+    const windowHours = Number(url.searchParams.get("window_hours"));
+    if (windowHours) return callWindow(windowHours, nowMs);
     const hourly = url.searchParams.get("group_by") === "hour";
     const totals = hourly ? [8, 12, 9, 15, 11, 14] : [41, 52, 61];
     const unit = hourly ? HOUR_MS : DAY_MS;

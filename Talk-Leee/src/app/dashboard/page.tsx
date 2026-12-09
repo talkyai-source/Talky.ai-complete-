@@ -7,7 +7,7 @@ import { CallIssuesBanner } from "@/components/calls/call-issues-banner";
 import { LoadingSkeleton } from "@/components/states/page-states";
 import { dashboardApi, DashboardSummary, Campaign } from "@/lib/dashboard-api";
 import { outboundCampaignsOnly } from "@/lib/campaign-direction";
-import { extendedApi, CallSeriesItem } from "@/lib/extended-api";
+import { extendedApi, CallSeriesItem, type CallWindowResponse } from "@/lib/extended-api";
 import { Clock, ArrowUpRight, Activity, PhoneCall, TrendingUp, Bot } from "lucide-react";
 import Link from "next/link";
 import { motion, animate, useInView, useReducedMotion } from "framer-motion";
@@ -95,6 +95,7 @@ function KpiCard({
     timeZone,
     status,
     icon: Icon,
+    unavailable,
 }: {
     title: string;
     /** Which period the figure covers: "Selected range", "Right now" or "This month". */
@@ -110,6 +111,8 @@ function KpiCard({
     timeZone: string;
     status: "green" | "yellow" | "red";
     icon?: React.ComponentType<{ className?: string }>;
+    /** The figure has no value to show: its read is still running, or it failed. */
+    unavailable?: "loading" | "failed";
 }) {
     const reduceMotion = useReducedMotion();
     const up = deltaAbs >= 0;
@@ -143,8 +146,14 @@ function KpiCard({
                         </div>
                         <p data-testid="kpi-scope" className="mt-1 text-[11px] font-semibold text-muted-foreground leading-none">{scope}</p>
                         <p className="mt-3 text-3xl sm:text-4xl font-black tabular-nums text-card-foreground leading-none whitespace-nowrap">
-                            <Counter value={value} />
-                            {valueSuffix ? <span className="ml-1 text-xl sm:text-2xl font-black text-card-foreground">{valueSuffix}</span> : null}
+                            {unavailable ? (
+                                <span className="text-xl sm:text-2xl font-black text-muted-foreground">{unavailable === "loading" ? "Loading" : "Unavailable"}</span>
+                            ) : (
+                                <>
+                                    <Counter value={value} />
+                                    {valueSuffix ? <span className="ml-1 text-xl sm:text-2xl font-black text-card-foreground">{valueSuffix}</span> : null}
+                                </>
+                            )}
                         </p>
                     </div>
                     <div className="min-w-0 text-right flex flex-col items-end gap-2">
@@ -210,6 +219,31 @@ function dailySnapshot(series: CallSeriesItem[], timeZone: string) {
     }
     buckets.sort((a, b) => a.startMs - b.startMs);
     return { series, buckets, lastUpdatedMs: Date.now() };
+}
+
+/** The server's exact window for a preset range, in the chart's bucket shape. */
+type WindowSnapshot = { hours: 1 | 4 | 8 | 24; buckets: LiveTimeBucket[]; startMs: number; endMs: number };
+
+// An answer for another range, without buckets or with an unreadable time is a
+// failed read, never an empty chart.
+function windowSnapshot(response: CallWindowResponse, hours: 1 | 4 | 8 | 24): WindowSnapshot {
+    if (response.window_hours !== hours) throw new Error("The call window answer was for a different range than the one asked for.");
+    const rows = response.buckets;
+    if (!Array.isArray(rows) || rows.length === 0) throw new Error("The call window answer had no buckets.");
+    // The server writes microseconds ("…:30.123456+00:00"); not every browser reads more
+    // than three digits there, so the rest is cut before parsing.
+    const instant = (value: unknown) => (typeof value === "string" ? Date.parse(value.replace(/(\.\d{3})\d+/, "$1")) : Number.NaN);
+    const buckets: LiveTimeBucket[] = rows.map((row) => {
+        const startMs = instant(row.start);
+        const endMs = instant(row.end);
+        if (!Number.isFinite(startMs) || !Number.isFinite(endMs)) throw new Error("The call window answer had a time that could not be read.");
+        const count = (value: unknown) => {
+            if (typeof value !== "number" || !Number.isFinite(value)) throw new Error("The call window answer had a count that could not be read.");
+            return value;
+        };
+        return { startMs, endMs, total: count(row.total_calls), answered: count(row.answered), failed: count(row.failed), avgDurationSec: null };
+    });
+    return { hours, buckets, startMs: buckets[0]!.startMs, endMs: buckets[buckets.length - 1]!.endMs };
 }
 
 // QA F1-30: windows of a day or less are drawn from hourly rows; day rows
@@ -673,7 +707,7 @@ function CampaignLinesChart({
     );
 }
 
-const DASHBOARD_SOURCES = ["summary", "campaigns", "daily", "hourly", "byCampaign"] as const;
+const DASHBOARD_SOURCES = ["summary", "campaigns", "daily", "hourly", "byCampaign", "window"] as const;
 type DashboardSource = (typeof DASHBOARD_SOURCES)[number];
 
 export default function DashboardPage() {
@@ -688,6 +722,8 @@ export default function DashboardPage() {
     const [hourSeries, setHourSeries] = useState<CallSeriesItem[]>([]);
     // Hourly buckets for the live chart's windows of a day or less (QA F1-30).
     const [hourBuckets, setHourBuckets] = useState<LiveTimeBucket[]>([]);
+    // The server's exact window for the selected preset range (DASH-04).
+    const [windowSnap, setWindowSnap] = useState<WindowSnapshot | null>(null);
     const [campaignSeries, setCampaignSeries] = useState<Array<{ campaign_id: string; name: string; series: CallSeriesItem[] }>>([]);
     const [liveBars, setLiveBars] = useState<DualSeriesPoint[]>([]);
     const [streamStatus, setStreamStatus] = useState<"connecting" | "connected" | "retrying" | "offline">("connecting");
@@ -702,6 +738,12 @@ export default function DashboardPage() {
     // Sources that failed only because the summary, which reports the zone
     // they are cut in, failed. They are read again once a summary arrives.
     const [zoneBlockedSources, setZoneBlockedSources] = useState<readonly DashboardSource[]>([]);
+    // The window read in flight (one at a time per range), the preset range now
+    // selected (null in Custom), the range a read was last started for, and mount state.
+    const windowInFlightRef = useRef<{ hours: number; promise: Promise<void> } | null>(null);
+    const selectedPresetRef = useRef<number | null>(4);
+    const windowStartedForRef = useRef<number | null>(null);
+    const mountedRef = useRef(true);
     const lastValidBarsRef = useRef<DualSeriesPoint[]>([]);
     const lastValidSummaryRef = useRef<DashboardSummary | null>(null);
     const lastAppliedTsRef = useRef<number>(0);
@@ -722,14 +764,20 @@ export default function DashboardPage() {
     // until the summary has said which).
     const chartZone = useMemo(() => summary?.timezone || browserTimeZoneName(), [summary?.timezone]);
 
+    // Preset ranges show only the server's window for that range, once it has arrived.
+    const windowReady = callRangeMode === "preset" && windowSnap?.hours === liveRangeHours ? windowSnap : null;
+    // A preset range with no window yet is loading, or its read failed.
+    const windowGap: "loading" | "failed" | null = callRangeMode === "preset" && !windowReady ? (sourceErrors.window ? "failed" : "loading") : null;
+
     const activeRange = useMemo(() => {
+        if (callRangeMode === "preset") return windowReady ? { startMs: windowReady.startMs, endMs: windowReady.endMs } : { startMs: 0, endMs: 0 };
         const end = callRangeMode === "custom" ? (customEndMs ?? sim.lastUpdatedMs) : sim.lastUpdatedMs;
         const presetMs = liveRangeHours * 60 * 60 * 1000;
         const start = callRangeMode === "custom" ? (customStartMs ?? end - presetMs) : end - presetMs;
         const startMs = Math.min(start, end);
         const endMs = Math.max(start, end);
         return { startMs, endMs };
-    }, [callRangeMode, customEndMs, customStartMs, liveRangeHours, sim.lastUpdatedMs]);
+    }, [callRangeMode, customEndMs, customStartMs, liveRangeHours, sim.lastUpdatedMs, windowReady]);
 
     useEffect(() => {
         if (callRangeMode !== "custom") return;
@@ -748,19 +796,22 @@ export default function DashboardPage() {
     }, [activeRange.endMs, activeRange.startMs, hourBuckets, sim.buckets]);
 
     const liveBucketsBase = useMemo(() => {
+        if (callRangeMode === "preset") return windowReady?.buckets ?? [];
         if (rangeBuckets.length === 0) return [];
         const startMs = activeRange.startMs;
         const endMs = activeRange.endMs;
         return rangeBuckets.filter((b) => b.endMs >= startMs && b.startMs <= endMs);
-    }, [activeRange.endMs, activeRange.startMs, rangeBuckets]);
+    }, [activeRange.endMs, activeRange.startMs, callRangeMode, rangeBuckets, windowReady]);
 
     const previousBucketsBase = useMemo(() => {
+        // The server gives no figure for the window before, so a preset range has no comparison.
+        if (callRangeMode === "preset") return [];
         if (rangeBuckets.length === 0) return [];
         const rangeMs = Math.max(1, activeRange.endMs - activeRange.startMs);
         const endMs = activeRange.startMs;
         const startMs = endMs - rangeMs;
         return rangeBuckets.filter((b) => b.endMs >= startMs && b.startMs <= endMs);
-    }, [activeRange.endMs, activeRange.startMs, rangeBuckets]);
+    }, [activeRange.endMs, activeRange.startMs, callRangeMode, rangeBuckets]);
 
     const liveBuckets = useMemo(() => {
         const totals = liveBucketsBase.map((b) => b.total).filter((v): v is number => typeof v === "number");
@@ -1007,6 +1058,49 @@ export default function DashboardPage() {
         summary,
     ]);
 
+    // One read of the exact window for a preset range. The same range is never read
+    // twice at once; an answer (or failure) for a range that is no longer selected, or
+    // after unmount, is ignored.
+    function readWindow(hours: 1 | 4 | 8 | 24, timeZone: string): Promise<void> {
+        const running = windowInFlightRef.current;
+        if (running && running.hours === hours) return running.promise;
+        const entry: { hours: number; promise: Promise<void> } = { hours, promise: Promise.resolve() };
+        const stale = () => !mountedRef.current || selectedPresetRef.current !== hours;
+        entry.promise = (async () => {
+            try {
+                const snapshot = windowSnapshot(await extendedApi.getCallWindow(hours, timeZone), hours);
+                if (stale()) return;
+                setWindowSnap(snapshot);
+            } catch (err) {
+                if (stale()) return;
+                throw err;
+            } finally {
+                if (windowInFlightRef.current === entry) windowInFlightRef.current = null;
+            }
+        })();
+        windowInFlightRef.current = entry;
+        return entry.promise;
+    }
+
+    // A read started by a range change or the 30-second timer. A failure is only shown
+    // while the selected range has no window of its own; a good answer clears it.
+    async function refreshWindow(hours: 1 | 4 | 8 | 24, timeZone: string) {
+        try {
+            await readWindow(hours, timeZone);
+            if (!mountedRef.current || selectedPresetRef.current !== hours) return;
+            setSourceErrors((previous) => {
+                if (!previous.window) return previous;
+                const next = { ...previous };
+                delete next.window;
+                return next;
+            });
+        } catch (err) {
+            if (!mountedRef.current || selectedPresetRef.current !== hours) return;
+            setSourceErrors((previous) => ({ ...previous, window: failedReadMessage(err, "Failed to load dashboard") }));
+            setSourceRequestIds((previous) => ({ ...previous, window: failedReadRequestId(err) }));
+        }
+    }
+
     // Each source is read on its own: a failure is recorded against that
     // source only, and Retry on a failed card re-reads just its sources.
     async function loadSources(sources: readonly DashboardSource[]) {
@@ -1058,6 +1152,11 @@ export default function DashboardPage() {
                 setHourSeries(hourly.series ?? []);
                 setHourBuckets(hourlyBuckets(hourly.series ?? [], summaryData.timezone));
             },
+            window: async () => {
+                windowStartedForRef.current = liveRangeHours;
+                const summaryData = await reportingZone("window");
+                await readWindow(liveRangeHours, summaryData.timezone);
+            },
             byCampaign: async () => {
                 const summaryData = await reportingZone("byCampaign");
                 const month = reportingDateRange(summaryData.timezone, "month");
@@ -1099,6 +1198,38 @@ export default function DashboardPage() {
         void loadSources(DASHBOARD_SOURCES).finally(() => setLoading(false));
         // eslint-disable-next-line react-hooks/exhaustive-deps -- first read on mount only; loadSources is a new function on every render
     }, []);
+
+    useEffect(() => {
+        mountedRef.current = true;
+        return () => { mountedRef.current = false; };
+    }, []);
+
+    // The window is read at once when the preset range changes or the page returns
+    // from Custom, and every 30 seconds while a preset is selected. The first read is
+    // part of the page's first load (loadSources), so it is not repeated here.
+    const windowZone = summary?.timezone;
+    useEffect(() => {
+        selectedPresetRef.current = callRangeMode === "preset" ? liveRangeHours : null;
+        if (callRangeMode !== "preset") {
+            windowStartedForRef.current = null;
+            return;
+        }
+        if (!windowZone) return;
+        if (windowStartedForRef.current !== liveRangeHours) {
+            windowStartedForRef.current = liveRangeHours;
+            // A failure of the range left behind is not this range's failure.
+            setSourceErrors((previous) => {
+                if (!previous.window) return previous;
+                const next = { ...previous };
+                delete next.window;
+                return next;
+            });
+            void refreshWindow(liveRangeHours, windowZone);
+        }
+        const id = window.setInterval(() => { void refreshWindow(liveRangeHours, windowZone); }, 30_000);
+        return () => window.clearInterval(id);
+        // eslint-disable-next-line react-hooks/exhaustive-deps -- refreshWindow is a new function on every render and reads only refs and setters
+    }, [callRangeMode, liveRangeHours, windowZone]);
 
     // A summary that arrived later (the 30-second refresh or the live stream)
     // also frees the cards that were only waiting for its reporting zone:
@@ -1604,6 +1735,7 @@ export default function DashboardPage() {
                                 timeZone={chartZone}
                                 status={k.status}
                                 icon={k.icon}
+                                unavailable={windowGap && (k.title === "Total Calls" || k.title === "Success Rate") ? windowGap : undefined}
                             />
                         ))}
                     </div>
@@ -1695,7 +1827,14 @@ export default function DashboardPage() {
                                 </div>
                             ) : null}
 
-                            {liveBuckets.length === 0 ? (
+                            {windowGap === "loading" ? (
+                                <div role="status" aria-live="polite">
+                                    <span className="sr-only">Loading call volume</span>
+                                    <LoadingSkeleton variant="card" lines={2} showAction={false} />
+                                </div>
+                            ) : windowGap === "failed" ? (
+                                <ErrorState message={sourceErrors.window} requestId={sourceRequestIds.window} onRetry={() => loadSources(["window"])} />
+                            ) : liveBuckets.length === 0 ? (
                                 <EmptyState title="No series data" />
                             ) : (
                                 <LiveCallsTimeSeriesChart
@@ -1903,7 +2042,7 @@ export default function DashboardPage() {
                                 <div className="min-w-0">
                                     <h3 className="text-xl font-bold text-gray-900 dark:text-foreground uppercase tracking-wide">Real-Time Call Statistics</h3>
                                     <p data-testid="dashboard-stats-range" className="text-sm text-gray-600 dark:text-muted-foreground font-medium">
-                                        {formatZoneRangeLabel(activeRange.startMs, activeRange.endMs, chartZone)}
+                                        {windowGap === "loading" ? "Loading range" : windowGap === "failed" ? "Range unavailable" : formatZoneRangeLabel(activeRange.startMs, activeRange.endMs, chartZone)}
                                     </p>
                                     <p data-testid="dashboard-stats-timezone" className="text-xs font-bold text-muted-foreground">{timezoneLabel(chartZone)}</p>
                                 </div>
@@ -1942,6 +2081,15 @@ export default function DashboardPage() {
                                 </div>
                             </div>
 
+                            {windowGap === "loading" ? (
+                                <div role="status" aria-live="polite">
+                                    <span className="sr-only">Loading call statistics</span>
+                                    <LoadingSkeleton variant="card" lines={2} showAction={false} />
+                                </div>
+                            ) : windowGap === "failed" ? (
+                                <ErrorState message={sourceErrors.window} requestId={sourceRequestIds.window} onRetry={() => loadSources(["window"])} />
+                            ) : (
+                                <>
                             <div className="mb-4 grid grid-cols-2 sm:grid-cols-4 gap-3">
                                 <div className="rounded-xl border border-gray-200 dark:border-border bg-white dark:bg-muted/30 px-3 py-2">
                                     <div className="text-[11px] font-bold uppercase tracking-wide text-gray-600 dark:text-muted-foreground">Active calls</div>
@@ -2026,6 +2174,8 @@ export default function DashboardPage() {
                                         <OutcomePieChart segments={outcomes} />
                                     </div>
                                 </div>
+                            )}
+                                </>
                             )}
                         </motion.div>
                         )}

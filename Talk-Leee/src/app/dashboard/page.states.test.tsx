@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 import Module from "node:module";
 import { afterEach, mock, test } from "node:test";
 import React from "react";
-import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { AppRouterContext } from "next/dist/shared/lib/app-router-context.shared-runtime";
 import { z } from "zod";
 import { dashboardApi } from "@/lib/dashboard-api";
@@ -52,6 +52,9 @@ function mountEmpty(summaryRead: () => Promise<typeof summary> = async () => sum
     mock.method(dashboardApi, "listCampaigns", async () => ({ campaigns: [] }));
     mock.method(extendedApi, "getCallAnalytics", async () => ({ series: [] }));
     mock.method(extendedApi, "getCallAnalyticsByCampaign", async () => ({ campaigns: [] }));
+    const ext = extendedApi;
+    // The exact window for the selected preset range: one honest, empty bucket.
+    mock.method(ext, "getCallWindow", async (hours: number) => ({ series: [], timezone: "UTC", direction: "outbound", include_tests: false, window_hours: hours, bucket_minutes: 60, buckets: [{ start: "2026-03-01T00:00:00Z", end: "2026-03-01T01:00:00Z", total_calls: 0, answered: 0, failed: 0, other: 0 }] }));
     render(<AppRouterContext.Provider value={router}><Page /></AppRouterContext.Provider>);
 }
 const loaded = () => waitFor(() => assert.equal(screen.queryByTestId("dashboard-kpi-row") !== null, true), { timeout: SLOW });
@@ -72,7 +75,10 @@ test("the live line chart with no data shows 'No series data', never 'Initializi
     mountEmpty();
     await loaded();
     assert.equal(shown("Initializing…"), 0);
-    assert.equal(card("Call Volume").queryByText("No series data") !== null, true);
+    // A preset range is the server's window, which always has its buckets, so the empty state belongs to Custom.
+    fireEvent.click(screen.getByRole("button", { name: "Custom" }));
+    await waitFor(() => assert.equal(card("Call Volume").queryByText("No series data") !== null, true), { timeout: SLOW });
+    assert.equal(shown("Initializing…"), 0);
 });
 
 test("the stacked chart with no data shows 'No series data' in the shared EmptyState", async () => {

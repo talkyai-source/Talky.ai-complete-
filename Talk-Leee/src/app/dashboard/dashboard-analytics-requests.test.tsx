@@ -28,7 +28,28 @@ const extended = {
     getCallAnalyticsByCampaign: async (...args: unknown[]) => {
         calls.push({ method: "campaign", args }); return { timezone: zone, campaigns: [] };
     },
+    getCallWindow: async (...args: unknown[]) => {
+        calls.push({ method: "window", args }); return windowRead(args[0] as number);
+    },
 };
+// The server's exact window for a preset range: the last N hours ending at WINDOW_END, every bucket
+// present; the last one holds the calls.
+const WINDOW_END = Date.parse("2026-11-06T10:00:00Z");
+const windowMinutes = (hours: number) => (hours <= 4 ? 15 : hours === 8 ? 30 : 60);
+function windowFor(hours: number, answered: number, failed: number) {
+    const minutes = windowMinutes(hours);
+    const count = (hours * 60) / minutes;
+    const start = WINDOW_END - hours * 3_600_000;
+    const buckets = Array.from({ length: count }, (_, i) => {
+        const last = i === count - 1;
+        return {
+            start: new Date(start + i * minutes * 60_000).toISOString(), end: new Date(start + (i + 1) * minutes * 60_000).toISOString(),
+            total_calls: last ? answered + failed : 0, answered: last ? answered : 0, failed: last ? failed : 0, other: 0,
+        };
+    });
+    return { series: [], timezone: zone, direction: "outbound", include_tests: false, window_hours: hours, bucket_minutes: minutes, buckets };
+}
+let windowRead: (hours: number) => Promise<unknown>;
 type LiveProps = { timeZone: string; buckets: { total: number; answered: number; failed: number; startMs: number; endMs: number }[] };
 type StackedProps = { points: { label: string; a: number; b: number }[] };
 const Nothing = () => null;
@@ -81,22 +102,32 @@ function deferred<T>() {
     return { promise, resolve };
 }
 function count(method: string) { return calls.filter(call => call.method === method).length; }
-async function charts(answered: number, failed: number) {
+// The stacked chart still reads the month's daily rows.
+async function stacked(answered: number, failed: number) {
     await waitFor(() => {
-        const live = JSON.parse(screen.getByTestId("live-chart").textContent!) as LiveProps;
-        const stacked = JSON.parse(screen.getByTestId("stacked-chart").textContent!) as StackedProps;
-        assert.equal(live.timeZone, zone);
-        assert.equal(live.buckets.length, 1);
-        assert.equal(live.buckets[0].answered, answered);
-        assert.equal(live.buckets[0].failed, failed);
-        assert.equal(live.buckets[0].total, answered + failed);
-        assert.equal(new Date(live.buckets[0].startMs).toISOString(), "2026-11-05T19:00:00.000Z");
-        assert.equal(new Date(live.buckets[0].endMs).toISOString(), "2026-11-06T19:00:00.000Z");
-        assert.equal(stacked.points.length, 1);
-        assert.equal(stacked.points[0].a, answered);
-        assert.equal(stacked.points[0].b, failed);
-        assert.match(stacked.points[0].label, /11\/6\/2026/);
+        const stackedChart = JSON.parse(screen.getByTestId("stacked-chart").textContent!) as StackedProps;
+        assert.equal(stackedChart.points.length, 1);
+        assert.equal(stackedChart.points[0].a, answered);
+        assert.equal(stackedChart.points[0].b, failed);
+        assert.match(stackedChart.points[0].label, /11\/6\/2026/);
     });
+}
+// The live chart reads the server's window for the selected preset range.
+async function live(answered: number, failed: number, hours = 4) {
+    await waitFor(() => {
+        const liveChart = JSON.parse(screen.getByTestId("live-chart").textContent!) as LiveProps;
+        assert.equal(liveChart.timeZone, zone);
+        assert.equal(liveChart.buckets.length, (hours * 60) / windowMinutes(hours));
+        assert.equal(liveChart.buckets.reduce((sum, bucket) => sum + bucket.answered, 0), answered);
+        assert.equal(liveChart.buckets.reduce((sum, bucket) => sum + bucket.failed, 0), failed);
+        assert.equal(liveChart.buckets.reduce((sum, bucket) => sum + bucket.total, 0), answered + failed);
+        assert.equal(liveChart.buckets[0].startMs, WINDOW_END - hours * 3_600_000);
+        assert.equal(liveChart.buckets[liveChart.buckets.length - 1].endMs, WINDOW_END);
+    });
+}
+async function charts(answered: number, failed: number) {
+    await stacked(answered, failed);
+    await live(answered, failed);
 }
 async function tick() {
     await act(async () => {
@@ -108,6 +139,7 @@ beforeEach(() => {
     summary = async () => savedSummary;
     daily = async () => ({ timezone: zone, series: originalSeries });
     hourlySeries = [];
+    windowRead = async (hours) => windowFor(hours, 3, 2);
     delete process.env.NEXT_PUBLIC_DASHBOARD_WS_URL;
     mock.timers.enable({ apis: ["Date"], now: new Date("2026-11-06T10:00:00Z") });
     mock.method(globalThis, "fetch", async (...args: unknown[]) => {
@@ -149,6 +181,9 @@ test("a delayed summary keeps the existing loading state and loads one daily sli
     for (const call of calls.filter(call => ["daily", "hourly", "campaign"].includes(call.method))) {
         assert.deepEqual(call.args, ["2026-11-01", "2026-11-06", call.method === "hourly" ? "hour" : "day", "outbound", false, zone]);
     }
+    // The selected 4h range is the server's exact window, read once, in the reporting zone.
+    assert.equal(count("window"), 1);
+    assert.deepEqual(calls.find(call => call.method === "window")!.args, [4, zone]);
 });
 
 test("the same pending daily response feeds both consumers without hiding the loading state", async () => {
@@ -168,10 +203,13 @@ test("one periodic daily refresh updates both consumers and unmount releases pol
     const view = render(<DashboardPage />);
     await charts(3, 2);
     const before = count("daily");
+    const windowBefore = count("window");
     daily = async () => ({ timezone: zone, series: nextSeries });
+    windowRead = async (hours) => windowFor(hours, 7, 2);
     await tick();
     await charts(7, 2);
     assert.equal(count("daily"), before + 1);
+    assert.equal(count("window"), windowBefore + 1, "the window is read again by the same 30-second refresh");
     // QA F1-30: each poll also refreshes the live chart's recent hours (three
     // calendar days), never the month of hourly data behind the heatmap.
     const hourly = calls.filter((call) => call.method === "hourly");
@@ -209,30 +247,26 @@ test("a transient daily poll failure preserves both snapshots and the next poll 
     await charts(3, 2);
     assert.equal(count("daily"), before + 1);
     daily = async () => ({ timezone: zone, series: nextSeries });
+    windowRead = async (hours) => windowFor(hours, 7, 2);
     await tick();
     await charts(7, 2);
     assert.equal(count("daily"), before + 2);
 });
 
-// QA F1-30 (QA-UI-139): the live chart was built from day rows, so the 1h, 4h
-// and 24h ranges all showed the same single day.
-test("the 1h, 4h and 24h ranges show the hours they cover", async () => {
-    mock.timers.setTime(Date.parse("2026-11-06T10:30:00Z")); // 15:30 in Karachi
-    hourlySeries = [
-        { date: "2026-11-06T08:00", total_calls: 4, answered: 4, failed: 0, goal_achieved: 0 }, // 03:00-04:00Z
-        { date: "2026-11-06T13:00", total_calls: 2, answered: 1, failed: 1, goal_achieved: 0 }, // 08:00-09:00Z
-        { date: "2026-11-06T15:00", total_calls: 1, answered: 1, failed: 0, goal_achieved: 0 }, // 10:00-11:00Z
-    ];
+// QA F1-30 (QA-UI-139) and DASH-04: the 1h, 4h, 8h and 24h ranges are the server's exact
+// windows, each asked for by its own hours; the browser's day or hour rows are not used.
+test("the 1h, 4h and 24h ranges show the windows the server answers for them", async () => {
+    mock.timers.setTime(Date.parse("2026-11-06T10:30:00Z")); // the daily read's clock is not the window's
+    windowRead = async (hours) => windowFor(hours, hours === 24 ? 6 : hours === 1 ? 1 : 3, hours === 24 ? 1 : 0);
     render(<DashboardPage />);
-    const liveTotal = () => {
-        const live = JSON.parse(screen.getByTestId("live-chart").textContent!) as LiveProps;
-        return live.buckets.reduce((sum, bucket) => sum + bucket.total, 0);
-    };
-    await waitFor(() => assert.equal(liveTotal(), 3, "4h (default) covers 06:30-10:30Z"));
+    await live(3, 0, 4);
+    const requestsBefore = calls.filter((call) => ["daily", "hourly", "campaign"].includes(call.method)).length;
     fireEvent.click(screen.getByRole("button", { name: "1h" }));
-    await waitFor(() => assert.equal(liveTotal(), 1, "1h covers 09:30-10:30Z"));
+    await live(1, 0, 1);
     fireEvent.click(screen.getByRole("button", { name: "24h" }));
-    await waitFor(() => assert.equal(liveTotal(), 7, "24h covers every hour above"));
+    await live(6, 1, 24);
+    assert.deepEqual(calls.filter((call) => call.method === "window").map((call) => call.args), [[4, zone], [1, zone], [24, zone]]);
+    assert.equal(calls.filter((call) => ["daily", "hourly", "campaign"].includes(call.method)).length, requestsBefore, "a preset range makes no group_by read");
 });
 
 // QA F1-34 (QA-UI-092): on a slow connection the dashboard showed a lone

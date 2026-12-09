@@ -85,6 +85,28 @@ export interface CallAnalyticsResponse {
     include_tests: boolean;
 }
 
+/** One slice of a short window; times are ISO with the reporting zone's offset. */
+export interface CallWindowBucket {
+    start: string;
+    end: string;
+    total_calls: number;
+    answered: number;
+    failed: number;
+    other: number;
+}
+
+/** `GET /analytics/calls?window_hours=N`: the last N hours ending now, every bucket present. */
+export interface CallWindowResponse {
+    series: CallSeriesItem[];
+    timezone: string;
+    direction: "outbound" | "inbound" | "all";
+    include_tests: boolean;
+    window_hours: number;
+    bucket_minutes: number;
+    summary?: { total_calls: number; answered: number; failed: number; other: number; goal_achieved: number } | null;
+    buckets: CallWindowBucket[];
+}
+
 // Recording Types
 export interface Recording {
     id: string;
@@ -246,6 +268,29 @@ class ExtendedApi {
         };
         if (fromDate) params.from = fromDate;
         if (toDate) params.to = toDate;
+        if (tz) params.tz = tz;
+
+        return this.client.request({
+            path: "/analytics/calls",
+            method: "GET",
+            params,
+        });
+    }
+
+    // The last 1, 4, 8 or 24 hours ending now, cut into equal buckets by the server.
+    // Never sent with from/to (the server refuses the mix); group_by is validated but unused.
+    async getCallWindow(
+        hours: 1 | 4 | 8 | 24,
+        tz?: string,
+        direction: "outbound" | "inbound" | "all" = "outbound",
+        includeTests: boolean = false,
+    ): Promise<CallWindowResponse> {
+        const params: Record<string, string> = {
+            window_hours: String(hours),
+            group_by: "hour",
+            direction,
+            include_tests: String(includeTests),
+        };
         if (tz) params.tz = tz;
 
         return this.client.request({

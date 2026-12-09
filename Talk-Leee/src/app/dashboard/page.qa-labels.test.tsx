@@ -51,7 +51,19 @@ const ZONE = "America/New_York";
 // 19:25:30 UTC on 9 Dec 2026: 14:25:30 in New York, 00:25:30 on the 10th in Karachi.
 const NOW = Date.parse("2026-12-09T19:25:30Z");
 
-async function mountPage(opts: { queued?: number; series?: Array<{ date: string; total_calls: number; answered: number; failed: number }>; tz?: string; fixClock?: boolean } = {}) {
+/** A server window ending at NOW; the first bucket holds [answered, failed, other] calls, the rest none. */
+function windowAnswer(hours: number, first: [number, number, number] = [0, 0, 0]) {
+    const minutes = hours <= 4 ? 15 : hours === 8 ? 30 : 60;
+    const step = minutes * 60_000;
+    const start = NOW - hours * 60 * 60 * 1000;
+    const buckets = Array.from({ length: (hours * 60) / minutes }, (_, i) => {
+        const [answered, failed, other] = i === 0 ? first : [0, 0, 0];
+        return { start: new Date(start + i * step).toISOString(), end: new Date(start + (i + 1) * step).toISOString(), total_calls: answered + failed + other, answered, failed, other };
+    });
+    return { series: [], timezone: ZONE, direction: "outbound", include_tests: false, window_hours: hours, bucket_minutes: minutes, buckets };
+}
+
+async function mountPage(opts: { queued?: number; series?: Array<{ date: string; total_calls: number; answered: number; failed: number }>; tz?: string; fixClock?: boolean; first?: [number, number, number] } = {}) {
     if (opts.tz) process.env.TZ = opts.tz;
     if (opts.fixClock) mock.method(Date, "now", () => NOW);
     globalThis.WebSocket = class { constructor() { throw new Error("no socket in tests"); } } as unknown as typeof WebSocket;
@@ -68,6 +80,9 @@ async function mountPage(opts: { queued?: number; series?: Array<{ date: string;
         series: group === "hour" ? [] : (opts.series ?? []),
     }));
     mock.method(extended, "getCallAnalyticsByCampaign", async () => ({ campaigns: [] }));
+    const ext = extended;
+    // The exact window for the selected preset range: the last N hours ending at NOW, every bucket present.
+    mock.method(ext, "getCallWindow", async (hours: number) => windowAnswer(hours, opts.first));
     render(<AppRouterContext.Provider value={router}><Page /></AppRouterContext.Provider>);
     await waitFor(() => assert.equal(screen.queryByTestId("dashboard-kpi-row") !== null, true), { timeout: SLOW });
 }
@@ -141,8 +156,8 @@ test("D: each figure says its period, and the tile and hover wording say what th
 });
 
 test("A and D: the bar's hover card prints its range in the reporting zone and names the remainder", async (t) => {
-    // One day row and no hour rows: the chart draws the New York day of 9 Dec as one bar.
-    await mountPage({ tz: "Asia/Karachi", fixClock: true, series: [{ date: "2026-12-09", total_calls: 10, answered: 6, failed: 3 }] });
+    // The server's 4-hour window: its first 15-minute bucket holds 10 calls, 6 answered and 3 failed.
+    await mountPage({ tz: "Asia/Karachi", fixClock: true, first: [6, 3, 1] });
     const card = screen.getByRole("heading", { name: "Real-Time Call Statistics" }).closest("div.rounded-2xl") as HTMLElement;
     const chart = card.querySelector("svg.w-full") as SVGElement;
     // The hover card places itself on the next animation frame; the test DOM has none.
@@ -155,11 +170,11 @@ test("A and D: the bar's hover card prints its range in the reporting zone and n
         frames.cancelAnimationFrame = framesBefore.cancel;
     });
     fireEvent.mouseMove(chart, { clientX: 10, clientY: 10 });
-    // Midnight to midnight in New York (UTC-5 in December): two dates, New York clocks.
-    const dayStart = Date.parse("2026-12-09T05:00:00Z");
-    const dayEnd = Date.parse("2026-12-10T05:00:00Z");
+    // The first bucket is the 15 minutes from four hours before NOW, printed with New York clocks on one day.
+    const bucketStart = NOW - 4 * 60 * 60 * 1000;
+    const bucketEnd = bucketStart + 15 * 60 * 1000;
     const at = (ms: number) => new Date(ms).toLocaleTimeString([], { timeZone: ZONE, hour: "2-digit", minute: "2-digit" });
-    await waitFor(() => assert.equal(screen.queryAllByText(`${date(dayStart)}, ${at(dayStart)} – ${date(dayEnd)}, ${at(dayEnd)}`).length, 1));
+    await waitFor(() => assert.equal(screen.queryAllByText(`${at(bucketStart)}–${at(bucketEnd)}`).length, 1));
     assert.equal(screen.queryAllByText("Other or no result yet: 1").length, 1);
     assert.equal(screen.queryAllByText(/In progress at bucket close/).length, 0);
 });

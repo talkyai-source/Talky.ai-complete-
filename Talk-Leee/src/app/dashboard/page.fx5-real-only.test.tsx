@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import Module from "node:module";
 import { afterEach, mock, test } from "node:test";
 import React from "react";
-import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { AppRouterContext } from "next/dist/shared/lib/app-router-context.shared-runtime";
 import { dashboardApi } from "@/lib/dashboard-api";
 import { extendedApi } from "@/lib/extended-api";
@@ -52,6 +52,9 @@ function mount(options: { dayRows?: unknown[]; campaigns?: () => Promise<{ campa
         series: granularity === "day" ? options.dayRows ?? [] : [],
     }));
     mock.method(extendedApi, "getCallAnalyticsByCampaign", async () => ({ campaigns: [] }));
+    const ext = extendedApi;
+    // The exact window for the selected preset range: one honest, empty bucket.
+    mock.method(ext, "getCallWindow", async (hours: number) => ({ series: [], timezone: "UTC", direction: "outbound", include_tests: false, window_hours: hours, bucket_minutes: 60, buckets: [{ start: "2026-03-01T00:00:00Z", end: "2026-03-01T01:00:00Z", total_calls: 0, answered: 0, failed: 0, other: 0 }] }));
     render(<AppRouterContext.Provider value={router}><Page /></AppRouterContext.Provider>);
 }
 const loaded = () => waitFor(() => assert.equal(screen.queryByTestId("dashboard-kpi-row") !== null, true), { timeout: SLOW });
@@ -70,9 +73,15 @@ test("no previous-period rows from the server: no figure shows 'vs previous'", a
     assert.equal(screen.queryAllByText(/vs previous/).length, 0);
 });
 
-test("previous-period rows from the server: only the figures they carry are compared", async () => {
+test("previous-period rows from the server: a preset range compares nothing, Custom compares only the figures the rows carry", async () => {
     mount({ dayRows: DAY_ROWS });
     await loaded();
+    // A preset range is the server's exact window, which has no previous window: no comparison at all.
+    await waitFor(() => assert.equal(kpi("Total Calls").queryByText("Loading") === null, true), { timeout: SLOW });
+    for (const title of ["Total Calls", "Success Rate", "Active Calls", "Avg Duration"]) assert.equal(compared(title), false, title);
+    assert.equal(screen.queryAllByText(/vs previous/).length, 0);
+    // Custom keeps its own comparison, drawn from the rows the browser holds.
+    fireEvent.click(screen.getByRole("button", { name: "Custom" }));
     await waitFor(() => assert.equal(compared("Total Calls"), true), { timeout: SLOW });
     assert.equal(compared("Success Rate"), true, "answered / total_calls of the previous rows");
     assert.equal(compared("Active Calls"), false, "the summary has no previous active_calls");

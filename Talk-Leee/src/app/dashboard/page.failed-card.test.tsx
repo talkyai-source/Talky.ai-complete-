@@ -60,6 +60,9 @@ function mountPage(failing: Set<Source>) {
         if (failing.has(source)) throw new Error(MESSAGE[source]);
         return value;
     };
+    const ext = extendedApi;
+    // The exact window for the selected preset range: one honest, empty bucket.
+    mock.method(ext, "getCallWindow", async (hours: number) => ({ series: [], timezone: "UTC", direction: "outbound", include_tests: false, window_hours: hours, bucket_minutes: 60, buckets: [{ start: "2026-03-01T00:00:00Z", end: "2026-03-01T01:00:00Z", total_calls: 0, answered: 0, failed: 0, other: 0 }] }));
     const calls = {
         summary: mock.method(dashboardApi, "getDashboardSummary", answer("summary", summary)),
         campaigns: mock.method(dashboardApi, "listCampaigns", answer("campaigns", { campaigns })),
