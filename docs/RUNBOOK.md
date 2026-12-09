@@ -397,11 +397,13 @@ Platform staff are excluded. Keep the effective date of **23 December 2026**.
 Start the mailing as soon as the product owner approves the wording, before
 that date. Only the operator may explicitly retry failed or uncertain attempts.
 
-**Wording awaiting product owner approval.** The backend owner's draft consists
-of the [subject](privacy-notice/2026-12-23-draft/subject.txt) and
-[plain-text body](privacy-notice/2026-12-23-draft/body.txt). After approval,
-save the exact approved UTF-8 subject and body in separate operator files.
-Use those approved files for both the test and full sends.
+**Wording approved by the product owner.** On 7 December 2026 the product owner
+approved the subject and the plain-text body exactly as drafted. The two files
+[subject.txt](privacy-notice/2026-12-23-draft/subject.txt) and
+[body.txt](privacy-notice/2026-12-23-draft/body.txt) are the approved wording.
+Pass them unchanged as `--subject-file` and `--body-file` for both the test and
+full sends. The one-person delivery and the full mailing are still to be done;
+nothing has been sent.
 
 The code is in `/opt/talky/backend`, the interpreter is
 `/opt/talky/backend/venv/bin/python`, and the settings are in
