@@ -1,7 +1,7 @@
 "use client";
 
 import { minutesSummaryPresentation } from "@/lib/minutes-allowance";
-import React, { useEffect, useLayoutEffect, useMemo, useState, useRef } from "react";
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useState, useRef } from "react";
 import { DashboardLayout } from "@/components/layout/dashboard-layout";
 import { CallIssuesBanner } from "@/components/calls/call-issues-banner";
 import { LoadingSkeleton } from "@/components/states/page-states";
@@ -83,6 +83,11 @@ function statusVariantLowerBetter(value: number, thresholds: { green: number; ye
     return "red" as const;
 }
 
+/** What a card says when its source's latest refresh failed and it keeps the figures it has. */
+function staleSentence(arrivedMs: number, timeZone: string): string {
+    return `Couldn't refresh. Showing figures from ${formatZoneTimeLabel(arrivedMs, timeZone, true)}.`;
+}
+
 function KpiCard({
     title,
     scope,
@@ -96,6 +101,7 @@ function KpiCard({
     status,
     icon: Icon,
     unavailable,
+    stale,
 }: {
     title: string;
     /** Which period the figure covers: "Selected range", "Right now" or "This month". */
@@ -106,7 +112,10 @@ function KpiCard({
     deltaPct: number;
     /** The server sent a previous-period value for this figure; without one no comparison is shown. */
     hasPrevious: boolean;
-    lastUpdatedMs: number;
+    /** When this card's own source last arrived; null when it never has (no time is printed). */
+    lastUpdatedMs: number | null;
+    /** The latest refresh of this card's source failed: the figure is from `lastUpdatedMs`. */
+    stale: boolean;
     /** The reporting zone the "Last updated" clock is printed in. */
     timeZone: string;
     status: "green" | "yellow" | "red";
@@ -162,9 +171,15 @@ function KpiCard({
                         </>
                     )}
                 </p>
-                <div className="mt-3 flex flex-wrap items-baseline gap-x-1.5 gap-y-1 text-xs leading-none">
-                    <div className="font-bold text-muted-foreground">Last updated</div>
-                    <div className="font-black tabular-nums text-card-foreground">{formatZoneTimeLabel(lastUpdatedMs, timeZone, true)}</div>
+                <div role={stale ? "status" : undefined} className="mt-3 flex flex-wrap items-baseline gap-x-1.5 gap-y-1 text-xs leading-none">
+                    {stale && lastUpdatedMs !== null ? (
+                        <div className="font-bold text-muted-foreground">{staleSentence(lastUpdatedMs, timeZone)}</div>
+                    ) : (
+                        <>
+                            <div className="font-bold text-muted-foreground">Last updated</div>
+                            {lastUpdatedMs !== null ? <div className="font-black tabular-nums text-card-foreground">{formatZoneTimeLabel(lastUpdatedMs, timeZone, true)}</div> : null}
+                        </>
+                    )}
                 </div>
 
                 {hasPrevious ? <div className="mt-4 flex items-baseline justify-between gap-4">
@@ -740,6 +755,30 @@ export default function DashboardPage() {
     // sources, so one failure never replaces the whole page.
     const [sourceErrors, setSourceErrors] = useState<Partial<Record<DashboardSource, string>>>({});
     const [sourceRequestIds, setSourceRequestIds] = useState<Partial<Record<DashboardSource, string>>>({});
+    // One clock and one stale flag per source: when it last arrived, and whether its latest
+    // refresh failed since. A source that never arrived has no entry (never a time, never stale).
+    const [freshness, setFreshness] = useState<Partial<Record<DashboardSource, { at: number; stale: boolean }>>>({});
+    const markArrived = useCallback((source: DashboardSource) => {
+        const now = Date.now();
+        // An answer that lands late never moves the clock backwards.
+        setFreshness((previous) => ({ ...previous, [source]: { at: Math.max(previous[source]?.at ?? 0, now), stale: false } }));
+    }, []);
+    const markFailed = useCallback((source: DashboardSource) => {
+        setFreshness((previous) => {
+            const entry = previous[source];
+            return !entry || entry.stale ? previous : { ...previous, [source]: { ...entry, stale: true } };
+        });
+    }, []);
+    // Stale because nothing has arrived for `ms`, with no failure to point at.
+    const markQuiet = useCallback((source: DashboardSource, ms: number) => {
+        const now = Date.now();
+        setFreshness((previous) => {
+            const entry = previous[source];
+            return !entry || entry.stale || now - entry.at < ms ? previous : { ...previous, [source]: { ...entry, stale: true } };
+        });
+    }, []);
+    // The newest window shown for a preset: an older answer for the same range is dropped.
+    const windowNewestRef = useRef<{ hours: number; endMs: number } | null>(null);
     // Sources that failed only because the summary, which reports the zone
     // they are cut in, failed. They are read again once a summary arrives.
     const [zoneBlockedSources, setZoneBlockedSources] = useState<readonly DashboardSource[]>([]);
@@ -767,7 +806,6 @@ export default function DashboardPage() {
     const [activeBucket, setActiveBucket] = useState<LiveTimeBucket | null>(null);
     const [callStatsView, setCallStatsView] = useState<"status" | "campaigns" | "outcomes">("status");
 
-    const sim = daily;
     // 3.7 Z3 with QA F1-30/F1-32: label the charts with the zone their
     // buckets are really cut in, the account's reporting zone (the browser's
     // until the summary has said which).
@@ -795,6 +833,19 @@ export default function DashboardPage() {
         : customProblem ? "invalid"
             : !customQuery ? "loading"
                 : customReady ? null : sourceErrors.custom ? "failed" : "loading";
+
+    // A source's own clock and stale flag. The range sources count only while the selected
+    // range has figures of its own; a range with none shows Loading/Unavailable, not a time.
+    const clockOf = (source: DashboardSource): { at: number; stale: boolean } | null => {
+        if ((source === "window" || source === "custom") && (source !== rangeSource || rangeGap)) return null;
+        return freshness[source] ?? null;
+    };
+    // The sentence once at the top of a card, with the oldest clock among the sources the card reads.
+    const staleNote = (sources: readonly DashboardSource[]) => {
+        const clocks = sources.map(clockOf).filter((entry): entry is { at: number; stale: boolean } => entry !== null);
+        if (!clocks.some((entry) => entry.stale)) return null;
+        return <p role="status" className="mb-3 text-xs font-bold text-muted-foreground">{staleSentence(Math.min(...clocks.map((entry) => entry.at)), chartZone)}</p>;
+    };
 
     const activeRange = useMemo(() => {
         if (callRangeMode === "preset") return windowReady ? { startMs: windowReady.startMs, endMs: windowReady.endMs } : { startMs: 0, endMs: 0 };
@@ -1092,7 +1143,11 @@ export default function DashboardPage() {
             try {
                 const snapshot = windowSnapshot(await extendedApi.getCallWindow(hours, timeZone), hours);
                 if (stale()) return;
+                const newest = windowNewestRef.current;
+                if (newest && newest.hours === hours && snapshot.endMs < newest.endMs) return;
+                windowNewestRef.current = { hours, endMs: snapshot.endMs };
                 setWindowSnap(snapshot);
+                markArrived("window");
             } catch (err) {
                 if (stale()) return;
                 throw err;
@@ -1118,6 +1173,7 @@ export default function DashboardPage() {
             });
         } catch (err) {
             if (!mountedRef.current || selectedPresetRef.current !== hours) return;
+            markFailed("window");
             setSourceErrors((previous) => ({ ...previous, window: failedReadMessage(err, "Failed to load dashboard") }));
             setSourceRequestIds((previous) => ({ ...previous, window: failedReadRequestId(err) }));
         }
@@ -1138,6 +1194,7 @@ export default function DashboardPage() {
                 const analytics = await extendedApi.getCallAnalytics(fromDay, toDay, "hour", "outbound", false, timeZone);
                 if (stale()) return;
                 setCustomSnap({ rangeId: range.rangeId, buckets: hourlyBuckets(analytics.series ?? [], timeZone) });
+                markArrived("custom");
             } catch (err) {
                 if (stale()) return;
                 throw err;
@@ -1162,6 +1219,7 @@ export default function DashboardPage() {
             });
         } catch (err) {
             if (!mountedRef.current || selectedCustomRef.current !== range.rangeId) return;
+            markFailed("custom");
             setSourceErrors((previous) => ({ ...previous, custom: failedReadMessage(err, "Failed to load dashboard") }));
             setSourceRequestIds((previous) => ({ ...previous, custom: failedReadRequestId(err) }));
         }
@@ -1180,6 +1238,7 @@ export default function DashboardPage() {
             if (!summaryData.timezone) throw new Error("Reporting timezone unavailable");
             setSummary(summaryData);
             setLiveSummary(summaryData);
+            markArrived("summary");
             return { timezone: summaryData.timezone };
         })());
         const waitedForZone = new Set<DashboardSource>();
@@ -1204,18 +1263,21 @@ export default function DashboardPage() {
                 const campaignsData = await dashboardApi.listCampaigns();
                 setCampaigns(outboundCampaignsOnly(campaignsData.campaigns ?? []));
                 setCampaignCount((campaignsData.campaigns ?? []).length);
+                markArrived("campaigns");
             },
             daily: async () => {
                 const summaryData = await reportingZone("daily");
                 const month = reportingDateRange(summaryData.timezone, "month");
                 const analytics = await extendedApi.getCallAnalytics(month.from, month.to, "day", "outbound", false, summaryData.timezone);
                 setDaily(dailySnapshot(analytics.series ?? [], summaryData.timezone));
+                markArrived("daily");
             },
             hourly: async () => {
                 const summaryData = await reportingZone("hourly");
                 const month = reportingDateRange(summaryData.timezone, "month");
                 const hourly = await extendedApi.getCallAnalytics(month.from, month.to, "hour", "outbound", false, summaryData.timezone);
                 setHourSeries(hourly.series ?? []);
+                markArrived("hourly");
             },
             window: async () => {
                 windowStartedForRef.current = liveRangeHours;
@@ -1232,6 +1294,7 @@ export default function DashboardPage() {
                 const month = reportingDateRange(summaryData.timezone, "month");
                 const byCampaign = await extendedApi.getCallAnalyticsByCampaign(month.from, month.to, "day", "outbound", false, summaryData.timezone);
                 setCampaignSeries(byCampaign.campaigns ?? []);
+                markArrived("byCampaign");
             },
         };
         await Promise.all(sources.map(async (source) => {
@@ -1245,6 +1308,7 @@ export default function DashboardPage() {
                 });
             } catch (err) {
                 const message = failedReadMessage(err, "Failed to load dashboard");
+                markFailed(source);
                 markZoneBlocked(source, waitedForZone.has(source));
                 setSourceErrors((previous) => ({ ...previous, [source]: message }));
                 setSourceRequestIds((previous) => ({ ...previous, [source]: failedReadRequestId(err) }));
@@ -1363,8 +1427,10 @@ export default function DashboardPage() {
                 const days = await extendedApi.getCallAnalytics(month.from, month.to, "day", "outbound", false, timeZone);
                 if (cancelled) return;
                 setDaily(dailySnapshot(days.series ?? [], timeZone));
+                markArrived("daily");
             } catch {
-                // Keep both last-good charts; the next scheduled poll retries.
+                // Keep both last-good charts, say so on the cards; the next scheduled poll retries.
+                if (!cancelled) markFailed("daily");
             } finally {
                 inFlight = false;
             }
@@ -1374,7 +1440,7 @@ export default function DashboardPage() {
             cancelled = true;
             window.clearInterval(id);
         };
-    }, [summary?.timezone]);
+    }, [summary?.timezone, markArrived, markFailed]);
 
     // liveSummary and liveBars are now driven exclusively by the WebSocket
     // stream (when connected) and the initial REST fetch. The previous
@@ -1464,6 +1530,7 @@ export default function DashboardPage() {
                 const summary = pendingSummaryRef.current;
                 if (summary && summary.ts >= appliedTs) {
                     setLiveSummary(summary.summary);
+                    markArrived("summary");
                     pendingSummaryRef.current = null;
                     appliedTs = Math.max(appliedTs, summary.ts);
                 }
@@ -1591,7 +1658,7 @@ export default function DashboardPage() {
             stopped = true;
             cleanup();
         };
-    }, []);
+    }, [markArrived]);
 
     // Fallback polling for when the live stream is down. The WebSocket above is
     // the primary update path; once it gives up (status "offline") or is between
@@ -1608,14 +1675,19 @@ export default function DashboardPage() {
         let inFlight = false;
 
         const pollSummary = async () => {
+            // The stream is not connected (this poll only runs then). A poll still waiting
+            // after 90 seconds without any summary leaves the figures stale.
+            markQuiet("summary", 90_000);
             if (inFlight) return; // skip if the previous poll hasn't resolved yet
             inFlight = true;
             try {
                 const summaryData = await dashboardApi.getDashboardSummary(summary?.timezone);
                 if (cancelled) return;
                 setLiveSummary(summaryData);
+                markArrived("summary");
             } catch {
-                // Transient failure — keep the last good snapshot, retry next tick.
+                // Transient failure — keep the last good snapshot, say so on the cards, retry next tick.
+                if (!cancelled) markFailed("summary");
             } finally {
                 inFlight = false;
             }
@@ -1626,7 +1698,7 @@ export default function DashboardPage() {
             cancelled = true;
             window.clearInterval(id);
         };
-    }, [streamStatus, summary?.timezone]);
+    }, [streamStatus, summary?.timezone, markArrived, markFailed, markQuiet]);
 
     const effectiveSummary = liveSummary ?? summary;
 
@@ -1822,7 +1894,10 @@ export default function DashboardPage() {
                     {/* Stats Grid */}
                     <div data-testid="dashboard-kpi-timezone" className="text-xs font-bold text-muted-foreground">{timezoneLabel(chartZone)}</div>
                     <div data-testid="dashboard-kpi-row" className="!mt-2 grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-6 items-stretch">
-                        {failedCard(["summary"], "md:col-span-2 xl:col-span-4") ?? kpis.map((k) => (
+                        {failedCard(["summary"], "md:col-span-2 xl:col-span-4") ?? kpis.map((k) => {
+                            // Each card prints its own source's clock: the selected range, or the summary.
+                            const own = clockOf(k.title === "Total Calls" || k.title === "Success Rate" ? rangeSource : "summary");
+                            return (
                             <KpiCard
                                 key={k.title}
                                 title={k.title}
@@ -1832,13 +1907,15 @@ export default function DashboardPage() {
                                 deltaAbs={k.deltaAbs}
                                 deltaPct={k.deltaPct}
                                 hasPrevious={k.hasPrevious}
-                                lastUpdatedMs={sim.lastUpdatedMs}
+                                lastUpdatedMs={own?.at ?? null}
+                                stale={own?.stale ?? false}
                                 timeZone={chartZone}
                                 status={k.status}
                                 icon={k.icon}
                                 unavailable={rangeGap && (k.title === "Total Calls" || k.title === "Success Rate") ? (rangeGap === "loading" ? "loading" : "failed") : undefined}
                             />
-                        ))}
+                            );
+                        })}
                     </div>
 
                     {/* Live Analytics */}
@@ -1850,6 +1927,7 @@ export default function DashboardPage() {
                             whileHover={{ scale: 1.01 }}
                             className="rounded-2xl border border-border bg-background/70 backdrop-blur-sm p-6 shadow-sm transition-[background-color,box-shadow] duration-150 ease-out dark:hover:bg-background dark:hover:shadow-md lg:col-span-2"
                         >
+                            {staleNote([rangeSource])}
                             <div className="flex items-center justify-between gap-3 mb-4">
                                 <div className="min-w-0">
                                     <h3 className="text-xl font-bold text-gray-900 dark:text-foreground uppercase tracking-wide">Call Volume</h3>
@@ -1941,6 +2019,7 @@ export default function DashboardPage() {
                             whileHover={{ scale: 1.01 }}
                             className="flex flex-col rounded-2xl border border-border bg-background/70 backdrop-blur-sm p-6 shadow-sm transition-[background-color,box-shadow] duration-150 ease-out dark:hover:bg-background dark:hover:shadow-md"
                         >
+                            {staleNote(["summary"])}
                             <h3 className="text-xl font-bold text-gray-900 dark:text-foreground uppercase tracking-wide mb-4">Success Rate</h3>
                             <div className="flex flex-1 flex-col min-h-0">
                                 <div className="flex flex-1 items-center justify-center">
@@ -1991,6 +2070,7 @@ export default function DashboardPage() {
                             whileHover={{ scale: 1.01 }}
                             className="rounded-2xl border border-border bg-background/70 backdrop-blur-sm p-6 shadow-sm transition-[background-color,box-shadow] duration-150 ease-out dark:hover:bg-background dark:hover:shadow-md"
                         >
+                            {staleNote(["summary"])}
                             <h3 className="text-xl font-bold text-gray-900 dark:text-foreground mb-4 uppercase tracking-wide">AI minute usage</h3>
                             <HoverTooltip tooltip={minutesTooltip} className="w-[280px] text-sm font-semibold" />
                             <motion.div
@@ -2096,6 +2176,7 @@ export default function DashboardPage() {
                             whileHover={{ scale: 1.01 }}
                             className="rounded-2xl border border-border bg-background/70 backdrop-blur-sm p-6 shadow-sm transition-[background-color,box-shadow] duration-150 ease-out dark:hover:bg-background dark:hover:shadow-md lg:col-span-2"
                         >
+                            {staleNote(["daily"])}
                             <div className="flex items-center justify-between gap-3 mb-4">
                                 <div className="min-w-0">
                                     <h3 className="text-xl font-bold text-gray-900 dark:text-foreground uppercase tracking-wide">Stacked Area Chart</h3>
@@ -2122,6 +2203,7 @@ export default function DashboardPage() {
                             whileHover={{ scale: 1.01 }}
                             className="rounded-2xl border border-border bg-background/70 backdrop-blur-sm p-6 shadow-sm transition-[background-color,box-shadow] duration-150 ease-out dark:hover:bg-background dark:hover:shadow-md lg:col-span-3"
                         >
+                            {staleNote(["summary", "byCampaign", rangeSource])}
                             <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between mb-4">
                                 <div className="min-w-0">
                                     <h3 className="text-xl font-bold text-gray-900 dark:text-foreground uppercase tracking-wide">Real-Time Call Statistics</h3>
@@ -2267,6 +2349,7 @@ export default function DashboardPage() {
                             whileHover={{ scale: 1.01 }}
                             className="rounded-2xl border border-border bg-background/70 backdrop-blur-sm p-6 shadow-sm transition-[background-color,box-shadow] duration-150 ease-out dark:hover:bg-background dark:hover:shadow-md lg:col-span-2"
                         >
+                            {staleNote(["hourly"])}
                             <div className="flex items-center justify-between gap-3 mb-4">
                                 <div className="min-w-0">
                                     <h3 className="text-xl font-bold text-gray-900 dark:text-foreground uppercase tracking-wide">Heatmap</h3>
@@ -2289,6 +2372,7 @@ export default function DashboardPage() {
                             whileHover={{ scale: 1.01 }}
                             className="rounded-2xl border border-border bg-background/70 backdrop-blur-sm p-6 shadow-sm transition-[background-color,box-shadow] duration-150 ease-out dark:hover:bg-background dark:hover:shadow-md"
                         >
+                            {staleNote(["campaigns"])}
                             <h3 className="text-xl font-bold text-gray-900 dark:text-foreground uppercase tracking-wide mb-4">Event Stream</h3>
                             {feedItems.length === 0 ? <EmptyState title="No campaigns yet" /> : <ActivityFeed items={feedItems} />}
                         </motion.div>
@@ -2311,6 +2395,7 @@ export default function DashboardPage() {
                             whileHover={{ scale: 1.01 }}
                             className="rounded-2xl border border-border bg-background/70 backdrop-blur-sm p-6 shadow-sm transition-[background-color,box-shadow] duration-150 ease-out dark:hover:bg-background dark:hover:shadow-md lg:col-span-3"
                         >
+                            {staleNote(["daily"])}
                             <div className="flex items-center justify-between gap-3 mb-4">
                                 <div className="min-w-0">
                                     <h3 className="text-xl font-bold text-gray-900 dark:text-foreground uppercase tracking-wide">Delivery Trend</h3>
@@ -2336,6 +2421,7 @@ export default function DashboardPage() {
                         whileHover={{ scale: 1.01 }}
                         className="rounded-2xl border border-border bg-background/70 backdrop-blur-sm p-6 shadow-sm transition-[background-color,box-shadow] duration-150 ease-out dark:hover:bg-background dark:hover:shadow-md"
                     >
+                        {staleNote(["campaigns"])}
                         <div className="flex items-center justify-between mb-4">
                             <h3 className="text-xl font-bold text-gray-900 dark:text-foreground uppercase tracking-wide">Recent Outbound Campaigns</h3>
                             <Link
