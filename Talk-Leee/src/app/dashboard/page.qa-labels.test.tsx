@@ -98,3 +98,14 @@ for (const tz of ["Asia/Karachi", "UTC"]) {
         await waitFor(() => assert.equal(text("dashboard-stats-range"), `${date(NOW - day)}, ${startClock} – ${date(NOW)}, ${clock(ZONE, false)}`));
     });
 }
+
+test("B: the queue note shows with a queue and holds the sentence, and is absent with none", async () => {
+    await mountPage({ queued: 650 });
+    const note = screen.getByTestId("dashboard-queue-note");
+    assert.equal(note.textContent, "Queue size counts the calls waiting in all your campaigns. A paused campaign's queued calls are on hold until you resume it. Open Campaigns");
+    assert.equal(note.querySelector("a")?.getAttribute("href"), "/campaigns");
+    cleanup();
+    mock.restoreAll();
+    await mountPage({ queued: 0 });
+    assert.equal(screen.queryByTestId("dashboard-queue-note") === null, true);
+});

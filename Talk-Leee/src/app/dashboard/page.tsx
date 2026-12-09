@@ -1950,6 +1950,12 @@ export default function DashboardPage() {
                                     <div className="mt-1 text-lg font-black tabular-nums text-gray-900 dark:text-foreground">{hoverStats.successRate.toFixed(1)}%</div>
                                 </div>
                             </div>
+                            {hoverStats.queueSize > 0 ? (
+                                <p data-testid="dashboard-queue-note" className="-mt-2 mb-4 text-xs font-semibold text-gray-600 dark:text-muted-foreground">
+                                    Queue size counts the calls waiting in all your campaigns. A paused campaign&apos;s queued calls are on hold until you resume it.{" "}
+                                    <Link href="/campaigns" className="underline underline-offset-2 hover:text-foreground">Open Campaigns</Link>
+                                </p>
+                            ) : null}
 
                             {callStatsView === "status" ? (
                                 <StatusStackedBarsChart
