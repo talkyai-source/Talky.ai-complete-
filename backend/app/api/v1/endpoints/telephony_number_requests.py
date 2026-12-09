@@ -77,9 +77,9 @@ def _user_key(request: Request) -> str:
     return f"number-requests-ip:{request.client.host if request.client else 'unknown'}"
 
 
-async def _claim_shared_submission(user_id: str) -> None:
+async def _claim_shared_submission(user_id: str, window: str = "number-request-submission") -> None:
     """Both production API units use the same Redis window before reading files."""
-    key = budget_key("number-request-submission", user_id)
+    key = budget_key(window, user_id)
     try:
         redis = get_container().redis
         admitted = await claim_budget(redis, key, limit=config.MAX_SUBMISSIONS_PER_HOUR, seconds=3600)
@@ -99,6 +99,21 @@ async def _claim_shared_submission(user_id: str) -> None:
                    message=f"You have sent too many requests. Please try again in {wait_words(retry)}.",
                    details={"limit": f"{config.MAX_SUBMISSIONS_PER_HOUR} per 1 hour", "retry_after_seconds": retry},
                    headers={"Retry-After": str(retry)})
+
+
+async def _claim_window_for(request: Request, current_user: CurrentUser, pool: asyncpg.Pool) -> None:
+    """A re-send of the caller's own saved request is counted apart from new submissions."""
+    user_id = str(current_user.id)
+    window = "number-request-submission"
+    key = request.headers.get("Idempotency-Key")
+    if key and _KEY_RE.match(key):
+        try:
+            owner = await service.key_owner(pool, str(current_user.tenant_id), key)
+            if owner is not None and owner == user_id:
+                window = "number-request-replay"
+        except Exception as exc:
+            logger.warning("number_request_key_lookup_unavailable error=%s", type(exc).__name__)
+    await _claim_shared_submission(user_id, window)
 
 
 def _require_member(current_user: CurrentUser = Depends(get_current_user)) -> None:
@@ -194,7 +209,7 @@ async def submit_number_request(
     pool: asyncpg.Pool = Depends(get_db_pool),
 ):
     if redis_required():
-        await _claim_shared_submission(str(current_user.id))
+        await _claim_window_for(request, current_user, pool)
     key = request.headers.get("Idempotency-Key")
     if not key:
         raise ApiError(code="idempotency_key_required", status=400,
