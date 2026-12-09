@@ -125,3 +125,41 @@ test("C: the trend card is called Delivery Trend, says no calls yet, and a zero-
     await mountPage({ series: [{ date: "2026-03-01", total_calls: 0, answered: 0, failed: 0 }] });
     assert.deepEqual(Array.from(screen.getByTestId("timeline-items").querySelectorAll("li")).map((li) => li.textContent), ["No calls|No calls on this day|info"]);
 });
+
+test("D: each figure says its period, and the tile and hover wording say what the number is", async () => {
+    await mountPage();
+    assert.deepEqual(Array.from(screen.getAllByTestId("kpi-scope")).map((p) => p.textContent), ["Selected range", "Selected range", "Right now", "This month"]);
+    assert.equal(screen.queryAllByText("Other or no result").length, 1);
+    assert.equal(screen.queryAllByText("In progress").length, 0);
+    assert.equal(screen.queryAllByText("Latest bar, or the bar you point at").length, 1);
+    // One KPI and two tiles are "Right now"; two KPIs and one tile are "Selected range".
+    assert.equal(screen.queryAllByText("Right now").length, 3);
+    assert.equal(screen.queryAllByText("Selected range").length, 3);
+    assert.equal(screen.queryByTestId("dashboard-outcomes-scope") === null, true);
+    fireEvent.click(screen.getByRole("button", { name: "Outcomes" }));
+    assert.equal(text("dashboard-outcomes-scope"), "Outcomes for this month");
+});
+
+test("A and D: the bar's hover card prints its range in the reporting zone and names the remainder", async (t) => {
+    // One day row and no hour rows: the chart draws the New York day of 9 Dec as one bar.
+    await mountPage({ tz: "Asia/Karachi", fixClock: true, series: [{ date: "2026-12-09", total_calls: 10, answered: 6, failed: 3 }] });
+    const card = screen.getByRole("heading", { name: "Real-Time Call Statistics" }).closest("div.rounded-2xl") as HTMLElement;
+    const chart = card.querySelector("svg.w-full") as SVGElement;
+    // The hover card places itself on the next animation frame; the test DOM has none.
+    const frames = window as unknown as { requestAnimationFrame?: unknown; cancelAnimationFrame?: unknown };
+    const framesBefore = { request: frames.requestAnimationFrame, cancel: frames.cancelAnimationFrame };
+    frames.requestAnimationFrame = (run: (ms: number) => void) => setTimeout(() => run(0), 0);
+    frames.cancelAnimationFrame = (id: ReturnType<typeof setTimeout>) => clearTimeout(id);
+    t.after(() => {
+        frames.requestAnimationFrame = framesBefore.request;
+        frames.cancelAnimationFrame = framesBefore.cancel;
+    });
+    fireEvent.mouseMove(chart, { clientX: 10, clientY: 10 });
+    // Midnight to midnight in New York (UTC-5 in December): two dates, New York clocks.
+    const dayStart = Date.parse("2026-12-09T05:00:00Z");
+    const dayEnd = Date.parse("2026-12-10T05:00:00Z");
+    const at = (ms: number) => new Date(ms).toLocaleTimeString([], { timeZone: ZONE, hour: "2-digit", minute: "2-digit" });
+    await waitFor(() => assert.equal(screen.queryAllByText(`${date(dayStart)}, ${at(dayStart)} – ${date(dayEnd)}, ${at(dayEnd)}`).length, 1));
+    assert.equal(screen.queryAllByText("Other or no result yet: 1").length, 1);
+    assert.equal(screen.queryAllByText(/In progress at bucket close/).length, 0);
+});

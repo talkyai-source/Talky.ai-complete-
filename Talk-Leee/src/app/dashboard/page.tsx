@@ -85,6 +85,7 @@ function statusVariantLowerBetter(value: number, thresholds: { green: number; ye
 
 function KpiCard({
     title,
+    scope,
     value,
     valueSuffix,
     deltaAbs,
@@ -96,6 +97,8 @@ function KpiCard({
     icon: Icon,
 }: {
     title: string;
+    /** Which period the figure covers: "Selected range", "Right now" or "This month". */
+    scope: string;
     value: number;
     valueSuffix?: string;
     deltaAbs: number;
@@ -138,6 +141,7 @@ function KpiCard({
                             <span className={`w-2.5 h-2.5 rounded-full ${statusClass}`} aria-hidden />
                             <p className="text-sm font-bold tracking-wide uppercase text-muted-foreground leading-none break-words">{title}</p>
                         </div>
+                        <p data-testid="kpi-scope" className="mt-1 text-[11px] font-semibold text-muted-foreground leading-none">{scope}</p>
                         <p className="mt-3 text-3xl sm:text-4xl font-black tabular-nums text-card-foreground leading-none whitespace-nowrap">
                             <Counter value={value} />
                             {valueSuffix ? <span className="ml-1 text-xl sm:text-2xl font-black text-card-foreground">{valueSuffix}</span> : null}
@@ -412,7 +416,7 @@ function StatusStackedBarsChart({
                                 </div>
                             </div>
                             <div className="text-[11px] font-semibold text-gray-600">
-                                In progress at bucket close: {inProgress.toLocaleString()}
+                                Other or no result yet: {inProgress.toLocaleString()}
                             </div>
                         </div>
                     ));
@@ -843,6 +847,7 @@ export default function DashboardPage() {
         const kpis = [
             {
                 title: "Total Calls",
+                scope: "Selected range",
                 value: currentTotal,
                 valueSuffix: "",
                 deltaAbs: totalDelta.abs,
@@ -853,6 +858,7 @@ export default function DashboardPage() {
             },
             {
                 title: "Success Rate",
+                scope: "Selected range",
                 value: Math.round(currentSuccessRate * 10) / 10,
                 valueSuffix: "%",
                 deltaAbs: successDelta.abs,
@@ -863,6 +869,7 @@ export default function DashboardPage() {
             },
             {
                 title: "Active Calls",
+                scope: "Right now",
                 value: currentActiveCalls,
                 valueSuffix: "",
                 deltaAbs: activeDelta.abs,
@@ -873,6 +880,7 @@ export default function DashboardPage() {
             },
             {
                 title: "Avg Duration",
+                scope: "This month",
                 value: Math.round(effectiveAvgDurationSec),
                 valueSuffix: "s",
                 deltaAbs: avgDurDelta.abs,
@@ -1586,6 +1594,7 @@ export default function DashboardPage() {
                             <KpiCard
                                 key={k.title}
                                 title={k.title}
+                                scope={k.scope}
                                 value={k.value}
                                 valueSuffix={k.valueSuffix}
                                 deltaAbs={k.deltaAbs}
@@ -1937,18 +1946,22 @@ export default function DashboardPage() {
                                 <div className="rounded-xl border border-gray-200 dark:border-border bg-white dark:bg-muted/30 px-3 py-2">
                                     <div className="text-[11px] font-bold uppercase tracking-wide text-gray-600 dark:text-muted-foreground">Active calls</div>
                                     <div className="mt-1 text-lg font-black tabular-nums text-gray-900 dark:text-foreground">{Math.round(hoverStats.activeCalls).toLocaleString()}</div>
+                                    <div className="mt-0.5 text-[11px] font-semibold text-gray-600 dark:text-muted-foreground leading-tight">Right now</div>
                                 </div>
                                 <div className="rounded-xl border border-gray-200 dark:border-border bg-white dark:bg-muted/30 px-3 py-2">
                                     <div className="text-[11px] font-bold uppercase tracking-wide text-gray-600 dark:text-muted-foreground">Queue size</div>
                                     <div className="mt-1 text-lg font-black tabular-nums text-gray-900 dark:text-foreground">{Math.round(hoverStats.queueSize).toLocaleString()}</div>
+                                    <div className="mt-0.5 text-[11px] font-semibold text-gray-600 dark:text-muted-foreground leading-tight">Right now</div>
                                 </div>
                                 <div className="rounded-xl border border-gray-200 dark:border-border bg-white dark:bg-muted/30 px-3 py-2">
-                                    <div className="text-[11px] font-bold uppercase tracking-wide text-gray-600 dark:text-muted-foreground">In progress</div>
+                                    <div className="text-[11px] font-bold uppercase tracking-wide text-gray-600 dark:text-muted-foreground">Other or no result</div>
                                     <div className="mt-1 text-lg font-black tabular-nums text-gray-900 dark:text-foreground">{Math.round(hoverStats.inProgress).toLocaleString()}</div>
+                                    <div className="mt-0.5 text-[11px] font-semibold text-gray-600 dark:text-muted-foreground leading-tight">Latest bar, or the bar you point at</div>
                                 </div>
                                 <div className="rounded-xl border border-gray-200 dark:border-border bg-white dark:bg-muted/30 px-3 py-2">
                                     <div className="text-[11px] font-bold uppercase tracking-wide text-gray-600 dark:text-muted-foreground">Success rate</div>
                                     <div className="mt-1 text-lg font-black tabular-nums text-gray-900 dark:text-foreground">{hoverStats.successRate.toFixed(1)}%</div>
+                                    <div className="mt-0.5 text-[11px] font-semibold text-gray-600 dark:text-muted-foreground leading-tight">Selected range</div>
                                 </div>
                             </div>
                             {hoverStats.queueSize > 0 ? (
@@ -2008,7 +2021,10 @@ export default function DashboardPage() {
                                         peakBands={peakBands.map((p) => ({ startMs: p.startMs, endMs: p.endMs, label: p.label ?? "Peak" }))}
                                         events={markers.filter((m) => m.kind === "event").map((m) => ({ ms: m.ms, label: m.label }))}
                                     />
-                                    <OutcomePieChart segments={outcomes} />
+                                    <div>
+                                        <p data-testid="dashboard-outcomes-scope" className="mb-2 text-xs font-bold text-muted-foreground">Outcomes for this month</p>
+                                        <OutcomePieChart segments={outcomes} />
+                                    </div>
                                 </div>
                             )}
                         </motion.div>
