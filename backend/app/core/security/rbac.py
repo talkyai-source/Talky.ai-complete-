@@ -925,7 +925,7 @@ def require_role(
             )
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
-                detail=f"Access denied. Required role: {min_role.value}",
+                detail="Your account role doesn't allow this action. Ask your account administrator for help.",
             )
 
         return user
@@ -1032,7 +1032,7 @@ def require_permission(
             )
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
-                detail=f"Access denied. Required permission: {permission.value}",
+                detail="You don't have access to do this. Ask your account administrator for help.",
             )
 
         return user

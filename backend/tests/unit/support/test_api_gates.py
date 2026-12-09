@@ -8,6 +8,7 @@ from app.api.v1.dependencies import CurrentUser, get_current_user, get_db_pool
 from tests.helpers.support_db import build_app
 
 TENANT = str(uuid4())
+SUPPORT_REFUSAL = "You don't have access to do this. Ask your account administrator for help."
 
 CUSTOMER_ROUTES = [
     ("GET", "/support/articles/search?q=calls"),
@@ -93,7 +94,9 @@ async def test_readonly_role_is_403_on_customer_routes(monkeypatch, method, path
     monkeypatch.setenv("SUPPORT_ENABLED", "true")
     response = await _call(_app("readonly"), method, path)
     assert response.status_code == 403
-    assert "support:report" in response.json()["error"]["message"]
+    message = response.json()["error"]["message"]
+    assert message == SUPPORT_REFUSAL
+    assert "support:report" not in message and "Access denied" not in message
 
 
 @pytest.mark.parametrize("role", ["user", "tenant_admin", "partner_admin", "campaign_manager", "readonly"])
@@ -114,3 +117,30 @@ async def test_config_lists_permissions_categories_and_attachment_rules(monkeypa
                                      "types": ["png", "jpg", "webp", "pdf", "txt", "log", "csv"]}
     admin = (await _call(_app("tenant_admin"), "GET", "/support/config")).json()
     assert admin["permissions"] == {"report": True, "read_team": True}
+
+
+async def test_the_three_support_permission_refusals_use_the_approved_sentence(monkeypatch):
+    """customer_actor, file_actor and staff_actor refuse with 403 and the approved
+    sentence; the permission name is not shown to the caller."""
+    from app.api.v1.endpoints.support import deps
+    from app.core.errors import ApiError
+
+    monkeypatch.setenv("SUPPORT_ENABLED", "true")
+    settings = deps.load_settings()
+
+    async def _none(_user):
+        return set()
+
+    monkeypatch.setattr(deps, "effective_permissions", _none)
+    member = CurrentUser(id=str(uuid4()), email="p@example.invalid", role="readonly", tenant_id=TENANT)
+    admin = CurrentUser(id=str(uuid4()), email="a@example.invalid", role="platform_admin", tenant_id=TENANT)
+    for call in (deps.customer_actor(member, settings),
+                 deps.file_actor(member, settings),
+                 deps.staff_actor(admin, settings)):
+        with pytest.raises(ApiError) as exc:
+            await call
+        detail = exc.value.detail
+        assert exc.value.status_code == 403
+        assert detail["code"] == "missing_permission"
+        assert detail["message"] == SUPPORT_REFUSAL
+        assert "support:" not in detail["message"] and "Access denied" not in detail["message"]

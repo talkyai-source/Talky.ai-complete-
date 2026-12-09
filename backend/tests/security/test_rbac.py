@@ -392,6 +392,22 @@ class TestRequirePermissionConsultsDatabase:
                 await checker(_request(), _User("tenant_admin"))
 
         assert getattr(exc.value, "status_code", None) == 403
+        assert exc.value.detail == "You don't have access to do this. Ask your account administrator for help."
+        assert "Access denied" not in exc.value.detail
+        assert "calls:delete" not in exc.value.detail
+
+    @pytest.mark.asyncio
+    async def test_role_refusal_explains_how_to_get_help(self, rbac, UserRole):
+        from fastapi import HTTPException
+
+        with pytest.raises(HTTPException) as exc:
+            await rbac.require_role(UserRole.TENANT_ADMIN)(_User("readonly"))
+        assert exc.value.status_code == 403
+        assert exc.value.detail == (
+            "Your account role doesn't allow this action. Ask your account administrator for help."
+        )
+        assert "Access denied" not in exc.value.detail
+        assert "tenant_admin" not in exc.value.detail
 
     @pytest.mark.asyncio
     async def test_db_grant_allows(self, rbac, Permission):
