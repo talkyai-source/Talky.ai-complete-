@@ -31,9 +31,9 @@ import { DialerInsights } from "@/components/dashboard/dialer-insights";
 import { EmptyState, ErrorState, failedReadMessage, failedReadRequestId } from "@/components/states/page-states";
 import { FirstCallSetup } from "@/components/dashboard/first-call-setup";
 import { computeMinutesUsageFontPx, MINUTES_USAGE_LAYOUT_SPEC } from "@/lib/minutes-usage-layout.mjs";
-import { calendarBucketBounds, calendarHourBounds, reportingDate, reportingDateRange } from "@/lib/reporting-time";
+import { calendarBucketBounds, calendarHourBounds, reportingDate, reportingDateRange, zoneWallTimeMs, zoneWallTimeValue } from "@/lib/reporting-time";
 import { campaignStatusLabel } from "@/lib/campaign-status";
-import { browserTimeZoneName, formatUtcDateLabel, formatZoneDateLabel, timezoneLabel } from "@/lib/utc-date-label";
+import { browserTimeZoneName, formatUtcDateLabel, formatZoneDateLabel, formatZoneRangeLabel, formatZoneTimeLabel, timezoneLabel } from "@/lib/utc-date-label";
 
 function Counter({ value }: { value: number }) {
     const nodeRef = useRef<HTMLSpanElement>(null);
@@ -65,10 +65,6 @@ function Counter({ value }: { value: number }) {
     return <span ref={nodeRef} className="tabular-nums" data-testid="kpi-counter">0</span>;
 }
 
-function formatHhMmSs(ms: number) {
-    return new Date(ms).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
-}
-
 function delta(current: number, previous: number) {
     const abs = current - previous;
     const pct = previous === 0 ? (current === 0 ? 0 : 100) : (abs / previous) * 100;
@@ -95,6 +91,7 @@ function KpiCard({
     deltaPct,
     hasPrevious,
     lastUpdatedMs,
+    timeZone,
     status,
     icon: Icon,
 }: {
@@ -106,6 +103,8 @@ function KpiCard({
     /** The server sent a previous-period value for this figure; without one no comparison is shown. */
     hasPrevious: boolean;
     lastUpdatedMs: number;
+    /** The reporting zone the "Last updated" clock is printed in. */
+    timeZone: string;
     status: "green" | "yellow" | "red";
     icon?: React.ComponentType<{ className?: string }>;
 }) {
@@ -152,7 +151,7 @@ function KpiCard({
                         )}
                         <div>
                             <div className="text-xs font-bold text-muted-foreground leading-none truncate">Last updated</div>
-                            <div className="mt-1 text-xs font-black tabular-nums text-card-foreground leading-none truncate">{formatHhMmSs(lastUpdatedMs)}</div>
+                            <div className="mt-1 text-xs font-black tabular-nums text-card-foreground leading-none truncate">{formatZoneTimeLabel(lastUpdatedMs, timeZone, true)}</div>
                         </div>
                     </div>
                 </div>
@@ -234,22 +233,6 @@ function hourlyBuckets(series: CallSeriesItem[], timeZone: string) {
     return buckets.sort((a, b) => a.startMs - b.startMs);
 }
 
-function toDatetimeLocalValue(ms: number) {
-    const d = new Date(ms);
-    const pad = (n: number) => String(n).padStart(2, "0");
-    const yyyy = d.getFullYear();
-    const mm = pad(d.getMonth() + 1);
-    const dd = pad(d.getDate());
-    const hh = pad(d.getHours());
-    const mi = pad(d.getMinutes());
-    return `${yyyy}-${mm}-${dd}T${hh}:${mi}`;
-}
-
-function fromDatetimeLocalValue(value: string) {
-    const ms = Date.parse(value);
-    return Number.isFinite(ms) ? ms : null;
-}
-
 function OutcomePieChart({
     segments,
 }: {
@@ -326,9 +309,11 @@ function StatusStackedBarsChart({
     onHoverBucket,
     peakBands = [],
     events = [],
+    timeZone,
 }: {
     buckets: LiveTimeBucket[];
     height?: number;
+    timeZone: string;
     onHoverBucket?: (b: LiveTimeBucket | null) => void;
     peakBands?: Array<{ startMs: number; endMs: number; label: string }>;
     events?: Array<{ ms: number; label: string }>;
@@ -414,7 +399,7 @@ function StatusStackedBarsChart({
                     tooltip.show(e.clientX, e.clientY, (
                         <div className="space-y-2">
                             <div className="text-sm font-black text-gray-900">
-                                {new Date(b.startMs).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}–{new Date(b.endMs).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
+                                {formatZoneRangeLabel(b.startMs, b.endMs, timeZone)}
                             </div>
                             <div className="space-y-1.5">
                                 <div className="flex items-center justify-between gap-8 text-sm">
@@ -1606,6 +1591,7 @@ export default function DashboardPage() {
                                 deltaPct={k.deltaPct}
                                 hasPrevious={k.hasPrevious}
                                 lastUpdatedMs={sim.lastUpdatedMs}
+                                timeZone={chartZone}
                                 status={k.status}
                                 icon={k.icon}
                             />
@@ -1672,9 +1658,9 @@ export default function DashboardPage() {
                                             type="datetime-local"
                                             step={900}
                                             className="text-xs font-bold text-foreground bg-transparent outline-none"
-                                            value={toDatetimeLocalValue(customStartMs ?? activeRange.startMs)}
+                                            value={zoneWallTimeValue(customStartMs ?? activeRange.startMs, chartZone)}
                                             onChange={(e) => {
-                                                const ms = fromDatetimeLocalValue(e.target.value);
+                                                const ms = zoneWallTimeMs(e.target.value, chartZone);
                                                 if (ms === null) return;
                                                 const stepMs = 15 * 60 * 1000;
                                                 setCustomStartMs(Math.round(ms / stepMs) * stepMs);
@@ -1687,9 +1673,9 @@ export default function DashboardPage() {
                                             type="datetime-local"
                                             step={900}
                                             className="text-xs font-bold text-foreground bg-transparent outline-none"
-                                            value={toDatetimeLocalValue(customEndMs ?? activeRange.endMs)}
+                                            value={zoneWallTimeValue(customEndMs ?? activeRange.endMs, chartZone)}
                                             onChange={(e) => {
-                                                const ms = fromDatetimeLocalValue(e.target.value);
+                                                const ms = zoneWallTimeMs(e.target.value, chartZone);
                                                 if (ms === null) return;
                                                 const stepMs = 15 * 60 * 1000;
                                                 setCustomEndMs(Math.round(ms / stepMs) * stepMs);
@@ -1906,8 +1892,8 @@ export default function DashboardPage() {
                             <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between mb-4">
                                 <div className="min-w-0">
                                     <h3 className="text-xl font-bold text-gray-900 dark:text-foreground uppercase tracking-wide">Real-Time Call Statistics</h3>
-                                    <p className="text-sm text-gray-600 dark:text-muted-foreground font-medium">
-                                        {new Date(activeRange.startMs).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}–{new Date(activeRange.endMs).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
+                                    <p data-testid="dashboard-stats-range" className="text-sm text-gray-600 dark:text-muted-foreground font-medium">
+                                        {formatZoneRangeLabel(activeRange.startMs, activeRange.endMs, chartZone)}
                                     </p>
                                     <p data-testid="dashboard-stats-timezone" className="text-xs font-bold text-muted-foreground">{timezoneLabel(chartZone)}</p>
                                 </div>
@@ -1969,6 +1955,7 @@ export default function DashboardPage() {
                                 <StatusStackedBarsChart
                                     buckets={liveBuckets}
                                     height={300}
+                                    timeZone={chartZone}
                                     onHoverBucket={setActiveBucket}
                                     peakBands={peakBands.map((p) => ({ startMs: p.startMs, endMs: p.endMs, label: p.label ?? "Peak" }))}
                                     events={markers.filter((m) => m.kind === "event").map((m) => ({ ms: m.ms, label: m.label }))}
@@ -2009,6 +1996,7 @@ export default function DashboardPage() {
                                     <StatusStackedBarsChart
                                         buckets={liveBuckets}
                                         height={300}
+                                        timeZone={chartZone}
                                         onHoverBucket={setActiveBucket}
                                         peakBands={peakBands.map((p) => ({ startMs: p.startMs, endMs: p.endMs, label: p.label ?? "Peak" }))}
                                         events={markers.filter((m) => m.kind === "event").map((m) => ({ ms: m.ms, label: m.label }))}

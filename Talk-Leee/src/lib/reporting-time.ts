@@ -72,3 +72,31 @@ export function calendarBucketBounds(day: string, timeZone: string) {
         endMs: calendarMidnightMs(next.toISOString().slice(0, 10), timeZone),
     };
 }
+
+/** The instant a "YYYY-MM-DDTHH:MM" wall time happens in a zone; null when it cannot be read. */
+export function zoneWallTimeMs(wallTime: string, timeZone: string): number | null {
+    if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(wallTime)) return null;
+    try {
+        return calendarWallTimeMs(wallTime, timeZone);
+    } catch {
+        return null;
+    }
+}
+
+/**
+ * The instant as a "YYYY-MM-DDTHH:MM" wall time in a zone (a datetime-local
+ * value). "" when the instant or the zone cannot be used: it is called while
+ * the page renders, so it must not throw.
+ */
+export function zoneWallTimeValue(ms: number, timeZone: string): string {
+    try {
+        const parts = new Intl.DateTimeFormat("en-GB", {
+            timeZone, year: "numeric", month: "2-digit", day: "2-digit",
+            hour: "2-digit", minute: "2-digit", hourCycle: "h23",
+        }).formatToParts(ms);
+        const part = (name: string) => parts.find((value) => value.type === name)!.value;
+        return `${part("year")}-${part("month")}-${part("day")}T${part("hour")}:${part("minute")}`;
+    } catch {
+        return "";
+    }
+}
