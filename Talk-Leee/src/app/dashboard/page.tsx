@@ -8,7 +8,7 @@ import { LoadingSkeleton } from "@/components/states/page-states";
 import { dashboardApi, DashboardSummary, Campaign } from "@/lib/dashboard-api";
 import { outboundCampaignsOnly } from "@/lib/campaign-direction";
 import { extendedApi, CallSeriesItem } from "@/lib/extended-api";
-import { Clock, ArrowUpRight, Activity, AlertTriangle, PhoneCall, TrendingUp, Bot } from "lucide-react";
+import { Clock, ArrowUpRight, Activity, PhoneCall, TrendingUp, Bot } from "lucide-react";
 import Link from "next/link";
 import { motion, animate, useInView, useReducedMotion } from "framer-motion";
 import {
@@ -1547,10 +1547,11 @@ export default function DashboardPage() {
             const rate = s.total_calls > 0 ? s.failed / s.total_calls : 0;
             const severity: TimelineItem["severity"] = rate > 0.18 ? "error" : rate > 0.12 ? "warn" : "info";
             const dateLabel = formatUtcDateLabel(s.date);
+            const noCalls = s.total_calls === 0;
             return {
                 id: `fail-${s.date}`,
-                title: severity === "error" ? "High failure rate" : severity === "warn" ? "Elevated failures" : "Stable delivery",
-                detail: `${s.failed} failed out of ${s.total_calls} calls (${Math.round(rate * 100)}%)`,
+                title: noCalls ? "No calls" : severity === "error" ? "High failure rate" : severity === "warn" ? "Elevated failures" : "Stable delivery",
+                detail: noCalls ? "No calls on this day" : `${s.failed} failed out of ${s.total_calls} calls (${Math.round(rate * 100)}%)`,
                 timeLabel: dateLabel,
                 severity,
             };
@@ -2067,17 +2068,13 @@ export default function DashboardPage() {
                         >
                             <div className="flex items-center justify-between gap-3 mb-4">
                                 <div className="min-w-0">
-                                    <h3 className="text-xl font-bold text-gray-900 dark:text-foreground uppercase tracking-wide">Error & Alert Timeline</h3>
-                                    <p className="text-sm text-gray-600 dark:text-muted-foreground font-medium">Recent delivery health signals</p>
+                                    <h3 className="text-xl font-bold text-gray-900 dark:text-foreground uppercase tracking-wide">Delivery Trend</h3>
+                                    <p className="text-sm text-gray-600 dark:text-muted-foreground font-medium">Failed calls per day for the most recent five days. This is a trend, not your list of alerts.</p>
                                     <p data-testid="dashboard-timeline-timezone" className="text-xs font-bold text-muted-foreground">{timezoneLabel(chartZone)}</p>
-                                </div>
-                                <div className="flex items-center gap-2 text-xs font-bold text-gray-700 dark:text-muted-foreground bg-gray-100 dark:bg-muted/30 border border-gray-200 dark:border-border px-3 py-1.5 rounded-full">
-                                    <AlertTriangle className="w-4 h-4" />
-                                    Monitoring
                                 </div>
                             </div>
                             {timelineItems.length === 0 ? (
-                                <EmptyState title="No alerts" />
+                                <EmptyState title="No calls yet this month" />
                             ) : (
                                 <AlertTimeline items={timelineItems} />
                             )}

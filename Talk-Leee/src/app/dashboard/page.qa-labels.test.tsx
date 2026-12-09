@@ -73,6 +73,7 @@ async function mountPage(opts: { queued?: number; series?: Array<{ date: string;
 }
 
 const text = (testId: string) => screen.queryByTestId(testId)?.textContent ?? "";
+const heading = (name: string) => screen.queryByRole("heading", { name }) !== null;
 
 // The expected strings are built straight from Intl, not from the page's helpers.
 const clock = (zone: string, withSeconds: boolean) =>
@@ -108,4 +109,19 @@ test("B: the queue note shows with a queue and holds the sentence, and is absent
     mock.restoreAll();
     await mountPage({ queued: 0 });
     assert.equal(screen.queryByTestId("dashboard-queue-note") === null, true);
+});
+
+test("C: the trend card is called Delivery Trend, says no calls yet, and a zero-call day reads No calls", async () => {
+    await mountPage();
+    assert.equal(heading("Delivery Trend"), true);
+    assert.equal(heading("Error & Alert Timeline"), false);
+    assert.equal(screen.queryAllByText("No calls yet this month").length, 1);
+    assert.equal(screen.queryAllByText("No alerts").length, 0);
+    assert.equal(screen.queryAllByText("Monitoring").length, 0);
+    assert.equal(screen.queryAllByText("Failed calls per day for the most recent five days. This is a trend, not your list of alerts.").length, 1);
+    assert.equal(text("dashboard-timeline-timezone"), `Timezone: ${ZONE}`);
+    cleanup();
+    mock.restoreAll();
+    await mountPage({ series: [{ date: "2026-03-01", total_calls: 0, answered: 0, failed: 0 }] });
+    assert.deepEqual(Array.from(screen.getByTestId("timeline-items").querySelectorAll("li")).map((li) => li.textContent), ["No calls|No calls on this day|info"]);
 });

@@ -81,7 +81,7 @@ test("a failed hourly request replaces only the Heatmap with the shared ErrorSta
     assert.equal(retryButtons(), 1);
     assert.equal(heading("Heatmap"), false, "the failed card is replaced");
     for (const name of ["Call Volume", "Success Rate", "AI minute usage", "Stacked Area Chart", "Real-Time Call Statistics",
-        "Event Stream", "Error & Alert Timeline", "Recent Outbound Campaigns"]) {
+        "Event Stream", "Delivery Trend", "Recent Outbound Campaigns"]) {
         assert.equal(heading(name), true, `${name} still shows`);
     }
     assert.equal(screen.getByTestId("dashboard-kpi-row").children.length, 4, "the four KPI cards still show");
@@ -100,9 +100,9 @@ test("a failed hourly request replaces only the Heatmap with the shared ErrorSta
 });
 
 const CASES: Array<{ source: Source; gone: string[]; kept: string[] }> = [
-    { source: "summary", gone: ["Success Rate", "AI minute usage", "Real-Time Call Statistics", "Heatmap", "Stacked Area Chart", "Error & Alert Timeline"], kept: ["Recent Outbound Campaigns", "Event Stream"] },
+    { source: "summary", gone: ["Success Rate", "AI minute usage", "Real-Time Call Statistics", "Heatmap", "Stacked Area Chart", "Delivery Trend"], kept: ["Recent Outbound Campaigns", "Event Stream"] },
     { source: "campaigns", gone: ["Event Stream", "Recent Outbound Campaigns"], kept: ["Success Rate", "Heatmap", "Stacked Area Chart", "Real-Time Call Statistics"] },
-    { source: "daily", gone: ["Stacked Area Chart", "Error & Alert Timeline"], kept: ["Success Rate", "Heatmap", "Recent Outbound Campaigns", "Real-Time Call Statistics"] },
+    { source: "daily", gone: ["Stacked Area Chart", "Delivery Trend"], kept: ["Success Rate", "Heatmap", "Recent Outbound Campaigns", "Real-Time Call Statistics"] },
     { source: "byCampaign", gone: ["Real-Time Call Statistics"], kept: ["Success Rate", "Heatmap", "Stacked Area Chart", "Recent Outbound Campaigns"] },
 ];
 for (const { source, gone, kept } of CASES) {

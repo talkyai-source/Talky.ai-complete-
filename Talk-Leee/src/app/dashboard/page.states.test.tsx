@@ -89,10 +89,10 @@ test("the Event Stream card with no data shows 'No campaigns yet' instead of a b
     assert.equal(screen.queryByTestId("activity-feed") === null, true);
 });
 
-test("the alert timeline with no data shows 'No alerts' in the shared EmptyState", async () => {
+test("the Delivery Trend card with no data shows 'No calls yet this month' in the shared EmptyState", async () => {
     mountEmpty();
     await loaded();
-    assert.equal(card("Error & Alert Timeline").getByText("No alerts").tagName, "H2", "the shared EmptyState title");
+    assert.equal(card("Delivery Trend").getByText("No calls yet this month").tagName, "H2", "the shared EmptyState title");
 });
 
 test("Recent Outbound Campaigns with no data shows 'No campaigns yet' in the shared EmptyState and keeps its link", async () => {
