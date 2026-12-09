@@ -138,35 +138,33 @@ function KpiCard({
             className="h-full"
         >
             <div className="h-full rounded-2xl border border-border bg-background/70 backdrop-blur-sm p-6 shadow-sm transition-[background-color,box-shadow] duration-150 ease-out dark:hover:bg-background dark:hover:shadow-md">
-                <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,7.75rem)] sm:grid-cols-[minmax(0,1fr)_minmax(0,9rem)] items-start gap-4">
-                    <div className="min-w-0">
-                        <div className="flex items-center gap-2">
-                            <span className={`w-2.5 h-2.5 rounded-full ${statusClass}`} aria-hidden />
-                            <p className="text-sm font-bold tracking-wide uppercase text-muted-foreground leading-none break-words">{title}</p>
-                        </div>
-                        <p data-testid="kpi-scope" className="mt-1 text-[11px] font-semibold text-muted-foreground leading-none">{scope}</p>
-                        <p className="mt-3 text-3xl sm:text-4xl font-black tabular-nums text-card-foreground leading-none whitespace-nowrap">
-                            {unavailable ? (
-                                <span className="text-xl sm:text-2xl font-black text-muted-foreground">{unavailable === "loading" ? "Loading" : "Unavailable"}</span>
-                            ) : (
-                                <>
-                                    <Counter value={value} />
-                                    {valueSuffix ? <span className="ml-1 text-xl sm:text-2xl font-black text-card-foreground">{valueSuffix}</span> : null}
-                                </>
-                            )}
-                        </p>
+                {/* One thing per line. Side by side, the figure and "Last updated" ran into each
+                    other on screens between about 1024 and 1440 px wide, where the card is narrow. */}
+                <div className="flex items-center justify-between gap-3">
+                    <div className="min-w-0 flex items-center gap-2">
+                        <span className={`w-2.5 h-2.5 shrink-0 rounded-full ${statusClass}`} aria-hidden />
+                        <p className="min-w-0 text-sm font-bold tracking-wide uppercase text-muted-foreground leading-none break-words">{title}</p>
                     </div>
-                    <div className="min-w-0 text-right flex flex-col items-end gap-2">
-                        {Icon && (
-                            <div className="p-2 rounded-lg bg-foreground/5">
-                                <Icon className="w-4 h-4 text-muted-foreground" />
-                            </div>
-                        )}
-                        <div>
-                            <div className="text-xs font-bold text-muted-foreground leading-none truncate">Last updated</div>
-                            <div className="mt-1 text-xs font-black tabular-nums text-card-foreground leading-none truncate">{formatZoneTimeLabel(lastUpdatedMs, timeZone, true)}</div>
+                    {Icon && (
+                        <div className="shrink-0 p-2 rounded-lg bg-foreground/5">
+                            <Icon className="w-4 h-4 text-muted-foreground" />
                         </div>
-                    </div>
+                    )}
+                </div>
+                <p data-testid="kpi-scope" className="mt-1 text-[11px] font-semibold text-muted-foreground leading-none">{scope}</p>
+                <p className="mt-3 text-3xl sm:text-4xl font-black tabular-nums text-card-foreground leading-none whitespace-nowrap">
+                    {unavailable ? (
+                        <span className="text-xl sm:text-2xl font-black text-muted-foreground">{unavailable === "loading" ? "Loading" : "Unavailable"}</span>
+                    ) : (
+                        <>
+                            <Counter value={value} />
+                            {valueSuffix ? <span className="ml-1 text-xl sm:text-2xl font-black text-card-foreground">{valueSuffix}</span> : null}
+                        </>
+                    )}
+                </p>
+                <div className="mt-3 flex flex-wrap items-baseline gap-x-1.5 gap-y-1 text-xs leading-none">
+                    <div className="font-bold text-muted-foreground">Last updated</div>
+                    <div className="font-black tabular-nums text-card-foreground">{formatZoneTimeLabel(lastUpdatedMs, timeZone, true)}</div>
                 </div>
 
                 {hasPrevious ? <div className="mt-4 flex items-baseline justify-between gap-4">
@@ -1720,7 +1718,7 @@ export default function DashboardPage() {
                 <div className="space-y-8">
                     {/* Stats Grid */}
                     <div data-testid="dashboard-kpi-timezone" className="text-xs font-bold text-muted-foreground">{timezoneLabel(chartZone)}</div>
-                    <div data-testid="dashboard-kpi-row" className="!mt-2 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 items-stretch">
+                    <div data-testid="dashboard-kpi-row" className="!mt-2 grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-6 items-stretch">
                         {failedCard(["summary"], "md:col-span-2 lg:col-span-4") ?? kpis.map((k) => (
                             <KpiCard
                                 key={k.title}
