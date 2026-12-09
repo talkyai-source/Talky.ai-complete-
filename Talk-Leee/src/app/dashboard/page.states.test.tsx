@@ -71,13 +71,15 @@ test("the page loading state is a status titled 'Loading dashboard'", async () =
     assert.equal(shown("Loading dashboard"), 0);
 });
 
-test("the live line chart with no data shows 'No series data', never 'Initializing…'", async () => {
+test("the live line chart for a Custom range with no calls is drawn as zero hours, never 'Initializing…' or 'No series data'", async () => {
     mountEmpty();
     await loaded();
     assert.equal(shown("Initializing…"), 0);
-    // A preset range is the server's window, which always has its buckets, so the empty state belongs to Custom.
+    // A preset range is the server's window, which always has its buckets. A valid Custom range always
+    // holds whole hours too (an hour with no row is a zero), so neither has an empty state.
     fireEvent.click(screen.getByRole("button", { name: "Custom" }));
-    await waitFor(() => assert.equal(card("Call Volume").queryByText("No series data") !== null, true), { timeout: SLOW });
+    await waitFor(() => assert.equal(shown("Loading call volume"), 0), { timeout: SLOW });
+    assert.equal(card("Call Volume").queryAllByText("No series data").length, 0);
     assert.equal(shown("Initializing…"), 0);
 });
 

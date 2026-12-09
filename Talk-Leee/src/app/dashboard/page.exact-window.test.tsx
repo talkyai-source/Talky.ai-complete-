@@ -266,16 +266,18 @@ test("the window is read again after 30 seconds, and a failed refresh keeps the 
     assert.equal(screen.queryAllByText("Call window is unavailable.").length, 0);
 });
 
-test("preset ranges show no 'vs previous'; Custom keeps what it showed", async () => {
+test("preset ranges show no 'vs previous'; Custom shows one only for hourly rows the server sent", async () => {
     mountPage(async (hours) => windowAnswer(hours, { 3: [3, 1], 10: [2, 1] }));
     await loaded();
     await waitFor(() => assert.equal(counter("Total Calls"), "7"), { timeout: SLOW });
     assert.equal(screen.queryAllByText(/vs previous/).length, 0);
     for (const title of ["Total Calls", "Success Rate", "Active Calls", "Avg Duration"]) assert.equal(kpiCard(title).queryByText(/vs previous/), null, title);
     fireEvent.click(screen.getByRole("button", { name: "Custom" }));
-    // Custom is unchanged: the day row of 9 Dec overlaps both the range and the one before it.
-    await waitFor(() => assert.equal(counter("Total Calls"), "500"), { timeout: SLOW });
-    assert.equal(kpiCard("Total Calls").queryByText(/vs previous/) !== null, true);
+    // Custom counts whole hours from the server's hourly rows (none here): the day row of 500 is not used
+    // and, with no row in the span before, there is nothing to compare with.
+    await waitFor(() => assert.equal(counter("Total Calls"), "0"), { timeout: SLOW });
+    assert.equal(screen.queryAllByText("500").length, 0);
+    assert.equal(screen.queryAllByText(/vs previous/).length, 0);
 });
 
 test("on first load the window is requested exactly once", async () => {

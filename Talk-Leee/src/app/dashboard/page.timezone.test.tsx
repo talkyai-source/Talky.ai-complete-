@@ -105,7 +105,8 @@ test("all seven labels say the account's reporting zone, and day labels print th
     fireEvent.click(screen.getByRole("button", { name: "Custom" }));
     assert.equal(screen.getByText("Start").closest("label")?.querySelector("input")?.type, "datetime-local");
     assert.equal(labelText("dashboard-live-timezone"), `Timezone: ${REPORTING_ZONE}`);
-    // The campaign-lines chart (inside Real-Time Call Statistics) says the same zone.
+    // The campaign-lines chart (inside Real-Time Call Statistics) says the same zone, once the Custom range's hours have arrived.
+    await waitFor(() => assert.equal(screen.queryAllByText("Loading call statistics").length, 0), { timeout: SLOW });
     assert.equal(labelText("dashboard-campaign-lines-timezone"), null);
     fireEvent.click(screen.getByRole("button", { name: "Campaigns" }));
     assert.equal(labelText("dashboard-campaign-lines-timezone"), `Timezone: ${REPORTING_ZONE}`);

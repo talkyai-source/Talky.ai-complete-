@@ -40,16 +40,18 @@ afterEach(() => { cleanup(); mock.restoreAll(); globalThis.WebSocket = RealWebSo
 
 const summary = { timezone: "UTC", total_calls: 0, answered_calls: 0, failed_calls: 0, minutes_used: 0, minutes_remaining: 100, active_campaigns: 0, active_calls: 2 };
 const FIRST_CAMPAIGN = "Prepare your first campaign";
-const day = (offset: number) => new Date(Date.now() + offset * 86_400_000).toISOString().slice(0, 10);
-/** Day rows around now, so the window before the shown one always holds a server row. */
-const DAY_ROWS = [-2, -1, 0, 1].map((offset) => ({ date: day(offset), total_calls: 40, answered: 30, failed: 10 }));
+/** Hourly rows (UTC): the default Custom range is 2026-02-28 21:00 to 2026-03-01 01:00, so 18:00 is in the span before it. */
+const HOUR_ROWS = [
+    { date: "2026-02-28T18:00:00", total_calls: 40, answered: 30, failed: 10 },
+    { date: "2026-02-28T22:00:00", total_calls: 50, answered: 40, failed: 10 },
+];
 
-function mount(options: { dayRows?: unknown[]; campaigns?: () => Promise<{ campaigns: unknown[] }> } = {}) {
+function mount(options: { hourRows?: unknown[]; campaigns?: () => Promise<{ campaigns: unknown[] }> } = {}) {
     globalThis.WebSocket = class { constructor() { throw new Error("no socket in tests"); } } as unknown as typeof WebSocket;
     mock.method(dashboardApi, "getDashboardSummary", async () => summary);
     mock.method(dashboardApi, "listCampaigns", options.campaigns ?? (async () => ({ campaigns: [] })));
     mock.method(extendedApi, "getCallAnalytics", async (_from: string, _to: string, granularity: string) => ({
-        series: granularity === "day" ? options.dayRows ?? [] : [],
+        series: granularity === "hour" ? options.hourRows ?? [] : [],
     }));
     mock.method(extendedApi, "getCallAnalyticsByCampaign", async () => ({ campaigns: [] }));
     const ext = extendedApi;
@@ -74,13 +76,13 @@ test("no previous-period rows from the server: no figure shows 'vs previous'", a
 });
 
 test("previous-period rows from the server: a preset range compares nothing, Custom compares only the figures the rows carry", async () => {
-    mount({ dayRows: DAY_ROWS });
+    mount({ hourRows: HOUR_ROWS });
     await loaded();
     // A preset range is the server's exact window, which has no previous window: no comparison at all.
     await waitFor(() => assert.equal(kpi("Total Calls").queryByText("Loading") === null, true), { timeout: SLOW });
     for (const title of ["Total Calls", "Success Rate", "Active Calls", "Avg Duration"]) assert.equal(compared(title), false, title);
     assert.equal(screen.queryAllByText(/vs previous/).length, 0);
-    // Custom keeps its own comparison, drawn from the rows the browser holds.
+    // Custom compares with the hourly rows the server sent for the span before it.
     fireEvent.click(screen.getByRole("button", { name: "Custom" }));
     await waitFor(() => assert.equal(compared("Total Calls"), true), { timeout: SLOW });
     assert.equal(compared("Success Rate"), true, "answered / total_calls of the previous rows");

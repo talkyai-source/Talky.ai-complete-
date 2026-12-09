@@ -244,9 +244,16 @@ function windowSnapshot(response: CallWindowResponse, hours: 1 | 4 | 8 | 24): Wi
     return { hours, buckets, startMs: buckets[0]!.startMs, endMs: buckets[buckets.length - 1]!.endMs };
 }
 
-// QA F1-30: windows of a day or less are drawn from hourly rows; day rows
-// made 1h, 4h, 8h and 24h all show the same single day.
-const HOURLY_RANGE_MAX_MS = 24 * 60 * 60 * 1000;
+const HOUR_MS = 60 * 60 * 1000;
+const CUSTOM_RANGE_MAX_MS = 31 * 24 * HOUR_MS;
+const RANGE_NOT_AFTER = "End must be after start.";
+const RANGE_TOO_LONG = "Choose a range of 31 days or less.";
+
+// A typed wall-clock time ("YYYY-MM-DDTHH:MM", seconds allowed) rounded DOWN to its hour on the text, then
+// read in the reporting zone; null when it cannot be read.
+function wholeHourMs(wallTime: string, timeZone: string): number | null {
+    return zoneWallTimeMs(wallTime.replace(/^(\d{4}-\d{2}-\d{2}T\d{2}):\d{2}(?::\d{2}(?:\.\d{1,3})?)?$/, "$1:00"), timeZone);
+}
 
 function hourlyBuckets(series: CallSeriesItem[], timeZone: string) {
     const buckets: LiveTimeBucket[] = [];
@@ -705,7 +712,7 @@ function CampaignLinesChart({
     );
 }
 
-const DASHBOARD_SOURCES = ["summary", "campaigns", "daily", "hourly", "byCampaign", "window"] as const;
+const DASHBOARD_SOURCES = ["summary", "campaigns", "daily", "hourly", "byCampaign", "window", "custom"] as const;
 type DashboardSource = (typeof DASHBOARD_SOURCES)[number];
 
 export default function DashboardPage() {
@@ -718,10 +725,10 @@ export default function DashboardPage() {
     const series = daily.series;
     // Real hourly buckets (heatmap) + real per-campaign series (campaign lines).
     const [hourSeries, setHourSeries] = useState<CallSeriesItem[]>([]);
-    // Hourly buckets for the live chart's windows of a day or less (QA F1-30).
-    const [hourBuckets, setHourBuckets] = useState<LiveTimeBucket[]>([]);
     // The server's exact window for the selected preset range (DASH-04).
     const [windowSnap, setWindowSnap] = useState<WindowSnapshot | null>(null);
+    // The hourly rows read for the selected Custom range (and the span before it), with the range they were read for.
+    const [customSnap, setCustomSnap] = useState<{ rangeId: string; buckets: LiveTimeBucket[] } | null>(null);
     const [campaignSeries, setCampaignSeries] = useState<Array<{ campaign_id: string; name: string; series: CallSeriesItem[] }>>([]);
     const [liveBars, setLiveBars] = useState<DualSeriesPoint[]>([]);
     const [streamStatus, setStreamStatus] = useState<"connecting" | "connected" | "retrying" | "offline">("connecting");
@@ -742,6 +749,10 @@ export default function DashboardPage() {
     const selectedPresetRef = useRef<number | null>(4);
     const windowStartedForRef = useRef<number | null>(null);
     const mountedRef = useRef(true);
+    // The same for Custom: the read in flight, the range now selected (null outside Custom), the range a read was last started for.
+    const customInFlightRef = useRef<{ rangeId: string; promise: Promise<void> } | null>(null);
+    const selectedCustomRef = useRef<string | null>(null);
+    const customStartedForRef = useRef<string | null>(null);
     const lastValidBarsRef = useRef<DualSeriesPoint[]>([]);
     const lastValidSummaryRef = useRef<DashboardSummary | null>(null);
     const lastAppliedTsRef = useRef<number>(0);
@@ -762,54 +773,67 @@ export default function DashboardPage() {
     // until the summary has said which).
     const chartZone = useMemo(() => summary?.timezone || browserTimeZoneName(), [summary?.timezone]);
 
+    const windowZone = summary?.timezone;
     // Preset ranges show only the server's window for that range, once it has arrived.
     const windowReady = callRangeMode === "preset" && windowSnap?.hours === liveRangeHours ? windowSnap : null;
-    // A preset range with no window yet is loading, or its read failed.
-    const windowGap: "loading" | "failed" | null = callRangeMode === "preset" && !windowReady ? (sourceErrors.window ? "failed" : "loading") : null;
+
+    // Custom: whole hours of the reporting zone, read from the server's hourly rows for that range.
+    const customProblem: string | null =
+        callRangeMode !== "custom" || customStartMs === null || customEndMs === null ? null
+            : customEndMs <= customStartMs ? RANGE_NOT_AFTER
+                : customEndMs - customStartMs > CUSTOM_RANGE_MAX_MS ? RANGE_TOO_LONG
+                    : null;
+    const customQuery = useMemo(() => callRangeMode === "custom" && customStartMs !== null && customEndMs !== null && !customProblem
+        ? { startMs: customStartMs, endMs: customEndMs, rangeId: `${customStartMs}|${customEndMs}|${chartZone}` }
+        : null, [callRangeMode, chartZone, customEndMs, customProblem, customStartMs]);
+    const customReady = customQuery && customSnap?.rangeId === customQuery.rangeId ? customSnap : null;
+
+    // Why the selected range has no figures: its read is running or failed, or the range is not valid.
+    const rangeSource: "window" | "custom" = callRangeMode === "custom" ? "custom" : "window";
+    const rangeGap: "loading" | "failed" | "invalid" | null = callRangeMode === "preset"
+        ? (windowReady ? null : sourceErrors.window ? "failed" : "loading")
+        : customProblem ? "invalid"
+            : !customQuery ? "loading"
+                : customReady ? null : sourceErrors.custom ? "failed" : "loading";
 
     const activeRange = useMemo(() => {
         if (callRangeMode === "preset") return windowReady ? { startMs: windowReady.startMs, endMs: windowReady.endMs } : { startMs: 0, endMs: 0 };
-        const end = callRangeMode === "custom" ? (customEndMs ?? sim.lastUpdatedMs) : sim.lastUpdatedMs;
-        const presetMs = liveRangeHours * 60 * 60 * 1000;
-        const start = callRangeMode === "custom" ? (customStartMs ?? end - presetMs) : end - presetMs;
-        const startMs = Math.min(start, end);
-        const endMs = Math.max(start, end);
-        return { startMs, endMs };
-    }, [callRangeMode, customEndMs, customStartMs, liveRangeHours, sim.lastUpdatedMs, windowReady]);
+        return { startMs: customStartMs ?? 0, endMs: customEndMs ?? 0 };
+    }, [callRangeMode, customEndMs, customStartMs, windowReady]);
 
+    // Opened with no range yet: End is the top of the current hour in the reporting zone (the ready
+    // preset window's end if there is one, else the clock), Start is the preset's hours before it.
     useEffect(() => {
         if (callRangeMode !== "custom") return;
         if (customStartMs !== null && customEndMs !== null) return;
-        const stepMs = 15 * 60 * 1000;
-        const snap = (ms: number) => Math.round(ms / stepMs) * stepMs;
-        const end = snap(sim.lastUpdatedMs);
-        const start = snap(end - liveRangeHours * 60 * 60 * 1000);
+        if (!windowZone) return;
+        const from = windowSnap?.hours === liveRangeHours ? windowSnap.endMs : Date.now();
+        const end = wholeHourMs(zoneWallTimeValue(from, windowZone), windowZone);
+        if (end === null) return;
         setCustomEndMs(end);
-        setCustomStartMs(start);
-    }, [callRangeMode, customEndMs, customStartMs, liveRangeHours, sim.lastUpdatedMs]);
-
-    const rangeBuckets = useMemo(() => {
-        const short = activeRange.endMs - activeRange.startMs <= HOURLY_RANGE_MAX_MS;
-        return short && hourBuckets.length > 0 ? hourBuckets : sim.buckets;
-    }, [activeRange.endMs, activeRange.startMs, hourBuckets, sim.buckets]);
+        setCustomStartMs(end - liveRangeHours * HOUR_MS);
+    }, [callRangeMode, customEndMs, customStartMs, liveRangeHours, windowSnap, windowZone]);
 
     const liveBucketsBase = useMemo(() => {
         if (callRangeMode === "preset") return windowReady?.buckets ?? [];
-        if (rangeBuckets.length === 0) return [];
-        const startMs = activeRange.startMs;
-        const endMs = activeRange.endMs;
-        return rangeBuckets.filter((b) => b.endMs >= startMs && b.startMs <= endMs);
-    }, [activeRange.endMs, activeRange.startMs, callRangeMode, rangeBuckets, windowReady]);
+        if (!customQuery || !customReady) return [];
+        // Only hours that lie fully inside the range; an hour with no row is a zero, so the axis is continuous.
+        const inside = customReady.buckets.filter((b) => b.startMs >= customQuery.startMs && b.endMs <= customQuery.endMs);
+        const present = new Set(inside.map((b) => b.startMs));
+        const filled = [...inside];
+        for (let t = customQuery.startMs; t < customQuery.endMs; t += HOUR_MS) {
+            if (!present.has(t)) filled.push({ startMs: t, endMs: t + HOUR_MS, total: 0, answered: 0, failed: 0, avgDurationSec: null });
+        }
+        return filled.sort((a, b) => a.startMs - b.startMs);
+    }, [callRangeMode, customQuery, customReady, windowReady]);
 
     const previousBucketsBase = useMemo(() => {
-        // The server gives no figure for the window before, so a preset range has no comparison.
-        if (callRangeMode === "preset") return [];
-        if (rangeBuckets.length === 0) return [];
-        const rangeMs = Math.max(1, activeRange.endMs - activeRange.startMs);
-        const endMs = activeRange.startMs;
-        const startMs = endMs - rangeMs;
-        return rangeBuckets.filter((b) => b.endMs >= startMs && b.startMs <= endMs);
-    }, [activeRange.endMs, activeRange.startMs, callRangeMode, rangeBuckets]);
+        // The server gives no figure for the window before a preset range, so it has no comparison.
+        if (callRangeMode === "preset" || !customQuery || !customReady) return [];
+        // Only the rows the server sent that lie fully inside the span before the range; none are made up.
+        const length = customQuery.endMs - customQuery.startMs;
+        return customReady.buckets.filter((b) => b.startMs >= customQuery.startMs - length && b.endMs <= customQuery.startMs);
+    }, [callRangeMode, customQuery, customReady]);
 
     const liveBuckets = useMemo(() => {
         const totals = liveBucketsBase.map((b) => b.total).filter((v): v is number => typeof v === "number");
@@ -1099,6 +1123,50 @@ export default function DashboardPage() {
         }
     }
 
+    // One read of the hourly rows for the selected Custom range and the span before it. The same
+    // range is never read twice at once; an answer for a range that is no longer selected is ignored.
+    function readCustom(range: { startMs: number; endMs: number; rangeId: string }, timeZone: string): Promise<void> {
+        const running = customInFlightRef.current;
+        if (running && running.rangeId === range.rangeId) return running.promise;
+        const entry: { rangeId: string; promise: Promise<void> } = { rangeId: range.rangeId, promise: Promise.resolve() };
+        const stale = () => !mountedRef.current || selectedCustomRef.current !== range.rangeId;
+        entry.promise = (async () => {
+            try {
+                const length = range.endMs - range.startMs;
+                const fromDay = reportingDate(timeZone, new Date(range.startMs - length));
+                const toDay = reportingDate(timeZone, new Date(range.endMs - 1));
+                const analytics = await extendedApi.getCallAnalytics(fromDay, toDay, "hour", "outbound", false, timeZone);
+                if (stale()) return;
+                setCustomSnap({ rangeId: range.rangeId, buckets: hourlyBuckets(analytics.series ?? [], timeZone) });
+            } catch (err) {
+                if (stale()) return;
+                throw err;
+            } finally {
+                if (customInFlightRef.current === entry) customInFlightRef.current = null;
+            }
+        })();
+        customInFlightRef.current = entry;
+        return entry.promise;
+    }
+
+    // A read started by a range change or the 30-second timer; a failure counts only while the range has no rows of its own.
+    async function refreshCustom(range: { startMs: number; endMs: number; rangeId: string }, timeZone: string) {
+        try {
+            await readCustom(range, timeZone);
+            if (!mountedRef.current || selectedCustomRef.current !== range.rangeId) return;
+            setSourceErrors((previous) => {
+                if (!previous.custom) return previous;
+                const next = { ...previous };
+                delete next.custom;
+                return next;
+            });
+        } catch (err) {
+            if (!mountedRef.current || selectedCustomRef.current !== range.rangeId) return;
+            setSourceErrors((previous) => ({ ...previous, custom: failedReadMessage(err, "Failed to load dashboard") }));
+            setSourceRequestIds((previous) => ({ ...previous, custom: failedReadRequestId(err) }));
+        }
+    }
+
     // Each source is read on its own: a failure is recorded against that
     // source only, and Retry on a failed card re-reads just its sources.
     async function loadSources(sources: readonly DashboardSource[]) {
@@ -1148,12 +1216,16 @@ export default function DashboardPage() {
                 const month = reportingDateRange(summaryData.timezone, "month");
                 const hourly = await extendedApi.getCallAnalytics(month.from, month.to, "hour", "outbound", false, summaryData.timezone);
                 setHourSeries(hourly.series ?? []);
-                setHourBuckets(hourlyBuckets(hourly.series ?? [], summaryData.timezone));
             },
             window: async () => {
                 windowStartedForRef.current = liveRangeHours;
                 const summaryData = await reportingZone("window");
                 await readWindow(liveRangeHours, summaryData.timezone);
+            },
+            custom: async () => {
+                if (!customQuery) return;
+                const summaryData = await reportingZone("custom");
+                await readCustom(customQuery, summaryData.timezone);
             },
             byCampaign: async () => {
                 const summaryData = await reportingZone("byCampaign");
@@ -1180,6 +1252,19 @@ export default function DashboardPage() {
         }));
     }
 
+    // What a chart card shows in place of its chart while the selected range has no figures: the skeleton,
+    // the error with Retry (re-reading only that range's source), or the reason the range is not valid.
+    const rangeGapView = (loadingLabel: string) => rangeGap === "loading" ? (
+        <div role="status" aria-live="polite">
+            <span className="sr-only">{loadingLabel}</span>
+            <LoadingSkeleton variant="card" lines={2} showAction={false} />
+        </div>
+    ) : rangeGap === "failed" ? (
+        <ErrorState message={sourceErrors[rangeSource]} requestId={sourceRequestIds[rangeSource]} onRetry={() => loadSources([rangeSource])} />
+    ) : (
+        <p className="text-sm font-semibold text-muted-foreground">{customProblem}</p>
+    );
+
     // The shared ErrorState in place of a card whose source failed; null when
     // every source the card reads has answered.
     const failedCard = (sources: readonly DashboardSource[], className?: string) => {
@@ -1205,7 +1290,6 @@ export default function DashboardPage() {
     // The window is read at once when the preset range changes or the page returns
     // from Custom, and every 30 seconds while a preset is selected. The first read is
     // part of the page's first load (loadSources), so it is not repeated here.
-    const windowZone = summary?.timezone;
     useEffect(() => {
         selectedPresetRef.current = callRangeMode === "preset" ? liveRangeHours : null;
         if (callRangeMode !== "preset") {
@@ -1229,6 +1313,32 @@ export default function DashboardPage() {
         // eslint-disable-next-line react-hooks/exhaustive-deps -- refreshWindow is a new function on every render and reads only refs and setters
     }, [callRangeMode, liveRangeHours, windowZone]);
 
+    // A valid Custom range is read once when it is chosen, and every 30 seconds while its End is
+    // later than one hour ago (a range that ended earlier cannot change any more).
+    const customRangeId = customQuery?.rangeId ?? null;
+    useEffect(() => {
+        selectedCustomRef.current = customRangeId;
+        if (!customQuery || !windowZone) {
+            customStartedForRef.current = null;
+            return;
+        }
+        if (customStartedForRef.current !== customQuery.rangeId) {
+            customStartedForRef.current = customQuery.rangeId;
+            setSourceErrors((previous) => {
+                if (!previous.custom) return previous;
+                const next = { ...previous };
+                delete next.custom;
+                return next;
+            });
+            void refreshCustom(customQuery, windowZone);
+        }
+        const id = window.setInterval(() => {
+            if (customQuery.endMs > Date.now() - HOUR_MS) void refreshCustom(customQuery, windowZone);
+        }, 30_000);
+        return () => window.clearInterval(id);
+        // eslint-disable-next-line react-hooks/exhaustive-deps -- keyed on the range's own id and the zone; refreshCustom is a new function on every render and reads only refs and setters
+    }, [customRangeId, windowZone]);
+
     // A summary that arrived later (the 30-second refresh or the live stream)
     // also frees the cards that were only waiting for its reporting zone:
     // they are read again without a click, like the summary cards themselves.
@@ -1250,16 +1360,9 @@ export default function DashboardPage() {
             inFlight = true;
             try {
                 const month = reportingDateRange(timeZone, "month");
-                // QA F1-30: the live chart's short windows also need fresh hours,
-                // but only the last three calendar days, never the month again.
-                const recent = reportingDateRange(timeZone, 2);
-                const [days, hours] = await Promise.allSettled([
-                    extendedApi.getCallAnalytics(month.from, month.to, "day", "outbound", false, timeZone),
-                    extendedApi.getCallAnalytics(recent.from, recent.to, "hour", "outbound", false, timeZone),
-                ]);
+                const days = await extendedApi.getCallAnalytics(month.from, month.to, "day", "outbound", false, timeZone);
                 if (cancelled) return;
-                if (days.status === "fulfilled") setDaily(dailySnapshot(days.value.series ?? [], timeZone));
-                if (hours.status === "fulfilled") setHourBuckets(hourlyBuckets(hours.value.series ?? [], timeZone));
+                setDaily(dailySnapshot(days.series ?? [], timeZone));
             } catch {
                 // Keep both last-good charts; the next scheduled poll retries.
             } finally {
@@ -1733,7 +1836,7 @@ export default function DashboardPage() {
                                 timeZone={chartZone}
                                 status={k.status}
                                 icon={k.icon}
-                                unavailable={windowGap && (k.title === "Total Calls" || k.title === "Success Rate") ? windowGap : undefined}
+                                unavailable={rangeGap && (k.title === "Total Calls" || k.title === "Success Rate") ? (rangeGap === "loading" ? "loading" : "failed") : undefined}
                             />
                         ))}
                     </div>
@@ -1791,48 +1894,31 @@ export default function DashboardPage() {
                             </div>
 
                             {callRangeMode === "custom" ? (
-                                <div className="mb-4 grid grid-cols-1 sm:grid-cols-2 gap-3">
-                                    <label className="flex items-center justify-between gap-3 rounded-xl border border-border bg-background/70 px-3 py-2">
-                                        <span className="text-xs font-bold text-muted-foreground">Start</span>
-                                        <input
-                                            type="datetime-local"
-                                            step={900}
-                                            className="text-xs font-bold text-foreground bg-transparent outline-none"
-                                            value={zoneWallTimeValue(customStartMs ?? activeRange.startMs, chartZone)}
-                                            onChange={(e) => {
-                                                const ms = zoneWallTimeMs(e.target.value, chartZone);
-                                                if (ms === null) return;
-                                                const stepMs = 15 * 60 * 1000;
-                                                setCustomStartMs(Math.round(ms / stepMs) * stepMs);
-                                            }}
-                                        />
-                                    </label>
-                                    <label className="flex items-center justify-between gap-3 rounded-xl border border-border bg-background/70 px-3 py-2">
-                                        <span className="text-xs font-bold text-muted-foreground">End</span>
-                                        <input
-                                            type="datetime-local"
-                                            step={900}
-                                            className="text-xs font-bold text-foreground bg-transparent outline-none"
-                                            value={zoneWallTimeValue(customEndMs ?? activeRange.endMs, chartZone)}
-                                            onChange={(e) => {
-                                                const ms = zoneWallTimeMs(e.target.value, chartZone);
-                                                if (ms === null) return;
-                                                const stepMs = 15 * 60 * 1000;
-                                                setCustomEndMs(Math.round(ms / stepMs) * stepMs);
-                                            }}
-                                        />
-                                    </label>
+                                <div className="mb-4">
+                                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                        {([["Start", customStartMs, setCustomStartMs], ["End", customEndMs, setCustomEndMs]] as const).map(([label, value, setValue]) => (
+                                            <label key={label} className="flex items-center justify-between gap-3 rounded-xl border border-border bg-background/70 px-3 py-2">
+                                                <span className="text-xs font-bold text-muted-foreground">{label}</span>
+                                                <input
+                                                    type="datetime-local"
+                                                    step={3600}
+                                                    className="text-xs font-bold text-foreground bg-transparent outline-none"
+                                                    value={value === null ? "" : zoneWallTimeValue(value, chartZone)}
+                                                    onChange={(e) => {
+                                                        const ms = wholeHourMs(e.target.value, chartZone);
+                                                        if (ms === null) return;
+                                                        setValue(ms);
+                                                    }}
+                                                />
+                                            </label>
+                                        ))}
+                                    </div>
+                                    {customProblem ? <p role="alert" className="mt-2 text-xs font-bold text-red-600 dark:text-red-400">{customProblem}</p> : null}
+                                    <p className="mt-2 text-xs font-medium text-muted-foreground">Counted in whole hours.</p>
                                 </div>
                             ) : null}
 
-                            {windowGap === "loading" ? (
-                                <div role="status" aria-live="polite">
-                                    <span className="sr-only">Loading call volume</span>
-                                    <LoadingSkeleton variant="card" lines={2} showAction={false} />
-                                </div>
-                            ) : windowGap === "failed" ? (
-                                <ErrorState message={sourceErrors.window} requestId={sourceRequestIds.window} onRetry={() => loadSources(["window"])} />
-                            ) : liveBuckets.length === 0 ? (
+                            {rangeGap ? rangeGapView("Loading call volume") : liveBuckets.length === 0 ? (
                                 <EmptyState title="No series data" />
                             ) : (
                                 <LiveCallsTimeSeriesChart
@@ -2040,7 +2126,9 @@ export default function DashboardPage() {
                                 <div className="min-w-0">
                                     <h3 className="text-xl font-bold text-gray-900 dark:text-foreground uppercase tracking-wide">Real-Time Call Statistics</h3>
                                     <p data-testid="dashboard-stats-range" className="text-sm text-gray-600 dark:text-muted-foreground font-medium">
-                                        {windowGap === "loading" ? "Loading range" : windowGap === "failed" ? "Range unavailable" : formatZoneRangeLabel(activeRange.startMs, activeRange.endMs, chartZone)}
+                                        {callRangeMode === "custom"
+                                            ? (customProblem ? "Range not valid" : customQuery ? formatZoneRangeLabel(customQuery.startMs, customQuery.endMs, chartZone) : "Loading range")
+                                            : rangeGap === "loading" ? "Loading range" : rangeGap === "failed" ? "Range unavailable" : formatZoneRangeLabel(activeRange.startMs, activeRange.endMs, chartZone)}
                                     </p>
                                     <p data-testid="dashboard-stats-timezone" className="text-xs font-bold text-muted-foreground">{timezoneLabel(chartZone)}</p>
                                 </div>
@@ -2079,14 +2167,7 @@ export default function DashboardPage() {
                                 </div>
                             </div>
 
-                            {windowGap === "loading" ? (
-                                <div role="status" aria-live="polite">
-                                    <span className="sr-only">Loading call statistics</span>
-                                    <LoadingSkeleton variant="card" lines={2} showAction={false} />
-                                </div>
-                            ) : windowGap === "failed" ? (
-                                <ErrorState message={sourceErrors.window} requestId={sourceRequestIds.window} onRetry={() => loadSources(["window"])} />
-                            ) : (
+                            {rangeGap ? rangeGapView("Loading call statistics") : (
                                 <>
                             <div className="mb-4 grid grid-cols-2 sm:grid-cols-4 gap-3">
                                 <div className="rounded-xl border border-gray-200 dark:border-border bg-white dark:bg-muted/30 px-3 py-2">

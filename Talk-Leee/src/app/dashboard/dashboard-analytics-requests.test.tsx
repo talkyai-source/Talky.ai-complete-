@@ -210,11 +210,9 @@ test("one periodic daily refresh updates both consumers and unmount releases pol
     await charts(7, 2);
     assert.equal(count("daily"), before + 1);
     assert.equal(count("window"), windowBefore + 1, "the window is read again by the same 30-second refresh");
-    // QA F1-30: each poll also refreshes the live chart's recent hours (three
-    // calendar days), never the month of hourly data behind the heatmap.
-    const hourly = calls.filter((call) => call.method === "hourly");
-    assert.equal(hourly.length, 2);
-    assert.deepEqual(hourly[1].args, ["2026-11-04", "2026-11-06", "hour", "outbound", false, zone]);
+    // DASH-04: hourly rows for a range are read on demand for a Custom range; the poll no longer
+    // reads any, so only the first load's month of hourly data (the heatmap's) was ever read.
+    assert.equal(calls.filter((call) => call.method === "hourly").length, 1);
     assert.equal(count("campaign"), 1);
     assert.equal(count("summary"), 2, "The separate REST summary fallback remains active");
     view.unmount();
