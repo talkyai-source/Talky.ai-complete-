@@ -148,6 +148,9 @@ class RealtimeBridge:
         self._transcript_flush_pending = False
         self._opt_out_task: Optional[asyncio.Task] = None
         self._opt_out_acknowledged = False
+        # True once the phrase check heard the caller's own opt-out on this
+        # call. The model's own do-not-call judgement never sets it.
+        self._caller_opt_out_heard = False
         self._opt_out_repair = None
         self._call_direction = str(call_direction or "outbound").strip().lower()
         # Shared CallSession for deterministic voice-action results. Optional so
@@ -1240,6 +1243,7 @@ class RealtimeBridge:
                 from app.domain.services.voice_pipeline.action_tools import (
                     ACTION_END_CALL,
                     VOICE_ACTION_NAMES,
+                    execution_failure_result,
                     run_voice_action,
                 )
 
@@ -1268,10 +1272,22 @@ class RealtimeBridge:
                     previous_assistant_text=self._previous_assistant_text,
                 )
                 if fc.name == ACTION_END_CALL and result["success"]:
-                    if caller_revision != self._caller_activity_revision or not self._arm_caller_end_call():
-                        # Keep the shared action evidence consistent with a
-                        # caller who resumed while the tool was in flight.
+                    if (caller_revision != self._caller_activity_revision
+                            or not self._arm_caller_end_call(model_requested=True)):
+                        # Not armed: the caller resumed while the tool was in
+                        # flight, or nothing lets the model end this call. Keep
+                        # the shared action evidence consistent.
                         result = await run_voice_action(self._action_session, ACTION_END_CALL, user_text="")
+                        if (not self._hangup_started
+                                and self._pending_end_call_revision != self._caller_activity_revision):
+                            # Nothing is armed. The shared action can still report
+                            # "accepted" because an opt-out is on record; never tell
+                            # the model to say goodbye on a line that stays open.
+                            self._action_session._end_call_requested = False
+                            if result["success"]:
+                                result = execution_failure_result(
+                                    self._action_session, ACTION_END_CALL,
+                                    message="The call stays open. Reply to what the caller said; do not say goodbye.")
                 self._live_state = reduce_live_state(
                     self._live_state,
                     ToolResultEvidence(
@@ -1343,6 +1359,7 @@ class RealtimeBridge:
         from app.domain.services.voice_pipeline.identity_disposition import contains_dnc
         opted_out = contains_dnc(text)
         if opted_out:
+            self._caller_opt_out_heard = True
             self._action_session._caller_opted_out = True
             # DNC removes future calling permission independently of whether
             # the caller wants this conversation to continue. Coalesce writes;
@@ -1369,7 +1386,7 @@ class RealtimeBridge:
             self._opt_out_acknowledged = True
         return acknowledged
 
-    def _arm_caller_end_call(self, *, require_explicit=False, after_generation=None):
+    def _arm_caller_end_call(self, *, require_explicit=False, after_generation=None, model_requested=False):
         from app.domain.services.end_session_action import caller_signaled_end
         from app.domain.services.voice_pipeline.identity_disposition import contains_explicit_goodbye
         if self._caller_transcript_pending or self._hangup_started:
@@ -1377,7 +1394,13 @@ class RealtimeBridge:
         # DNC survives a canceled immediate hangup. Persistence starts in-call;
         # shared telephony teardown retries any unacknowledged cleanup.
         opted_out = self._record_caller_opt_out(self._latest_caller_text)
-        if not caller_signaled_end(self._latest_caller_text, previous_assistant_text=self._previous_assistant_text):
+        # Owner ruling, 10 December 2026: once the phrase check has recorded the
+        # caller's own opt-out, the model's own end-call request is honoured even
+        # when the caller also asked a question. The model's own do-not-call
+        # judgement (the shared flag) gives no such authority here.
+        opt_out_close = model_requested and self._caller_opt_out_heard
+        if not opt_out_close and not caller_signaled_end(
+                self._latest_caller_text, previous_assistant_text=self._previous_assistant_text):
             return False
         # A topic-level "no thanks" is not an automatic instruction to hang
         # up. The transcript-only fallback requires an explicit close or DNC.
@@ -1397,10 +1420,10 @@ class RealtimeBridge:
             self._goodbye_completed.set()  # that answer was fully played already
         self._action_session._end_call_requested = True
         self._termination_task = asyncio.create_task(
-            self._finish_end_call(self._caller_activity_revision))
+            self._finish_end_call(self._caller_activity_revision, opt_out_close=opt_out_close))
         return True
 
-    async def _finish_end_call(self, caller_revision):
+    async def _finish_end_call(self, caller_revision, *, opt_out_close=False):
         try:
             await asyncio.wait_for(self._goodbye_completed.wait(), timeout=15.0)
         except asyncio.TimeoutError:
@@ -1413,7 +1436,8 @@ class RealtimeBridge:
         if (self._caller_transcript_pending
                 or caller_revision != self._pending_end_call_revision
                 or caller_revision != self._caller_activity_revision
-                or not caller_signaled_end(self._latest_caller_text, previous_assistant_text=self._previous_assistant_text)):
+                or not (opt_out_close or caller_signaled_end(
+                    self._latest_caller_text, previous_assistant_text=self._previous_assistant_text))):
             return
         self._hangup_started = True
         if self._on_end_call is not None:

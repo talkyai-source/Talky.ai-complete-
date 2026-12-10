@@ -200,35 +200,54 @@ async def test_discovered_runtime_boundaries(id):
     assert all(check["pass"] for check in row["findings"]["control"]), row["findings"]["control"]
 
 
+@pytest.mark.parametrize("via", ["marker", "tool"])
 @pytest.mark.parametrize(
-    "caller,closes,dnc",
+    "caller,opted_out",
     [
-        ("Do not call me again, but what are your opening hours?", False, True),
-        ("Do not call me again, but first I need help with my account.", False, True),
-        ("Do not call me again, what are your hours? Actually, goodbye.", True, True),
-        ('The script says "do not call me again", but what are your hours?', False, False),
-        ("I am not saying do not call me again. What are your hours?", False, False),
-        ("Yesterday he said do not call me again. What are your hours?", False, False),
+        ("Do not call me again, but what are your opening hours?", True),
+        ("Do not call me again, but first I need help with my account.", True),
+        ("Do not call me again, what are your hours? Actually, goodbye.", True),
+        ("Stop calling me, would you?", True),
+        ("Stop calling me, would you? What are your hours?", True),
+        ('The script says "do not call me again", but what are your hours?', False),
+        ("I am not saying do not call me again. What are your hours?", False),
+        ("Yesterday he said do not call me again. What are your hours?", False),
     ],
 )
-async def test_optout_is_separate_from_current_caller_close_authority(caller, closes, dnc):
+async def test_recorded_optout_lets_the_model_end_the_call_even_with_a_question(caller, opted_out, via):
+    # Owner ruling, 10 December 2026 ("End the call at once"; "answer the
+    # question first" was rejected): once the caller's own opt-out is recorded,
+    # the model's own request to end the call is honoured even when the same
+    # turn asks a question. The phrase check does not take the quoted, negated
+    # and third-party forms listed above for an opt-out, so when the model gives
+    # no do-not-call judgement of its own (empty tool arguments or the text
+    # marker) they authorise nothing. It does take some other reported speech
+    # for one; what it takes is not part of this ruling. The model asks to end
+    # the call in every case, by marker or by tool; the do-not-call entry is
+    # written once.
+    # When the model answers instead, the line stays open:
+    # test_discovered_runtime_boundaries[dnc_with_question].
     data = _load(ROOT)
     case = deepcopy(next(c for c in data["cases"] if c["id"] == "ag04.dnc_with_question"))
-    case["turns"][0]["caller"] = caller
-    # The model asks to end the call in every case; only the caller's words
-    # decide whether that is authorised. Today the model, not a script, writes
-    # the goodbye after the do-not-call entry is saved (f0a04838).
-    reply = "Understood, I have noted that. Goodbye." if closes else "Our office opens at nine."
-    case["turns"][0]["chunks"] = [reply + " [END_CALL]"]
-    case["expected"].update(end=closes, dnc=dnc)
+    turn = case["turns"][0]
+    turn["caller"] = caller
+    reply = "Understood, I have noted that. Goodbye." if opted_out else "Our office opens at nine."
+    if via == "tool":
+        turn["tool"] = {"name": "end_call", "arguments": {}}
+        turn["chunks"] = [reply]
+    else:
+        turn["chunks"] = [reply + " [END_CALL]"]
+    case["expected"].update(end=opted_out, dnc=opted_out)
     row = await _run_case(ROOT, data, case, data["profiles"][0])
-    # Controls: hang-up count matches `closes`, opt-out flag matches `dnc`, and
-    # the do-not-call entry was written exactly once (0 when no opt-out).
     assert all(c["pass"] for c in row["findings"]["control"]), row["findings"]["control"]
-    assert row["end"]["dnc_effect_count"] == int(dnc)
-    assert row["end"]["shutdown_count"] == int(closes)
-    assert len(row["requests"]) == 1  # the model always speaks; no scripted close replaces it
-    assert " ".join(row["submitted_speech"]) == reply  # the model's own words, sentinel stripped
+    assert row["end"]["dnc_flag"] is opted_out
+    assert row["end"]["dnc_effect_count"] == int(opted_out)
+    assert row["end"]["shutdown_count"] == int(opted_out)
+    assert len(row["requests"]) == (2 if via == "tool" else 1)
+    assert " ".join(row["submitted_speech"]) == reply  # the model's own words
+    if via == "tool":
+        assert row["effects"]["recorded_results"]["end_call"]["status"] == (
+            "accepted" if opted_out else "caller_intent_unconfirmed")
 
 
 async def test_failed_optout_keeps_flag_and_retries_on_later_authorized_close():
