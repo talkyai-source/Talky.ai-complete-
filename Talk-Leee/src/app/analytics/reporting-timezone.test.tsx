@@ -18,6 +18,16 @@ const savedSummary = { timezone: zone, total_calls: 2, answered_calls: 2, failed
 const extended = {
     getCallAnalytics: async (...args: unknown[]) => { calls.push({ method: "calls", args }); return { timezone: zone, series }; },
     getCallAnalyticsByCampaign: async (...args: unknown[]) => { calls.push({ method: "campaigns", args }); return { timezone: zone, campaigns: [] }; },
+    // The dashboard's preset range: the server's own window, one bucket ending now.
+    getCallWindow: async (...args: unknown[]) => {
+        calls.push({ method: "window", args });
+        const hours = args[0] as number;
+        const end = Date.now();
+        return { timezone: zone, window_hours: hours, bucket_minutes: hours * 60, series: [], buckets: [{
+            start: new Date(end - hours * 3_600_000).toISOString(), end: new Date(end).toISOString(),
+            total_calls: 2, answered: 2, failed: 0, other: 0,
+        }] };
+    },
     getBestTimeToCall: async (...args: unknown[]) => { calls.push({ method: "best", args }); return {
         timezone: zone, best_hour: 9, hours: [{ hour: 9, total: 10, answered: 8, answer_rate: 0.8 }],
     }; },
@@ -141,7 +151,7 @@ test("dashboard waits for the effective account zone before issuing local-month 
     render(<DashboardPage />);
     try {
         await waitFor(() => assert.ok(calls.some((call) => call.method === "summary")));
-        assert.equal(calls.filter((call) => ["calls", "campaigns"].includes(call.method)).length, 0);
+        assert.equal(calls.filter((call) => ["calls", "campaigns", "window"].includes(call.method)).length, 0);
     } finally { finish(savedSummary); }
     await waitFor(() => assert.ok(calls.some((call) => call.method === "campaigns")));
     const charts = calls.filter((call) => ["calls", "campaigns"].includes(call.method));
@@ -151,6 +161,9 @@ test("dashboard waits for the effective account zone before issuing local-month 
         assert.equal(chart.args[5], zone);
     }
     await waitFor(() => assert.match(document.body.textContent ?? "", /Asia\/Karachi/));
+    // The selected range's window is asked for in the account zone too, never the browser's.
+    await waitFor(() => assert.ok(calls.some((call) => call.method === "window")));
+    for (const read of calls.filter((call) => call.method === "window")) assert.equal(read.args[1], zone);
     await waitFor(() => assert.ok(chartZones.length > 0));
     assert.ok(chartZones.every((value) => value === zone));
 });

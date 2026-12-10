@@ -60,6 +60,9 @@ function mountPage(failing: Set<Source>) {
         if (failing.has(source)) throw new Error(MESSAGE[source]);
         return value;
     };
+    const ext = extendedApi;
+    // The exact window for the selected preset range: one honest, empty bucket.
+    mock.method(ext, "getCallWindow", async (hours: number) => ({ series: [], timezone: "UTC", direction: "outbound", include_tests: false, window_hours: hours, bucket_minutes: 60, buckets: [{ start: "2026-03-01T00:00:00Z", end: "2026-03-01T01:00:00Z", total_calls: 0, answered: 0, failed: 0, other: 0 }] }));
     const calls = {
         summary: mock.method(dashboardApi, "getDashboardSummary", answer("summary", summary)),
         campaigns: mock.method(dashboardApi, "listCampaigns", answer("campaigns", { campaigns })),
@@ -81,7 +84,7 @@ test("a failed hourly request replaces only the Heatmap with the shared ErrorSta
     assert.equal(retryButtons(), 1);
     assert.equal(heading("Heatmap"), false, "the failed card is replaced");
     for (const name of ["Call Volume", "Success Rate", "AI minute usage", "Stacked Area Chart", "Real-Time Call Statistics",
-        "Event Stream", "Error & Alert Timeline", "Recent Outbound Campaigns"]) {
+        "Event Stream", "Delivery Trend", "Recent Outbound Campaigns"]) {
         assert.equal(heading(name), true, `${name} still shows`);
     }
     assert.equal(screen.getByTestId("dashboard-kpi-row").children.length, 4, "the four KPI cards still show");
@@ -100,9 +103,9 @@ test("a failed hourly request replaces only the Heatmap with the shared ErrorSta
 });
 
 const CASES: Array<{ source: Source; gone: string[]; kept: string[] }> = [
-    { source: "summary", gone: ["Success Rate", "AI minute usage", "Real-Time Call Statistics", "Heatmap", "Stacked Area Chart", "Error & Alert Timeline"], kept: ["Recent Outbound Campaigns", "Event Stream"] },
+    { source: "summary", gone: ["Success Rate", "AI minute usage", "Real-Time Call Statistics", "Heatmap", "Stacked Area Chart", "Delivery Trend"], kept: ["Recent Outbound Campaigns", "Event Stream"] },
     { source: "campaigns", gone: ["Event Stream", "Recent Outbound Campaigns"], kept: ["Success Rate", "Heatmap", "Stacked Area Chart", "Real-Time Call Statistics"] },
-    { source: "daily", gone: ["Stacked Area Chart", "Error & Alert Timeline"], kept: ["Success Rate", "Heatmap", "Recent Outbound Campaigns", "Real-Time Call Statistics"] },
+    { source: "daily", gone: ["Stacked Area Chart", "Delivery Trend"], kept: ["Success Rate", "Heatmap", "Recent Outbound Campaigns", "Real-Time Call Statistics"] },
     { source: "byCampaign", gone: ["Real-Time Call Statistics"], kept: ["Success Rate", "Heatmap", "Stacked Area Chart", "Recent Outbound Campaigns"] },
 ];
 for (const { source, gone, kept } of CASES) {

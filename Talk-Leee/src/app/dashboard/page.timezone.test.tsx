@@ -65,7 +65,7 @@ const DAY = { date: "2026-03-01", total_calls: 4, answered: 3, failed: 1 };
 // The account's reporting zone: neither UTC nor either browser zone used below.
 const REPORTING_ZONE = "Asia/Karachi";
 
-async function mountPage(day = DAY, hourRows = true) {
+async function mountPage(day = DAY, hourRows = true, windowBucketStart = Date.parse("2026-03-01T00:00:00Z")) {
     globalThis.WebSocket = class { constructor() { throw new Error("no socket in tests"); } } as unknown as typeof WebSocket;
     const campaigns = [{
         id: "c0", name: "Running one", status: "running", direction: "outbound", system_prompt: "", voice_id: "v", max_concurrent_calls: 1,
@@ -81,6 +81,9 @@ async function mountPage(day = DAY, hourRows = true) {
         series: group === "hour" ? (hourRows ? [{ ...day, date: `${day.date}T00:00` }] : []) : [day],
     }));
     mock.method(extendedApi, "getCallAnalyticsByCampaign", async () => ({ campaigns: [{ campaign_id: "c0", name: "Running one", series: [day] }] }));
+    const ext = extendedApi;
+    // The exact window for the selected preset range: one honest, empty bucket.
+    mock.method(ext, "getCallWindow", async (hours: number) => ({ series: [], timezone: REPORTING_ZONE, direction: "outbound", include_tests: false, window_hours: hours, bucket_minutes: 15, buckets: [{ start: new Date(windowBucketStart).toISOString(), end: new Date(windowBucketStart + 15 * 60_000).toISOString(), total_calls: 0, answered: 0, failed: 0, other: 0 }] }));
     render(<AppRouterContext.Provider value={router}><Page /></AppRouterContext.Provider>);
     await waitFor(() => assert.equal(screen.queryByTestId("dashboard-kpi-row") !== null, true), { timeout: SLOW });
 }
@@ -102,7 +105,8 @@ test("all seven labels say the account's reporting zone, and day labels print th
     fireEvent.click(screen.getByRole("button", { name: "Custom" }));
     assert.equal(screen.getByText("Start").closest("label")?.querySelector("input")?.type, "datetime-local");
     assert.equal(labelText("dashboard-live-timezone"), `Timezone: ${REPORTING_ZONE}`);
-    // The campaign-lines chart (inside Real-Time Call Statistics) says the same zone.
+    // The campaign-lines chart (inside Real-Time Call Statistics) says the same zone, once the Custom range's hours have arrived.
+    await waitFor(() => assert.equal(screen.queryAllByText("Loading call statistics").length, 0), { timeout: SLOW });
     assert.equal(labelText("dashboard-campaign-lines-timezone"), null);
     fireEvent.click(screen.getByRole("button", { name: "Campaigns" }));
     assert.equal(labelText("dashboard-campaign-lines-timezone"), `Timezone: ${REPORTING_ZONE}`);
@@ -125,9 +129,9 @@ test("the campaign lines read and print a bucket's day in the reporting zone, no
     process.env.TZ = "America/Los_Angeles";
     // Today in the reporting zone, so its day bucket is inside the chart's last-4-hours window.
     const today = new Intl.DateTimeFormat("en-CA", { timeZone: REPORTING_ZONE, year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
-    // No hour rows: the chart draws the day bucket, which starts at Karachi
-    // midnight (19:00 UTC of the day before) at any time this test runs.
-    await mountPage({ date: today, total_calls: 4, answered: 3, failed: 1 }, false);
+    // The server's window has one bucket, which starts at Karachi midnight
+    // (19:00 UTC of the day before) at any time this test runs.
+    await mountPage({ date: today, total_calls: 4, answered: 3, failed: 1 }, false, Date.parse(`${today}T00:00:00+05:00`));
     fireEvent.click(screen.getByRole("button", { name: "Campaigns" }));
     const chart = screen.getByTestId("dashboard-campaign-lines-timezone").parentElement?.parentElement?.querySelector("svg");
     assert.equal(chart != null, true, "campaign-lines chart drawn");

@@ -1,14 +1,14 @@
 "use client";
 
 import { minutesSummaryPresentation } from "@/lib/minutes-allowance";
-import React, { useEffect, useLayoutEffect, useMemo, useState, useRef } from "react";
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useState, useRef } from "react";
 import { DashboardLayout } from "@/components/layout/dashboard-layout";
 import { CallIssuesBanner } from "@/components/calls/call-issues-banner";
 import { LoadingSkeleton } from "@/components/states/page-states";
 import { dashboardApi, DashboardSummary, Campaign } from "@/lib/dashboard-api";
 import { outboundCampaignsOnly } from "@/lib/campaign-direction";
-import { extendedApi, CallSeriesItem } from "@/lib/extended-api";
-import { Clock, ArrowUpRight, Activity, AlertTriangle, PhoneCall, TrendingUp, Bot } from "lucide-react";
+import { extendedApi, CallSeriesItem, type CallWindowResponse } from "@/lib/extended-api";
+import { Clock, ArrowUpRight, Activity, PhoneCall, TrendingUp, Bot } from "lucide-react";
 import Link from "next/link";
 import { motion, animate, useInView, useReducedMotion } from "framer-motion";
 import {
@@ -31,9 +31,9 @@ import { DialerInsights } from "@/components/dashboard/dialer-insights";
 import { EmptyState, ErrorState, failedReadMessage, failedReadRequestId } from "@/components/states/page-states";
 import { FirstCallSetup } from "@/components/dashboard/first-call-setup";
 import { computeMinutesUsageFontPx, MINUTES_USAGE_LAYOUT_SPEC } from "@/lib/minutes-usage-layout.mjs";
-import { calendarBucketBounds, calendarHourBounds, reportingDate, reportingDateRange } from "@/lib/reporting-time";
+import { calendarBucketBounds, calendarHourBounds, reportingDate, reportingDateRange, zoneWallTimeMs, zoneWallTimeValue } from "@/lib/reporting-time";
 import { campaignStatusLabel } from "@/lib/campaign-status";
-import { browserTimeZoneName, formatUtcDateLabel, formatZoneDateLabel, timezoneLabel } from "@/lib/utc-date-label";
+import { browserTimeZoneName, formatUtcDateLabel, formatZoneDateLabel, formatZoneRangeLabel, formatZoneTimeLabel, timezoneLabel } from "@/lib/utc-date-label";
 
 function Counter({ value }: { value: number }) {
     const nodeRef = useRef<HTMLSpanElement>(null);
@@ -65,10 +65,6 @@ function Counter({ value }: { value: number }) {
     return <span ref={nodeRef} className="tabular-nums" data-testid="kpi-counter">0</span>;
 }
 
-function formatHhMmSs(ms: number) {
-    return new Date(ms).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
-}
-
 function delta(current: number, previous: number) {
     const abs = current - previous;
     const pct = previous === 0 ? (current === 0 ? 0 : 100) : (abs / previous) * 100;
@@ -87,27 +83,45 @@ function statusVariantLowerBetter(value: number, thresholds: { green: number; ye
     return "red" as const;
 }
 
+/** What a card says when its source's latest refresh failed and it keeps the figures it has. */
+function staleSentence(arrivedMs: number, timeZone: string): string {
+    return `Couldn't refresh. Showing figures from ${formatZoneTimeLabel(arrivedMs, timeZone, true)}.`;
+}
+
 function KpiCard({
     title,
+    scope,
     value,
     valueSuffix,
     deltaAbs,
     deltaPct,
     hasPrevious,
     lastUpdatedMs,
+    timeZone,
     status,
     icon: Icon,
+    unavailable,
+    stale,
 }: {
     title: string;
+    /** Which period the figure covers: "Selected range", "Right now" or "This month". */
+    scope: string;
     value: number;
     valueSuffix?: string;
     deltaAbs: number;
     deltaPct: number;
     /** The server sent a previous-period value for this figure; without one no comparison is shown. */
     hasPrevious: boolean;
-    lastUpdatedMs: number;
+    /** When this card's own source last arrived; null when it never has (no time is printed). */
+    lastUpdatedMs: number | null;
+    /** The latest refresh of this card's source failed: the figure is from `lastUpdatedMs`. */
+    stale: boolean;
+    /** The reporting zone the "Last updated" clock is printed in. */
+    timeZone: string;
     status: "green" | "yellow" | "red";
     icon?: React.ComponentType<{ className?: string }>;
+    /** The figure has no value to show: its read is still running, or it failed. */
+    unavailable?: "loading" | "failed";
 }) {
     const reduceMotion = useReducedMotion();
     const up = deltaAbs >= 0;
@@ -133,28 +147,39 @@ function KpiCard({
             className="h-full"
         >
             <div className="h-full rounded-2xl border border-border bg-background/70 backdrop-blur-sm p-6 shadow-sm transition-[background-color,box-shadow] duration-150 ease-out dark:hover:bg-background dark:hover:shadow-md">
-                <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,7.75rem)] sm:grid-cols-[minmax(0,1fr)_minmax(0,9rem)] items-start gap-4">
-                    <div className="min-w-0">
-                        <div className="flex items-center gap-2">
-                            <span className={`w-2.5 h-2.5 rounded-full ${statusClass}`} aria-hidden />
-                            <p className="text-sm font-bold tracking-wide uppercase text-muted-foreground leading-none break-words">{title}</p>
+                {/* One thing per line. Side by side, the figure and "Last updated" ran into each
+                    other on screens between about 1024 and 1440 px wide, where the card is narrow. */}
+                <div className="flex items-center justify-between gap-3">
+                    <div className="min-w-0 flex items-center gap-2">
+                        <span className={`w-2.5 h-2.5 shrink-0 rounded-full ${statusClass}`} aria-hidden />
+                        <p className="min-w-0 text-sm font-bold tracking-wide uppercase text-muted-foreground leading-none break-words">{title}</p>
+                    </div>
+                    {Icon && (
+                        <div className="shrink-0 p-2 rounded-lg bg-foreground/5">
+                            <Icon className="w-4 h-4 text-muted-foreground" />
                         </div>
-                        <p className="mt-3 text-3xl sm:text-4xl font-black tabular-nums text-card-foreground leading-none whitespace-nowrap">
+                    )}
+                </div>
+                <p data-testid="kpi-scope" className="mt-1 text-[11px] font-semibold text-muted-foreground leading-none">{scope}</p>
+                <p className="mt-3 text-3xl sm:text-4xl font-black tabular-nums text-card-foreground leading-none whitespace-nowrap">
+                    {unavailable ? (
+                        <span className="text-xl sm:text-2xl font-black text-muted-foreground">{unavailable === "loading" ? "Loading" : "Unavailable"}</span>
+                    ) : (
+                        <>
                             <Counter value={value} />
                             {valueSuffix ? <span className="ml-1 text-xl sm:text-2xl font-black text-card-foreground">{valueSuffix}</span> : null}
-                        </p>
-                    </div>
-                    <div className="min-w-0 text-right flex flex-col items-end gap-2">
-                        {Icon && (
-                            <div className="p-2 rounded-lg bg-foreground/5">
-                                <Icon className="w-4 h-4 text-muted-foreground" />
-                            </div>
-                        )}
-                        <div>
-                            <div className="text-xs font-bold text-muted-foreground leading-none truncate">Last updated</div>
-                            <div className="mt-1 text-xs font-black tabular-nums text-card-foreground leading-none truncate">{formatHhMmSs(lastUpdatedMs)}</div>
-                        </div>
-                    </div>
+                        </>
+                    )}
+                </p>
+                <div role={stale ? "status" : undefined} className="mt-3 flex flex-wrap items-baseline gap-x-1.5 gap-y-1 text-xs leading-none">
+                    {stale && lastUpdatedMs !== null ? (
+                        <div className="font-bold text-muted-foreground">{staleSentence(lastUpdatedMs, timeZone)}</div>
+                    ) : (
+                        <>
+                            <div className="font-bold text-muted-foreground">Last updated</div>
+                            {lastUpdatedMs !== null ? <div className="font-black tabular-nums text-card-foreground">{formatZoneTimeLabel(lastUpdatedMs, timeZone, true)}</div> : null}
+                        </>
+                    )}
                 </div>
 
                 {hasPrevious ? <div className="mt-4 flex items-baseline justify-between gap-4">
@@ -209,9 +234,41 @@ function dailySnapshot(series: CallSeriesItem[], timeZone: string) {
     return { series, buckets, lastUpdatedMs: Date.now() };
 }
 
-// QA F1-30: windows of a day or less are drawn from hourly rows; day rows
-// made 1h, 4h, 8h and 24h all show the same single day.
-const HOURLY_RANGE_MAX_MS = 24 * 60 * 60 * 1000;
+/** The server's exact window for a preset range, in the chart's bucket shape. */
+type WindowSnapshot = { hours: 1 | 4 | 8 | 24; buckets: LiveTimeBucket[]; startMs: number; endMs: number };
+
+// An answer for another range, without buckets or with an unreadable time is a
+// failed read, never an empty chart.
+function windowSnapshot(response: CallWindowResponse, hours: 1 | 4 | 8 | 24): WindowSnapshot {
+    if (response.window_hours !== hours) throw new Error("The call window answer was for a different range than the one asked for.");
+    const rows = response.buckets;
+    if (!Array.isArray(rows) || rows.length === 0) throw new Error("The call window answer had no buckets.");
+    // The server writes microseconds ("…:30.123456+00:00"); not every browser reads more
+    // than three digits there, so the rest is cut before parsing.
+    const instant = (value: unknown) => (typeof value === "string" ? Date.parse(value.replace(/(\.\d{3})\d+/, "$1")) : Number.NaN);
+    const buckets: LiveTimeBucket[] = rows.map((row) => {
+        const startMs = instant(row.start);
+        const endMs = instant(row.end);
+        if (!Number.isFinite(startMs) || !Number.isFinite(endMs)) throw new Error("The call window answer had a time that could not be read.");
+        const count = (value: unknown) => {
+            if (typeof value !== "number" || !Number.isFinite(value)) throw new Error("The call window answer had a count that could not be read.");
+            return value;
+        };
+        return { startMs, endMs, total: count(row.total_calls), answered: count(row.answered), failed: count(row.failed), avgDurationSec: null };
+    });
+    return { hours, buckets, startMs: buckets[0]!.startMs, endMs: buckets[buckets.length - 1]!.endMs };
+}
+
+const HOUR_MS = 60 * 60 * 1000;
+const CUSTOM_RANGE_MAX_MS = 31 * 24 * HOUR_MS;
+const RANGE_NOT_AFTER = "End must be after start.";
+const RANGE_TOO_LONG = "Choose a range of 31 days or less.";
+
+// A typed wall-clock time ("YYYY-MM-DDTHH:MM", seconds allowed) rounded DOWN to its hour on the text, then
+// read in the reporting zone; null when it cannot be read.
+function wholeHourMs(wallTime: string, timeZone: string): number | null {
+    return zoneWallTimeMs(wallTime.replace(/^(\d{4}-\d{2}-\d{2}T\d{2}):\d{2}(?::\d{2}(?:\.\d{1,3})?)?$/, "$1:00"), timeZone);
+}
 
 function hourlyBuckets(series: CallSeriesItem[], timeZone: string) {
     const buckets: LiveTimeBucket[] = [];
@@ -232,22 +289,6 @@ function hourlyBuckets(series: CallSeriesItem[], timeZone: string) {
         });
     }
     return buckets.sort((a, b) => a.startMs - b.startMs);
-}
-
-function toDatetimeLocalValue(ms: number) {
-    const d = new Date(ms);
-    const pad = (n: number) => String(n).padStart(2, "0");
-    const yyyy = d.getFullYear();
-    const mm = pad(d.getMonth() + 1);
-    const dd = pad(d.getDate());
-    const hh = pad(d.getHours());
-    const mi = pad(d.getMinutes());
-    return `${yyyy}-${mm}-${dd}T${hh}:${mi}`;
-}
-
-function fromDatetimeLocalValue(value: string) {
-    const ms = Date.parse(value);
-    return Number.isFinite(ms) ? ms : null;
 }
 
 function OutcomePieChart({
@@ -326,9 +367,11 @@ function StatusStackedBarsChart({
     onHoverBucket,
     peakBands = [],
     events = [],
+    timeZone,
 }: {
     buckets: LiveTimeBucket[];
     height?: number;
+    timeZone: string;
     onHoverBucket?: (b: LiveTimeBucket | null) => void;
     peakBands?: Array<{ startMs: number; endMs: number; label: string }>;
     events?: Array<{ ms: number; label: string }>;
@@ -414,7 +457,7 @@ function StatusStackedBarsChart({
                     tooltip.show(e.clientX, e.clientY, (
                         <div className="space-y-2">
                             <div className="text-sm font-black text-gray-900">
-                                {new Date(b.startMs).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}–{new Date(b.endMs).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
+                                {formatZoneRangeLabel(b.startMs, b.endMs, timeZone)}
                             </div>
                             <div className="space-y-1.5">
                                 <div className="flex items-center justify-between gap-8 text-sm">
@@ -427,7 +470,7 @@ function StatusStackedBarsChart({
                                 </div>
                             </div>
                             <div className="text-[11px] font-semibold text-gray-600">
-                                In progress at bucket close: {inProgress.toLocaleString()}
+                                Other or no result yet: {inProgress.toLocaleString()}
                             </div>
                         </div>
                     ));
@@ -684,7 +727,7 @@ function CampaignLinesChart({
     );
 }
 
-const DASHBOARD_SOURCES = ["summary", "campaigns", "daily", "hourly", "byCampaign"] as const;
+const DASHBOARD_SOURCES = ["summary", "campaigns", "daily", "hourly", "byCampaign", "window", "custom"] as const;
 type DashboardSource = (typeof DASHBOARD_SOURCES)[number];
 
 export default function DashboardPage() {
@@ -697,8 +740,10 @@ export default function DashboardPage() {
     const series = daily.series;
     // Real hourly buckets (heatmap) + real per-campaign series (campaign lines).
     const [hourSeries, setHourSeries] = useState<CallSeriesItem[]>([]);
-    // Hourly buckets for the live chart's windows of a day or less (QA F1-30).
-    const [hourBuckets, setHourBuckets] = useState<LiveTimeBucket[]>([]);
+    // The server's exact window for the selected preset range (DASH-04).
+    const [windowSnap, setWindowSnap] = useState<WindowSnapshot | null>(null);
+    // The hourly rows read for the selected Custom range (and the span before it), with the range they were read for.
+    const [customSnap, setCustomSnap] = useState<{ rangeId: string; buckets: LiveTimeBucket[] } | null>(null);
     const [campaignSeries, setCampaignSeries] = useState<Array<{ campaign_id: string; name: string; series: CallSeriesItem[] }>>([]);
     const [liveBars, setLiveBars] = useState<DualSeriesPoint[]>([]);
     const [streamStatus, setStreamStatus] = useState<"connecting" | "connected" | "retrying" | "offline">("connecting");
@@ -710,9 +755,43 @@ export default function DashboardPage() {
     // sources, so one failure never replaces the whole page.
     const [sourceErrors, setSourceErrors] = useState<Partial<Record<DashboardSource, string>>>({});
     const [sourceRequestIds, setSourceRequestIds] = useState<Partial<Record<DashboardSource, string>>>({});
+    // One clock and one stale flag per source: when it last arrived, and whether its latest
+    // refresh failed since. A source that never arrived has no entry (never a time, never stale).
+    const [freshness, setFreshness] = useState<Partial<Record<DashboardSource, { at: number; stale: boolean }>>>({});
+    const markArrived = useCallback((source: DashboardSource) => {
+        const now = Date.now();
+        // An answer that lands late never moves the clock backwards.
+        setFreshness((previous) => ({ ...previous, [source]: { at: Math.max(previous[source]?.at ?? 0, now), stale: false } }));
+    }, []);
+    const markFailed = useCallback((source: DashboardSource) => {
+        setFreshness((previous) => {
+            const entry = previous[source];
+            return !entry || entry.stale ? previous : { ...previous, [source]: { ...entry, stale: true } };
+        });
+    }, []);
+    // Stale because nothing has arrived for `ms`, with no failure to point at.
+    const markQuiet = useCallback((source: DashboardSource, ms: number) => {
+        const now = Date.now();
+        setFreshness((previous) => {
+            const entry = previous[source];
+            return !entry || entry.stale || now - entry.at < ms ? previous : { ...previous, [source]: { ...entry, stale: true } };
+        });
+    }, []);
+    // The newest window shown for a preset: an older answer for the same range is dropped.
+    const windowNewestRef = useRef<{ hours: number; endMs: number } | null>(null);
     // Sources that failed only because the summary, which reports the zone
     // they are cut in, failed. They are read again once a summary arrives.
     const [zoneBlockedSources, setZoneBlockedSources] = useState<readonly DashboardSource[]>([]);
+    // The window read in flight (one at a time per range), the preset range now
+    // selected (null in Custom), the range a read was last started for, and mount state.
+    const windowInFlightRef = useRef<{ hours: number; promise: Promise<void> } | null>(null);
+    const selectedPresetRef = useRef<number | null>(4);
+    const windowStartedForRef = useRef<number | null>(null);
+    const mountedRef = useRef(true);
+    // The same for Custom: the read in flight, the range now selected (null outside Custom), the range a read was last started for.
+    const customInFlightRef = useRef<{ rangeId: string; promise: Promise<void> } | null>(null);
+    const selectedCustomRef = useRef<string | null>(null);
+    const customStartedForRef = useRef<string | null>(null);
     const lastValidBarsRef = useRef<DualSeriesPoint[]>([]);
     const lastValidSummaryRef = useRef<DashboardSummary | null>(null);
     const lastAppliedTsRef = useRef<number>(0);
@@ -727,51 +806,85 @@ export default function DashboardPage() {
     const [activeBucket, setActiveBucket] = useState<LiveTimeBucket | null>(null);
     const [callStatsView, setCallStatsView] = useState<"status" | "campaigns" | "outcomes">("status");
 
-    const sim = daily;
     // 3.7 Z3 with QA F1-30/F1-32: label the charts with the zone their
     // buckets are really cut in, the account's reporting zone (the browser's
     // until the summary has said which).
     const chartZone = useMemo(() => summary?.timezone || browserTimeZoneName(), [summary?.timezone]);
 
-    const activeRange = useMemo(() => {
-        const end = callRangeMode === "custom" ? (customEndMs ?? sim.lastUpdatedMs) : sim.lastUpdatedMs;
-        const presetMs = liveRangeHours * 60 * 60 * 1000;
-        const start = callRangeMode === "custom" ? (customStartMs ?? end - presetMs) : end - presetMs;
-        const startMs = Math.min(start, end);
-        const endMs = Math.max(start, end);
-        return { startMs, endMs };
-    }, [callRangeMode, customEndMs, customStartMs, liveRangeHours, sim.lastUpdatedMs]);
+    const windowZone = summary?.timezone;
+    // Preset ranges show only the server's window for that range, once it has arrived.
+    const windowReady = callRangeMode === "preset" && windowSnap?.hours === liveRangeHours ? windowSnap : null;
 
+    // Custom: whole hours of the reporting zone, read from the server's hourly rows for that range.
+    const customProblem: string | null =
+        callRangeMode !== "custom" || customStartMs === null || customEndMs === null ? null
+            : customEndMs <= customStartMs ? RANGE_NOT_AFTER
+                : customEndMs - customStartMs > CUSTOM_RANGE_MAX_MS ? RANGE_TOO_LONG
+                    : null;
+    const customQuery = useMemo(() => callRangeMode === "custom" && customStartMs !== null && customEndMs !== null && !customProblem
+        ? { startMs: customStartMs, endMs: customEndMs, rangeId: `${customStartMs}|${customEndMs}|${chartZone}` }
+        : null, [callRangeMode, chartZone, customEndMs, customProblem, customStartMs]);
+    const customReady = customQuery && customSnap?.rangeId === customQuery.rangeId ? customSnap : null;
+
+    // Why the selected range has no figures: its read is running or failed, or the range is not valid.
+    const rangeSource: "window" | "custom" = callRangeMode === "custom" ? "custom" : "window";
+    const rangeGap: "loading" | "failed" | "invalid" | null = callRangeMode === "preset"
+        ? (windowReady ? null : sourceErrors.window ? "failed" : "loading")
+        : customProblem ? "invalid"
+            : !customQuery ? "loading"
+                : customReady ? null : sourceErrors.custom ? "failed" : "loading";
+
+    // A source's own clock and stale flag. The range sources count only while the selected
+    // range has figures of its own; a range with none shows Loading/Unavailable, not a time.
+    const clockOf = (source: DashboardSource): { at: number; stale: boolean } | null => {
+        if ((source === "window" || source === "custom") && (source !== rangeSource || rangeGap)) return null;
+        return freshness[source] ?? null;
+    };
+    // The sentence once at the top of a card, with the oldest clock among the sources the card reads.
+    const staleNote = (sources: readonly DashboardSource[]) => {
+        const clocks = sources.map(clockOf).filter((entry): entry is { at: number; stale: boolean } => entry !== null);
+        if (!clocks.some((entry) => entry.stale)) return null;
+        return <p role="status" className="mb-3 text-xs font-bold text-muted-foreground">{staleSentence(Math.min(...clocks.map((entry) => entry.at)), chartZone)}</p>;
+    };
+
+    const activeRange = useMemo(() => {
+        if (callRangeMode === "preset") return windowReady ? { startMs: windowReady.startMs, endMs: windowReady.endMs } : { startMs: 0, endMs: 0 };
+        return { startMs: customStartMs ?? 0, endMs: customEndMs ?? 0 };
+    }, [callRangeMode, customEndMs, customStartMs, windowReady]);
+
+    // Opened with no range yet: End is the top of the current hour in the reporting zone (the ready
+    // preset window's end if there is one, else the clock), Start is the preset's hours before it.
     useEffect(() => {
         if (callRangeMode !== "custom") return;
         if (customStartMs !== null && customEndMs !== null) return;
-        const stepMs = 15 * 60 * 1000;
-        const snap = (ms: number) => Math.round(ms / stepMs) * stepMs;
-        const end = snap(sim.lastUpdatedMs);
-        const start = snap(end - liveRangeHours * 60 * 60 * 1000);
+        if (!windowZone) return;
+        const from = windowSnap?.hours === liveRangeHours ? windowSnap.endMs : Date.now();
+        const end = wholeHourMs(zoneWallTimeValue(from, windowZone), windowZone);
+        if (end === null) return;
         setCustomEndMs(end);
-        setCustomStartMs(start);
-    }, [callRangeMode, customEndMs, customStartMs, liveRangeHours, sim.lastUpdatedMs]);
-
-    const rangeBuckets = useMemo(() => {
-        const short = activeRange.endMs - activeRange.startMs <= HOURLY_RANGE_MAX_MS;
-        return short && hourBuckets.length > 0 ? hourBuckets : sim.buckets;
-    }, [activeRange.endMs, activeRange.startMs, hourBuckets, sim.buckets]);
+        setCustomStartMs(end - liveRangeHours * HOUR_MS);
+    }, [callRangeMode, customEndMs, customStartMs, liveRangeHours, windowSnap, windowZone]);
 
     const liveBucketsBase = useMemo(() => {
-        if (rangeBuckets.length === 0) return [];
-        const startMs = activeRange.startMs;
-        const endMs = activeRange.endMs;
-        return rangeBuckets.filter((b) => b.endMs >= startMs && b.startMs <= endMs);
-    }, [activeRange.endMs, activeRange.startMs, rangeBuckets]);
+        if (callRangeMode === "preset") return windowReady?.buckets ?? [];
+        if (!customQuery || !customReady) return [];
+        // Only hours that lie fully inside the range; an hour with no row is a zero, so the axis is continuous.
+        const inside = customReady.buckets.filter((b) => b.startMs >= customQuery.startMs && b.endMs <= customQuery.endMs);
+        const present = new Set(inside.map((b) => b.startMs));
+        const filled = [...inside];
+        for (let t = customQuery.startMs; t < customQuery.endMs; t += HOUR_MS) {
+            if (!present.has(t)) filled.push({ startMs: t, endMs: t + HOUR_MS, total: 0, answered: 0, failed: 0, avgDurationSec: null });
+        }
+        return filled.sort((a, b) => a.startMs - b.startMs);
+    }, [callRangeMode, customQuery, customReady, windowReady]);
 
     const previousBucketsBase = useMemo(() => {
-        if (rangeBuckets.length === 0) return [];
-        const rangeMs = Math.max(1, activeRange.endMs - activeRange.startMs);
-        const endMs = activeRange.startMs;
-        const startMs = endMs - rangeMs;
-        return rangeBuckets.filter((b) => b.endMs >= startMs && b.startMs <= endMs);
-    }, [activeRange.endMs, activeRange.startMs, rangeBuckets]);
+        // The server gives no figure for the window before a preset range, so it has no comparison.
+        if (callRangeMode === "preset" || !customQuery || !customReady) return [];
+        // Only the rows the server sent that lie fully inside the span before the range; none are made up.
+        const length = customQuery.endMs - customQuery.startMs;
+        return customReady.buckets.filter((b) => b.startMs >= customQuery.startMs - length && b.endMs <= customQuery.startMs);
+    }, [callRangeMode, customQuery, customReady]);
 
     const liveBuckets = useMemo(() => {
         const totals = liveBucketsBase.map((b) => b.total).filter((v): v is number => typeof v === "number");
@@ -858,6 +971,7 @@ export default function DashboardPage() {
         const kpis = [
             {
                 title: "Total Calls",
+                scope: "Selected range",
                 value: currentTotal,
                 valueSuffix: "",
                 deltaAbs: totalDelta.abs,
@@ -868,6 +982,7 @@ export default function DashboardPage() {
             },
             {
                 title: "Success Rate",
+                scope: "Selected range",
                 value: Math.round(currentSuccessRate * 10) / 10,
                 valueSuffix: "%",
                 deltaAbs: successDelta.abs,
@@ -878,6 +993,7 @@ export default function DashboardPage() {
             },
             {
                 title: "Active Calls",
+                scope: "Right now",
                 value: currentActiveCalls,
                 valueSuffix: "",
                 deltaAbs: activeDelta.abs,
@@ -888,6 +1004,7 @@ export default function DashboardPage() {
             },
             {
                 title: "Avg Duration",
+                scope: "This month",
                 value: Math.round(effectiveAvgDurationSec),
                 valueSuffix: "s",
                 deltaAbs: avgDurDelta.abs,
@@ -1014,6 +1131,100 @@ export default function DashboardPage() {
         summary,
     ]);
 
+    // One read of the exact window for a preset range. The same range is never read
+    // twice at once; an answer (or failure) for a range that is no longer selected, or
+    // after unmount, is ignored.
+    function readWindow(hours: 1 | 4 | 8 | 24, timeZone: string): Promise<void> {
+        const running = windowInFlightRef.current;
+        if (running && running.hours === hours) return running.promise;
+        const entry: { hours: number; promise: Promise<void> } = { hours, promise: Promise.resolve() };
+        const stale = () => !mountedRef.current || selectedPresetRef.current !== hours;
+        entry.promise = (async () => {
+            try {
+                const snapshot = windowSnapshot(await extendedApi.getCallWindow(hours, timeZone), hours);
+                if (stale()) return;
+                const newest = windowNewestRef.current;
+                if (newest && newest.hours === hours && snapshot.endMs < newest.endMs) return;
+                windowNewestRef.current = { hours, endMs: snapshot.endMs };
+                setWindowSnap(snapshot);
+                markArrived("window");
+            } catch (err) {
+                if (stale()) return;
+                throw err;
+            } finally {
+                if (windowInFlightRef.current === entry) windowInFlightRef.current = null;
+            }
+        })();
+        windowInFlightRef.current = entry;
+        return entry.promise;
+    }
+
+    // A read started by a range change or the 30-second timer. A failure is only shown
+    // while the selected range has no window of its own; a good answer clears it.
+    async function refreshWindow(hours: 1 | 4 | 8 | 24, timeZone: string) {
+        try {
+            await readWindow(hours, timeZone);
+            if (!mountedRef.current || selectedPresetRef.current !== hours) return;
+            setSourceErrors((previous) => {
+                if (!previous.window) return previous;
+                const next = { ...previous };
+                delete next.window;
+                return next;
+            });
+        } catch (err) {
+            if (!mountedRef.current || selectedPresetRef.current !== hours) return;
+            markFailed("window");
+            setSourceErrors((previous) => ({ ...previous, window: failedReadMessage(err, "Failed to load dashboard") }));
+            setSourceRequestIds((previous) => ({ ...previous, window: failedReadRequestId(err) }));
+        }
+    }
+
+    // One read of the hourly rows for the selected Custom range and the span before it. The same
+    // range is never read twice at once; an answer for a range that is no longer selected is ignored.
+    function readCustom(range: { startMs: number; endMs: number; rangeId: string }, timeZone: string): Promise<void> {
+        const running = customInFlightRef.current;
+        if (running && running.rangeId === range.rangeId) return running.promise;
+        const entry: { rangeId: string; promise: Promise<void> } = { rangeId: range.rangeId, promise: Promise.resolve() };
+        const stale = () => !mountedRef.current || selectedCustomRef.current !== range.rangeId;
+        entry.promise = (async () => {
+            try {
+                const length = range.endMs - range.startMs;
+                const fromDay = reportingDate(timeZone, new Date(range.startMs - length));
+                const toDay = reportingDate(timeZone, new Date(range.endMs - 1));
+                const analytics = await extendedApi.getCallAnalytics(fromDay, toDay, "hour", "outbound", false, timeZone);
+                if (stale()) return;
+                setCustomSnap({ rangeId: range.rangeId, buckets: hourlyBuckets(analytics.series ?? [], timeZone) });
+                markArrived("custom");
+            } catch (err) {
+                if (stale()) return;
+                throw err;
+            } finally {
+                if (customInFlightRef.current === entry) customInFlightRef.current = null;
+            }
+        })();
+        customInFlightRef.current = entry;
+        return entry.promise;
+    }
+
+    // A read started by a range change or the 30-second timer; a failure counts only while the range has no rows of its own.
+    async function refreshCustom(range: { startMs: number; endMs: number; rangeId: string }, timeZone: string) {
+        try {
+            await readCustom(range, timeZone);
+            if (!mountedRef.current || selectedCustomRef.current !== range.rangeId) return;
+            setSourceErrors((previous) => {
+                if (!previous.custom) return previous;
+                const next = { ...previous };
+                delete next.custom;
+                return next;
+            });
+        } catch (err) {
+            if (!mountedRef.current || selectedCustomRef.current !== range.rangeId) return;
+            markFailed("custom");
+            setSourceErrors((previous) => ({ ...previous, custom: failedReadMessage(err, "Failed to load dashboard") }));
+            setSourceRequestIds((previous) => ({ ...previous, custom: failedReadRequestId(err) }));
+        }
+    }
+
     // Each source is read on its own: a failure is recorded against that
     // source only, and Retry on a failed card re-reads just its sources.
     async function loadSources(sources: readonly DashboardSource[]) {
@@ -1027,6 +1238,7 @@ export default function DashboardPage() {
             if (!summaryData.timezone) throw new Error("Reporting timezone unavailable");
             setSummary(summaryData);
             setLiveSummary(summaryData);
+            markArrived("summary");
             return { timezone: summaryData.timezone };
         })());
         const waitedForZone = new Set<DashboardSource>();
@@ -1051,25 +1263,38 @@ export default function DashboardPage() {
                 const campaignsData = await dashboardApi.listCampaigns();
                 setCampaigns(outboundCampaignsOnly(campaignsData.campaigns ?? []));
                 setCampaignCount((campaignsData.campaigns ?? []).length);
+                markArrived("campaigns");
             },
             daily: async () => {
                 const summaryData = await reportingZone("daily");
                 const month = reportingDateRange(summaryData.timezone, "month");
                 const analytics = await extendedApi.getCallAnalytics(month.from, month.to, "day", "outbound", false, summaryData.timezone);
                 setDaily(dailySnapshot(analytics.series ?? [], summaryData.timezone));
+                markArrived("daily");
             },
             hourly: async () => {
                 const summaryData = await reportingZone("hourly");
                 const month = reportingDateRange(summaryData.timezone, "month");
                 const hourly = await extendedApi.getCallAnalytics(month.from, month.to, "hour", "outbound", false, summaryData.timezone);
                 setHourSeries(hourly.series ?? []);
-                setHourBuckets(hourlyBuckets(hourly.series ?? [], summaryData.timezone));
+                markArrived("hourly");
+            },
+            window: async () => {
+                windowStartedForRef.current = liveRangeHours;
+                const summaryData = await reportingZone("window");
+                await readWindow(liveRangeHours, summaryData.timezone);
+            },
+            custom: async () => {
+                if (!customQuery) return;
+                const summaryData = await reportingZone("custom");
+                await readCustom(customQuery, summaryData.timezone);
             },
             byCampaign: async () => {
                 const summaryData = await reportingZone("byCampaign");
                 const month = reportingDateRange(summaryData.timezone, "month");
                 const byCampaign = await extendedApi.getCallAnalyticsByCampaign(month.from, month.to, "day", "outbound", false, summaryData.timezone);
                 setCampaignSeries(byCampaign.campaigns ?? []);
+                markArrived("byCampaign");
             },
         };
         await Promise.all(sources.map(async (source) => {
@@ -1083,12 +1308,26 @@ export default function DashboardPage() {
                 });
             } catch (err) {
                 const message = failedReadMessage(err, "Failed to load dashboard");
+                markFailed(source);
                 markZoneBlocked(source, waitedForZone.has(source));
                 setSourceErrors((previous) => ({ ...previous, [source]: message }));
                 setSourceRequestIds((previous) => ({ ...previous, [source]: failedReadRequestId(err) }));
             }
         }));
     }
+
+    // What a chart card shows in place of its chart while the selected range has no figures: the skeleton,
+    // the error with Retry (re-reading only that range's source), or the reason the range is not valid.
+    const rangeGapView = (loadingLabel: string) => rangeGap === "loading" ? (
+        <div role="status" aria-live="polite">
+            <span className="sr-only">{loadingLabel}</span>
+            <LoadingSkeleton variant="card" lines={2} showAction={false} />
+        </div>
+    ) : rangeGap === "failed" ? (
+        <ErrorState message={sourceErrors[rangeSource]} requestId={sourceRequestIds[rangeSource]} onRetry={() => loadSources([rangeSource])} />
+    ) : (
+        <p className="text-sm font-semibold text-muted-foreground">{customProblem}</p>
+    );
 
     // The shared ErrorState in place of a card whose source failed; null when
     // every source the card reads has answered.
@@ -1106,6 +1345,63 @@ export default function DashboardPage() {
         void loadSources(DASHBOARD_SOURCES).finally(() => setLoading(false));
         // eslint-disable-next-line react-hooks/exhaustive-deps -- first read on mount only; loadSources is a new function on every render
     }, []);
+
+    useEffect(() => {
+        mountedRef.current = true;
+        return () => { mountedRef.current = false; };
+    }, []);
+
+    // The window is read at once when the preset range changes or the page returns
+    // from Custom, and every 30 seconds while a preset is selected. The first read is
+    // part of the page's first load (loadSources), so it is not repeated here.
+    useEffect(() => {
+        selectedPresetRef.current = callRangeMode === "preset" ? liveRangeHours : null;
+        if (callRangeMode !== "preset") {
+            windowStartedForRef.current = null;
+            return;
+        }
+        if (!windowZone) return;
+        if (windowStartedForRef.current !== liveRangeHours) {
+            windowStartedForRef.current = liveRangeHours;
+            // A failure of the range left behind is not this range's failure.
+            setSourceErrors((previous) => {
+                if (!previous.window) return previous;
+                const next = { ...previous };
+                delete next.window;
+                return next;
+            });
+            void refreshWindow(liveRangeHours, windowZone);
+        }
+        const id = window.setInterval(() => { void refreshWindow(liveRangeHours, windowZone); }, 30_000);
+        return () => window.clearInterval(id);
+        // eslint-disable-next-line react-hooks/exhaustive-deps -- refreshWindow is a new function on every render and reads only refs and setters
+    }, [callRangeMode, liveRangeHours, windowZone]);
+
+    // A valid Custom range is read once when it is chosen, and every 30 seconds while its End is
+    // later than one hour ago (a range that ended earlier cannot change any more).
+    const customRangeId = customQuery?.rangeId ?? null;
+    useEffect(() => {
+        selectedCustomRef.current = customRangeId;
+        if (!customQuery || !windowZone) {
+            customStartedForRef.current = null;
+            return;
+        }
+        if (customStartedForRef.current !== customQuery.rangeId) {
+            customStartedForRef.current = customQuery.rangeId;
+            setSourceErrors((previous) => {
+                if (!previous.custom) return previous;
+                const next = { ...previous };
+                delete next.custom;
+                return next;
+            });
+            void refreshCustom(customQuery, windowZone);
+        }
+        const id = window.setInterval(() => {
+            if (customQuery.endMs > Date.now() - HOUR_MS) void refreshCustom(customQuery, windowZone);
+        }, 30_000);
+        return () => window.clearInterval(id);
+        // eslint-disable-next-line react-hooks/exhaustive-deps -- keyed on the range's own id and the zone; refreshCustom is a new function on every render and reads only refs and setters
+    }, [customRangeId, windowZone]);
 
     // A summary that arrived later (the 30-second refresh or the live stream)
     // also frees the cards that were only waiting for its reporting zone:
@@ -1128,18 +1424,13 @@ export default function DashboardPage() {
             inFlight = true;
             try {
                 const month = reportingDateRange(timeZone, "month");
-                // QA F1-30: the live chart's short windows also need fresh hours,
-                // but only the last three calendar days, never the month again.
-                const recent = reportingDateRange(timeZone, 2);
-                const [days, hours] = await Promise.allSettled([
-                    extendedApi.getCallAnalytics(month.from, month.to, "day", "outbound", false, timeZone),
-                    extendedApi.getCallAnalytics(recent.from, recent.to, "hour", "outbound", false, timeZone),
-                ]);
+                const days = await extendedApi.getCallAnalytics(month.from, month.to, "day", "outbound", false, timeZone);
                 if (cancelled) return;
-                if (days.status === "fulfilled") setDaily(dailySnapshot(days.value.series ?? [], timeZone));
-                if (hours.status === "fulfilled") setHourBuckets(hourlyBuckets(hours.value.series ?? [], timeZone));
+                setDaily(dailySnapshot(days.series ?? [], timeZone));
+                markArrived("daily");
             } catch {
-                // Keep both last-good charts; the next scheduled poll retries.
+                // Keep both last-good charts, say so on the cards; the next scheduled poll retries.
+                if (!cancelled) markFailed("daily");
             } finally {
                 inFlight = false;
             }
@@ -1149,7 +1440,7 @@ export default function DashboardPage() {
             cancelled = true;
             window.clearInterval(id);
         };
-    }, [summary?.timezone]);
+    }, [summary?.timezone, markArrived, markFailed]);
 
     // liveSummary and liveBars are now driven exclusively by the WebSocket
     // stream (when connected) and the initial REST fetch. The previous
@@ -1239,6 +1530,7 @@ export default function DashboardPage() {
                 const summary = pendingSummaryRef.current;
                 if (summary && summary.ts >= appliedTs) {
                     setLiveSummary(summary.summary);
+                    markArrived("summary");
                     pendingSummaryRef.current = null;
                     appliedTs = Math.max(appliedTs, summary.ts);
                 }
@@ -1366,7 +1658,7 @@ export default function DashboardPage() {
             stopped = true;
             cleanup();
         };
-    }, []);
+    }, [markArrived]);
 
     // Fallback polling for when the live stream is down. The WebSocket above is
     // the primary update path; once it gives up (status "offline") or is between
@@ -1383,14 +1675,19 @@ export default function DashboardPage() {
         let inFlight = false;
 
         const pollSummary = async () => {
+            // The stream is not connected (this poll only runs then). A poll still waiting
+            // after 90 seconds without any summary leaves the figures stale.
+            markQuiet("summary", 90_000);
             if (inFlight) return; // skip if the previous poll hasn't resolved yet
             inFlight = true;
             try {
                 const summaryData = await dashboardApi.getDashboardSummary(summary?.timezone);
                 if (cancelled) return;
                 setLiveSummary(summaryData);
+                markArrived("summary");
             } catch {
-                // Transient failure — keep the last good snapshot, retry next tick.
+                // Transient failure — keep the last good snapshot, say so on the cards, retry next tick.
+                if (!cancelled) markFailed("summary");
             } finally {
                 inFlight = false;
             }
@@ -1401,7 +1698,7 @@ export default function DashboardPage() {
             cancelled = true;
             window.clearInterval(id);
         };
-    }, [streamStatus, summary?.timezone]);
+    }, [streamStatus, summary?.timezone, markArrived, markFailed, markQuiet]);
 
     const effectiveSummary = liveSummary ?? summary;
 
@@ -1562,10 +1859,11 @@ export default function DashboardPage() {
             const rate = s.total_calls > 0 ? s.failed / s.total_calls : 0;
             const severity: TimelineItem["severity"] = rate > 0.18 ? "error" : rate > 0.12 ? "warn" : "info";
             const dateLabel = formatUtcDateLabel(s.date);
+            const noCalls = s.total_calls === 0;
             return {
                 id: `fail-${s.date}`,
-                title: severity === "error" ? "High failure rate" : severity === "warn" ? "Elevated failures" : "Stable delivery",
-                detail: `${s.failed} failed out of ${s.total_calls} calls (${Math.round(rate * 100)}%)`,
+                title: noCalls ? "No calls" : severity === "error" ? "High failure rate" : severity === "warn" ? "Elevated failures" : "Stable delivery",
+                detail: noCalls ? "No calls on this day" : `${s.failed} failed out of ${s.total_calls} calls (${Math.round(rate * 100)}%)`,
                 timeLabel: dateLabel,
                 severity,
             };
@@ -1580,7 +1878,7 @@ export default function DashboardPage() {
                 // QA F1-34: the shape of the cards and chart being loaded, not a lone spinner.
                 <div className="space-y-8" role="status" aria-live="polite">
                     <span className="sr-only">Loading dashboard</span>
-                    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6" aria-hidden="true">
+                    <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-6" aria-hidden="true">
                         {Array.from({ length: 4 }).map((_, i) => (
                             <div key={i} className="content-card">
                                 <LoadingSkeleton variant="text" lines={2} showAction={false} />
@@ -1595,21 +1893,29 @@ export default function DashboardPage() {
                 <div className="space-y-8">
                     {/* Stats Grid */}
                     <div data-testid="dashboard-kpi-timezone" className="text-xs font-bold text-muted-foreground">{timezoneLabel(chartZone)}</div>
-                    <div data-testid="dashboard-kpi-row" className="!mt-2 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 items-stretch">
-                        {failedCard(["summary"], "md:col-span-2 lg:col-span-4") ?? kpis.map((k) => (
+                    <div data-testid="dashboard-kpi-row" className="!mt-2 grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-6 items-stretch">
+                        {failedCard(["summary"], "md:col-span-2 xl:col-span-4") ?? kpis.map((k) => {
+                            // Each card prints its own source's clock: the selected range, or the summary.
+                            const own = clockOf(k.title === "Total Calls" || k.title === "Success Rate" ? rangeSource : "summary");
+                            return (
                             <KpiCard
                                 key={k.title}
                                 title={k.title}
+                                scope={k.scope}
                                 value={k.value}
                                 valueSuffix={k.valueSuffix}
                                 deltaAbs={k.deltaAbs}
                                 deltaPct={k.deltaPct}
                                 hasPrevious={k.hasPrevious}
-                                lastUpdatedMs={sim.lastUpdatedMs}
+                                lastUpdatedMs={own?.at ?? null}
+                                stale={own?.stale ?? false}
+                                timeZone={chartZone}
                                 status={k.status}
                                 icon={k.icon}
+                                unavailable={rangeGap && (k.title === "Total Calls" || k.title === "Success Rate") ? (rangeGap === "loading" ? "loading" : "failed") : undefined}
                             />
-                        ))}
+                            );
+                        })}
                     </div>
 
                     {/* Live Analytics */}
@@ -1621,6 +1927,7 @@ export default function DashboardPage() {
                             whileHover={{ scale: 1.01 }}
                             className="rounded-2xl border border-border bg-background/70 backdrop-blur-sm p-6 shadow-sm transition-[background-color,box-shadow] duration-150 ease-out dark:hover:bg-background dark:hover:shadow-md lg:col-span-2"
                         >
+                            {staleNote([rangeSource])}
                             <div className="flex items-center justify-between gap-3 mb-4">
                                 <div className="min-w-0">
                                     <h3 className="text-xl font-bold text-gray-900 dark:text-foreground uppercase tracking-wide">Call Volume</h3>
@@ -1665,41 +1972,31 @@ export default function DashboardPage() {
                             </div>
 
                             {callRangeMode === "custom" ? (
-                                <div className="mb-4 grid grid-cols-1 sm:grid-cols-2 gap-3">
-                                    <label className="flex items-center justify-between gap-3 rounded-xl border border-border bg-background/70 px-3 py-2">
-                                        <span className="text-xs font-bold text-muted-foreground">Start</span>
-                                        <input
-                                            type="datetime-local"
-                                            step={900}
-                                            className="text-xs font-bold text-foreground bg-transparent outline-none"
-                                            value={toDatetimeLocalValue(customStartMs ?? activeRange.startMs)}
-                                            onChange={(e) => {
-                                                const ms = fromDatetimeLocalValue(e.target.value);
-                                                if (ms === null) return;
-                                                const stepMs = 15 * 60 * 1000;
-                                                setCustomStartMs(Math.round(ms / stepMs) * stepMs);
-                                            }}
-                                        />
-                                    </label>
-                                    <label className="flex items-center justify-between gap-3 rounded-xl border border-border bg-background/70 px-3 py-2">
-                                        <span className="text-xs font-bold text-muted-foreground">End</span>
-                                        <input
-                                            type="datetime-local"
-                                            step={900}
-                                            className="text-xs font-bold text-foreground bg-transparent outline-none"
-                                            value={toDatetimeLocalValue(customEndMs ?? activeRange.endMs)}
-                                            onChange={(e) => {
-                                                const ms = fromDatetimeLocalValue(e.target.value);
-                                                if (ms === null) return;
-                                                const stepMs = 15 * 60 * 1000;
-                                                setCustomEndMs(Math.round(ms / stepMs) * stepMs);
-                                            }}
-                                        />
-                                    </label>
+                                <div className="mb-4">
+                                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                        {([["Start", customStartMs, setCustomStartMs], ["End", customEndMs, setCustomEndMs]] as const).map(([label, value, setValue]) => (
+                                            <label key={label} className="flex items-center justify-between gap-3 rounded-xl border border-border bg-background/70 px-3 py-2">
+                                                <span className="text-xs font-bold text-muted-foreground">{label}</span>
+                                                <input
+                                                    type="datetime-local"
+                                                    step={3600}
+                                                    className="text-xs font-bold text-foreground bg-transparent outline-none"
+                                                    value={value === null ? "" : zoneWallTimeValue(value, chartZone)}
+                                                    onChange={(e) => {
+                                                        const ms = wholeHourMs(e.target.value, chartZone);
+                                                        if (ms === null) return;
+                                                        setValue(ms);
+                                                    }}
+                                                />
+                                            </label>
+                                        ))}
+                                    </div>
+                                    {customProblem ? <p role="alert" className="mt-2 text-xs font-bold text-red-600 dark:text-red-400">{customProblem}</p> : null}
+                                    <p className="mt-2 text-xs font-medium text-muted-foreground">Counted in whole hours.</p>
                                 </div>
                             ) : null}
 
-                            {liveBuckets.length === 0 ? (
+                            {rangeGap ? rangeGapView("Loading call volume") : liveBuckets.length === 0 ? (
                                 <EmptyState title="No series data" />
                             ) : (
                                 <LiveCallsTimeSeriesChart
@@ -1722,6 +2019,7 @@ export default function DashboardPage() {
                             whileHover={{ scale: 1.01 }}
                             className="flex flex-col rounded-2xl border border-border bg-background/70 backdrop-blur-sm p-6 shadow-sm transition-[background-color,box-shadow] duration-150 ease-out dark:hover:bg-background dark:hover:shadow-md"
                         >
+                            {staleNote(["summary"])}
                             <h3 className="text-xl font-bold text-gray-900 dark:text-foreground uppercase tracking-wide mb-4">Success Rate</h3>
                             <div className="flex flex-1 flex-col min-h-0">
                                 <div className="flex flex-1 items-center justify-center">
@@ -1772,6 +2070,7 @@ export default function DashboardPage() {
                             whileHover={{ scale: 1.01 }}
                             className="rounded-2xl border border-border bg-background/70 backdrop-blur-sm p-6 shadow-sm transition-[background-color,box-shadow] duration-150 ease-out dark:hover:bg-background dark:hover:shadow-md"
                         >
+                            {staleNote(["summary"])}
                             <h3 className="text-xl font-bold text-gray-900 dark:text-foreground mb-4 uppercase tracking-wide">AI minute usage</h3>
                             <HoverTooltip tooltip={minutesTooltip} className="w-[280px] text-sm font-semibold" />
                             <motion.div
@@ -1877,6 +2176,7 @@ export default function DashboardPage() {
                             whileHover={{ scale: 1.01 }}
                             className="rounded-2xl border border-border bg-background/70 backdrop-blur-sm p-6 shadow-sm transition-[background-color,box-shadow] duration-150 ease-out dark:hover:bg-background dark:hover:shadow-md lg:col-span-2"
                         >
+                            {staleNote(["daily"])}
                             <div className="flex items-center justify-between gap-3 mb-4">
                                 <div className="min-w-0">
                                     <h3 className="text-xl font-bold text-gray-900 dark:text-foreground uppercase tracking-wide">Stacked Area Chart</h3>
@@ -1903,11 +2203,14 @@ export default function DashboardPage() {
                             whileHover={{ scale: 1.01 }}
                             className="rounded-2xl border border-border bg-background/70 backdrop-blur-sm p-6 shadow-sm transition-[background-color,box-shadow] duration-150 ease-out dark:hover:bg-background dark:hover:shadow-md lg:col-span-3"
                         >
+                            {staleNote(["summary", "byCampaign", rangeSource])}
                             <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between mb-4">
                                 <div className="min-w-0">
                                     <h3 className="text-xl font-bold text-gray-900 dark:text-foreground uppercase tracking-wide">Real-Time Call Statistics</h3>
-                                    <p className="text-sm text-gray-600 dark:text-muted-foreground font-medium">
-                                        {new Date(activeRange.startMs).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}–{new Date(activeRange.endMs).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
+                                    <p data-testid="dashboard-stats-range" className="text-sm text-gray-600 dark:text-muted-foreground font-medium">
+                                        {callRangeMode === "custom"
+                                            ? (customProblem ? "Range not valid" : customQuery ? formatZoneRangeLabel(customQuery.startMs, customQuery.endMs, chartZone) : "Loading range")
+                                            : rangeGap === "loading" ? "Loading range" : rangeGap === "failed" ? "Range unavailable" : formatZoneRangeLabel(activeRange.startMs, activeRange.endMs, chartZone)}
                                     </p>
                                     <p data-testid="dashboard-stats-timezone" className="text-xs font-bold text-muted-foreground">{timezoneLabel(chartZone)}</p>
                                 </div>
@@ -1946,29 +2249,42 @@ export default function DashboardPage() {
                                 </div>
                             </div>
 
+                            {rangeGap ? rangeGapView("Loading call statistics") : (
+                                <>
                             <div className="mb-4 grid grid-cols-2 sm:grid-cols-4 gap-3">
                                 <div className="rounded-xl border border-gray-200 dark:border-border bg-white dark:bg-muted/30 px-3 py-2">
                                     <div className="text-[11px] font-bold uppercase tracking-wide text-gray-600 dark:text-muted-foreground">Active calls</div>
                                     <div className="mt-1 text-lg font-black tabular-nums text-gray-900 dark:text-foreground">{Math.round(hoverStats.activeCalls).toLocaleString()}</div>
+                                    <div className="mt-0.5 text-[11px] font-semibold text-gray-600 dark:text-muted-foreground leading-tight">Right now</div>
                                 </div>
                                 <div className="rounded-xl border border-gray-200 dark:border-border bg-white dark:bg-muted/30 px-3 py-2">
                                     <div className="text-[11px] font-bold uppercase tracking-wide text-gray-600 dark:text-muted-foreground">Queue size</div>
                                     <div className="mt-1 text-lg font-black tabular-nums text-gray-900 dark:text-foreground">{Math.round(hoverStats.queueSize).toLocaleString()}</div>
+                                    <div className="mt-0.5 text-[11px] font-semibold text-gray-600 dark:text-muted-foreground leading-tight">Right now</div>
                                 </div>
                                 <div className="rounded-xl border border-gray-200 dark:border-border bg-white dark:bg-muted/30 px-3 py-2">
-                                    <div className="text-[11px] font-bold uppercase tracking-wide text-gray-600 dark:text-muted-foreground">In progress</div>
+                                    <div className="text-[11px] font-bold uppercase tracking-wide text-gray-600 dark:text-muted-foreground">Other or no result</div>
                                     <div className="mt-1 text-lg font-black tabular-nums text-gray-900 dark:text-foreground">{Math.round(hoverStats.inProgress).toLocaleString()}</div>
+                                    <div className="mt-0.5 text-[11px] font-semibold text-gray-600 dark:text-muted-foreground leading-tight">Latest bar, or the bar you point at</div>
                                 </div>
                                 <div className="rounded-xl border border-gray-200 dark:border-border bg-white dark:bg-muted/30 px-3 py-2">
                                     <div className="text-[11px] font-bold uppercase tracking-wide text-gray-600 dark:text-muted-foreground">Success rate</div>
                                     <div className="mt-1 text-lg font-black tabular-nums text-gray-900 dark:text-foreground">{hoverStats.successRate.toFixed(1)}%</div>
+                                    <div className="mt-0.5 text-[11px] font-semibold text-gray-600 dark:text-muted-foreground leading-tight">Selected range</div>
                                 </div>
                             </div>
+                            {hoverStats.queueSize > 0 ? (
+                                <p data-testid="dashboard-queue-note" className="-mt-2 mb-4 text-xs font-semibold text-gray-600 dark:text-muted-foreground">
+                                    Queue size counts the calls waiting in all your campaigns. A paused campaign&apos;s queued calls are on hold until you resume it.{" "}
+                                    <Link href="/campaigns" className="underline underline-offset-2 hover:text-foreground">Open Campaigns</Link>
+                                </p>
+                            ) : null}
 
                             {callStatsView === "status" ? (
                                 <StatusStackedBarsChart
                                     buckets={liveBuckets}
                                     height={300}
+                                    timeZone={chartZone}
                                     onHoverBucket={setActiveBucket}
                                     peakBands={peakBands.map((p) => ({ startMs: p.startMs, endMs: p.endMs, label: p.label ?? "Peak" }))}
                                     events={markers.filter((m) => m.kind === "event").map((m) => ({ ms: m.ms, label: m.label }))}
@@ -2009,12 +2325,18 @@ export default function DashboardPage() {
                                     <StatusStackedBarsChart
                                         buckets={liveBuckets}
                                         height={300}
+                                        timeZone={chartZone}
                                         onHoverBucket={setActiveBucket}
                                         peakBands={peakBands.map((p) => ({ startMs: p.startMs, endMs: p.endMs, label: p.label ?? "Peak" }))}
                                         events={markers.filter((m) => m.kind === "event").map((m) => ({ ms: m.ms, label: m.label }))}
                                     />
-                                    <OutcomePieChart segments={outcomes} />
+                                    <div>
+                                        <p data-testid="dashboard-outcomes-scope" className="mb-2 text-xs font-bold text-muted-foreground">Outcomes for this month</p>
+                                        <OutcomePieChart segments={outcomes} />
+                                    </div>
                                 </div>
+                            )}
+                                </>
                             )}
                         </motion.div>
                         )}
@@ -2027,6 +2349,7 @@ export default function DashboardPage() {
                             whileHover={{ scale: 1.01 }}
                             className="rounded-2xl border border-border bg-background/70 backdrop-blur-sm p-6 shadow-sm transition-[background-color,box-shadow] duration-150 ease-out dark:hover:bg-background dark:hover:shadow-md lg:col-span-2"
                         >
+                            {staleNote(["hourly"])}
                             <div className="flex items-center justify-between gap-3 mb-4">
                                 <div className="min-w-0">
                                     <h3 className="text-xl font-bold text-gray-900 dark:text-foreground uppercase tracking-wide">Heatmap</h3>
@@ -2049,6 +2372,7 @@ export default function DashboardPage() {
                             whileHover={{ scale: 1.01 }}
                             className="rounded-2xl border border-border bg-background/70 backdrop-blur-sm p-6 shadow-sm transition-[background-color,box-shadow] duration-150 ease-out dark:hover:bg-background dark:hover:shadow-md"
                         >
+                            {staleNote(["campaigns"])}
                             <h3 className="text-xl font-bold text-gray-900 dark:text-foreground uppercase tracking-wide mb-4">Event Stream</h3>
                             {feedItems.length === 0 ? <EmptyState title="No campaigns yet" /> : <ActivityFeed items={feedItems} />}
                         </motion.div>
@@ -2071,19 +2395,16 @@ export default function DashboardPage() {
                             whileHover={{ scale: 1.01 }}
                             className="rounded-2xl border border-border bg-background/70 backdrop-blur-sm p-6 shadow-sm transition-[background-color,box-shadow] duration-150 ease-out dark:hover:bg-background dark:hover:shadow-md lg:col-span-3"
                         >
+                            {staleNote(["daily"])}
                             <div className="flex items-center justify-between gap-3 mb-4">
                                 <div className="min-w-0">
-                                    <h3 className="text-xl font-bold text-gray-900 dark:text-foreground uppercase tracking-wide">Error & Alert Timeline</h3>
-                                    <p className="text-sm text-gray-600 dark:text-muted-foreground font-medium">Recent delivery health signals</p>
+                                    <h3 className="text-xl font-bold text-gray-900 dark:text-foreground uppercase tracking-wide">Delivery Trend</h3>
+                                    <p className="text-sm text-gray-600 dark:text-muted-foreground font-medium">Failed calls per day for the most recent five days. This is a trend, not your list of alerts.</p>
                                     <p data-testid="dashboard-timeline-timezone" className="text-xs font-bold text-muted-foreground">{timezoneLabel(chartZone)}</p>
-                                </div>
-                                <div className="flex items-center gap-2 text-xs font-bold text-gray-700 dark:text-muted-foreground bg-gray-100 dark:bg-muted/30 border border-gray-200 dark:border-border px-3 py-1.5 rounded-full">
-                                    <AlertTriangle className="w-4 h-4" />
-                                    Monitoring
                                 </div>
                             </div>
                             {timelineItems.length === 0 ? (
-                                <EmptyState title="No alerts" />
+                                <EmptyState title="No calls yet this month" />
                             ) : (
                                 <AlertTimeline items={timelineItems} />
                             )}
@@ -2100,6 +2421,7 @@ export default function DashboardPage() {
                         whileHover={{ scale: 1.01 }}
                         className="rounded-2xl border border-border bg-background/70 backdrop-blur-sm p-6 shadow-sm transition-[background-color,box-shadow] duration-150 ease-out dark:hover:bg-background dark:hover:shadow-md"
                     >
+                        {staleNote(["campaigns"])}
                         <div className="flex items-center justify-between mb-4">
                             <h3 className="text-xl font-bold text-gray-900 dark:text-foreground uppercase tracking-wide">Recent Outbound Campaigns</h3>
                             <Link

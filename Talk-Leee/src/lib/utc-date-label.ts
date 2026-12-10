@@ -50,3 +50,28 @@ export function formatZoneDateLabel(value: number | Date, zone: string): string 
         return "";
     }
 }
+
+/** The clock time of an instant in a named zone (the reporting zone, never the browser's). */
+export function formatZoneTimeLabel(value: number | Date, zone: string, withSeconds = false): string {
+    const date = value instanceof Date ? value : new Date(value);
+    if (Number.isNaN(date.getTime())) return "";
+    try {
+        return date.toLocaleTimeString([], { timeZone: zone, hour: "2-digit", minute: "2-digit", ...(withSeconds ? { second: "2-digit" } : {}) });
+    } catch {
+        return "";
+    }
+}
+
+/**
+ * A time range in a named zone: "{time}–{time}" within one calendar day of
+ * that zone, "{date}, {time} – {date}, {time}" when it crosses midnight there.
+ */
+export function formatZoneRangeLabel(startMs: number, endMs: number, zone: string): string {
+    const startTime = formatZoneTimeLabel(startMs, zone);
+    const endTime = formatZoneTimeLabel(endMs, zone);
+    if (!startTime || !endTime) return "";
+    const startDate = formatZoneDateLabel(startMs, zone);
+    const endDate = formatZoneDateLabel(endMs, zone);
+    if (startDate === endDate) return `${startTime}–${endTime}`;
+    return `${startDate}, ${startTime} – ${endDate}, ${endTime}`;
+}
