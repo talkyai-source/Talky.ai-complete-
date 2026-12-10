@@ -84,7 +84,7 @@ async def customer_actor(user: CurrentUser = Depends(get_current_user),
     actor = build_actor(user, await effective_permissions(user))
     if not actor.can_report:
         raise ApiError(status=403, code="missing_permission",
-                       message="Access denied. Required permission: support:report")
+                       message="You don't have access to do this. Ask your account administrator for help.")
     return actor
 
 
@@ -101,7 +101,7 @@ async def file_actor(user: CurrentUser = Depends(get_current_user),
         raise not_found()
     if not actor.can_report:
         raise ApiError(status=403, code="missing_permission",
-                       message="Access denied. Required permission: support:report")
+                       message="You don't have access to do this. Ask your account administrator for help.")
     return SupportActor(user_id=actor.user_id, tenant_id=actor.tenant_id, role=actor.role,
                         can_report=True, can_read_team=actor.can_read_team, can_manage=False)
 
@@ -116,7 +116,7 @@ async def staff_actor(user: CurrentUser = Depends(get_current_user),
     actor = build_actor(user, await effective_permissions(user))
     if not actor.can_manage:
         raise ApiError(status=403, code="missing_permission",
-                       message="Access denied. Required permission: support:manage")
+                       message="You don't have access to do this. Ask your account administrator for help.")
     return actor
 
 

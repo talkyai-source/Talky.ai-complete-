@@ -137,6 +137,12 @@ class FakeConn:
             if db.force_status is not None:
                 return None if db.force_status == "__none__" else db.force_status
             return db.txn_status.get(args[0])
+        if sql == service.S9_KEY_OWNER:
+            tenant, key = args
+            for r in db.requests.values():
+                if r["tenant_id"] == tenant and r["idempotency_key"] == key:
+                    return r["requested_by"]
+            return None
         raise AssertionError("unexpected fetchval: " + sql)
 
     async def fetch(self, sql, *args):
@@ -196,7 +202,7 @@ def env(tmp_path, monkeypatch):
     limiter.reset()
 
 
-def make_app(role="tenant_admin", tenant=TENANT, signed_in=True):
+def make_app(role="tenant_admin", tenant=TENANT, signed_in=True, user_id=USER_ID):
     app = FastAPI()
     app.add_middleware(RequestIdMiddleware)
     app.state.limiter = limiter
@@ -205,8 +211,8 @@ def make_app(role="tenant_admin", tenant=TENANT, signed_in=True):
     app.dependency_overrides[get_db_pool] = lambda: object()
     if signed_in:
         def user(request: Request):
-            request.state.authenticated_user_id = USER_ID
-            return SimpleNamespace(id=USER_ID, email="a@example.com", role=role, tenant_id=tenant)
+            request.state.authenticated_user_id = user_id
+            return SimpleNamespace(id=user_id, email="a@example.com", role=role, tenant_id=tenant)
         app.dependency_overrides[get_current_user] = user
     else:
         from fastapi import HTTPException
@@ -891,3 +897,112 @@ async def test_open_count_is_none_promptly_when_the_query_never_returns(monkeypa
         assert await service.count_open_requests(object(), TENANT) is None
     assert time.monotonic() - started < 1.0
     assert any("number_request_count_unavailable error=" in r.getMessage() for r in caplog.records)
+
+
+# --- item BN8: a replay is counted in its own window, not in the submission window -------
+
+OTHER_USER = "99999999-aaaa-bbbb-cccc-ddddeeeeffff"
+
+
+@pytest.fixture
+async def prod_redis(env, monkeypatch):
+    import fakeredis.aioredis
+
+    server = fakeredis.FakeServer()
+    first = fakeredis.aioredis.FakeRedis(server=server)
+    second = fakeredis.aioredis.FakeRedis(server=server)
+    monkeypatch.setenv("ENVIRONMENT", "production")
+    monkeypatch.setattr(config, "MAX_OPEN_REQUESTS_PER_ACCOUNT", 100)
+    monkeypatch.setattr(route, "get_container", lambda: SimpleNamespace(redis=first))
+    yield SimpleNamespace(first=first, second=second)
+    await first.aclose()
+    await second.aclose()
+
+
+async def _count(client, scope, user=USER_ID):
+    from app.core.security.auth_abuse import budget_key
+
+    raw = await client.get(budget_key(scope, str(user)))
+    return int(raw) if raw is not None else 0
+
+
+async def _ten_submissions(app):
+    for i in range(10):
+        r = await post(app, key=f"key-aaaaaaaa-{i:04d}")
+        assert r.status_code == 201, r.text
+
+
+async def test_replay_after_ten_submissions_is_answered_not_429(prod_redis):
+    app = make_app()
+    await _ten_submissions(app)
+    r = await post(app, key=f"key-aaaaaaaa-{0:04d}")  # the first of the ten, sent again
+    assert r.status_code == 201, r.text
+    assert r.headers["Idempotent-Replay"] == "true"
+    assert await _count(prod_redis.first, "number-request-submission") == 10
+    assert await _count(prod_redis.first, "number-request-replay") == 1
+
+
+async def test_eleventh_new_key_is_still_429(prod_redis):
+    app = make_app()
+    await _ten_submissions(app)
+    r = await post(app, key=f"key-aaaaaaaa-{9999:04d}")  # a key not used before
+    assert r.status_code == 429
+    assert r.json()["error"]["code"] == "rate_limited"
+
+
+async def test_existing_key_with_other_files_is_400_and_leaves_submission_count(prod_redis):
+    app = make_app()
+    assert (await post(app)).status_code == 201
+    assert await _count(prod_redis.first, "number-request-submission") == 1
+    other = [BIZ[0], ("business_registration", "reg.pdf", PDF + b"x"), BIZ[2]]
+    r = await post(app, other)
+    assert r.status_code == 400 and r.json()["error"]["code"] == "idempotency_key_reused"
+    assert await _count(prod_redis.first, "number-request-submission") == 1
+    assert await _count(prod_redis.first, "number-request-replay") == 1
+
+
+async def test_key_of_another_user_of_the_account_is_counted_as_a_submission(prod_redis):
+    assert (await post(make_app())).status_code == 201
+    app_other = make_app(user_id=OTHER_USER)
+    r = await post(app_other)
+    assert r.status_code == 201 and r.headers["Idempotent-Replay"] == "true"
+    assert await _count(prod_redis.first, "number-request-submission", OTHER_USER) == 1
+    assert await _count(prod_redis.first, "number-request-replay", OTHER_USER) == 0
+
+
+async def test_replay_window_used_up_is_429_and_body_not_read(prod_redis, monkeypatch):
+    app = make_app()
+    assert (await post(app)).status_code == 201
+    for _ in range(10):
+        assert (await post(app)).status_code == 201
+    called = _stream_must_not_run(monkeypatch)
+    r = await post(app)
+    assert r.status_code == 429 and r.json()["error"]["code"] == "rate_limited"
+    assert called == []
+
+
+async def test_failed_lookup_falls_back_to_the_submission_window(prod_redis, monkeypatch, caplog):
+    app = make_app()
+    assert (await post(app)).status_code == 201
+
+    async def broken(pool, tenant_id, key):
+        raise RuntimeError("secret-zq9")
+    monkeypatch.setattr(service, "key_owner", broken)
+    with caplog.at_level(logging.WARNING):
+        r = await post(app)
+    assert r.status_code == 201
+    assert await _count(prod_redis.first, "number-request-submission") == 2
+    assert await _count(prod_redis.first, "number-request-replay") == 0
+    text = " ".join(x.getMessage() for x in caplog.records)
+    assert "RuntimeError" in text and "zq9" not in text and KEY not in text
+
+
+async def test_two_api_workers_share_the_replay_window(prod_redis, monkeypatch):
+    import itertools
+
+    clients = itertools.cycle([prod_redis.first, prod_redis.second])
+    monkeypatch.setattr(route, "get_container", lambda: SimpleNamespace(redis=next(clients)))
+    apps = [make_app(), make_app()]
+    assert (await post(apps[0])).status_code == 201
+    responses = await asyncio.gather(*(post(apps[i % 2]) for i in range(11)))
+    assert sorted(r.status_code for r in responses) == [201] * 10 + [429]

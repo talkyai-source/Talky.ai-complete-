@@ -158,6 +158,14 @@ async def test_other_account_reusing_a_key_gets_its_own_row(nr_db):
     assert replayed is False and a["id"] != b["id"]
 
 
+async def test_key_owner_is_the_requester_within_the_account_only(nr_db):
+    first, second = nr_db.tenants[:2]
+    await _submit(nr_db, first, "owner-key-aaaaaaaa")
+    assert await service.key_owner(nr_db.service_pool, str(first), "owner-key-aaaaaaaa") == nr_db.user
+    assert await service.key_owner(nr_db.service_pool, str(first), "unknown-key-aaaaaaa") is None
+    assert await service.key_owner(nr_db.service_pool, str(second), "owner-key-aaaaaaaa") is None
+
+
 async def test_open_request_count_is_scoped_to_the_account(nr_db):
     first, second = nr_db.tenants[:2]
     await _submit(nr_db, first, "count-first")

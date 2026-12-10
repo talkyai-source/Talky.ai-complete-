@@ -67,9 +67,9 @@ class DashboardSummary(BaseModel):
     active_calls: int = Field(
         default=0,
         description=(
-            "Calls currently in flight for this tenant — status IN "
-            "('initiated','ringing','in_progress'). Source of the "
-            "Dashboard's 'Active Calls' KPI."
+            "Outbound, non-test calls being placed or on the line for this tenant "
+            "— status IN ('queued','initiated','dialing','ringing','answered',"
+            "'in_call','in_progress'). Source of the Dashboard's 'Active Calls' KPI."
         ),
     )
     avg_call_duration_seconds: int = Field(

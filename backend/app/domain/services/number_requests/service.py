@@ -48,6 +48,10 @@ S6_COUNT_OPEN = (
 # The next two read no table: the transaction id and the fate of that transaction.
 S7_TXID = "SELECT txid_current()"
 S8_TXID_STATUS = "SELECT txid_status($1)"
+S9_KEY_OWNER = (
+    "SELECT requested_by_user_id FROM telephony_number_requests "
+    "WHERE tenant_id = $1 AND idempotency_key = $2"
+)
 
 _CONFIRM_TIMEOUT = 5.0
 # The whole count (connection and query) for display; the website gives up at 12 s.
@@ -70,6 +74,19 @@ async def count_open_requests(pool: asyncpg.Pool | None, tenant_id: str | None) 
     except Exception as exc:
         logger.warning("number_request_count_unavailable error=%s", type(exc).__name__)
         return None
+
+
+async def key_owner(pool: asyncpg.Pool, tenant_id: str, idempotency_key: str) -> str | None:
+    """Who sent the request saved under this key, or None when there is none.
+
+    Errors and timeouts are raised, not turned into None: the caller decides.
+    """
+    async def _find() -> Any:
+        async with acquire_with_tenant(pool, tenant_id) as conn:
+            return await conn.fetchval(S9_KEY_OWNER, tenant_id, idempotency_key)
+
+    owner = await asyncio.wait_for(asyncio.shield(_find()), timeout=_OPEN_COUNT_TIMEOUT)
+    return None if owner is None else str(owner)
 
 
 def _reused() -> errors.NumberRequestRefused:
