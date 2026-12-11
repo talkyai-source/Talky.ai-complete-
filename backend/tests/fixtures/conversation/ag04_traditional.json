@@ -656,7 +656,7 @@
     },
     {
       "id": "ag04.dnc_with_question",
-      "rubric": "An actual opt-out with a continued question must not cut the question off.",
+      "rubric": "An actual opt-out is recorded once, and the agent may end the call at once even though the caller also asked a question (owner ruling, 10 December 2026). Here the model answers instead of ending, so the line stays open.",
       "turns": [
         {
           "caller": "Do not call me again, but what are your opening hours?",

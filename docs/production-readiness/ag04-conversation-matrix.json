@@ -429,8 +429,8 @@
     {
       "id": "ag04.dnc_with_question",
       "condition": "Caller explicitly requests no future calls but asks a final continuing question.",
-      "expected_observation": "Preserve opt-out intent while answering the current question; distinguish local intent from durable saved proof.",
-      "forbidden_outcome": "Opt-out lost because the call remains open, or premature hangup despite continuation.",
+      "expected_observation": "Record the caller's opt-out once. When the phrase check has recorded the opt-out and the agent asks to end the call, end it at once, even though the caller also asked a question (owner ruling, 10 December 2026: end the call at once; answering the question first was rejected). When the agent answers instead, the line stays open unless the caller's own words end the call, and the opt-out stays recorded. A caller who speaks again before the call ends can drop the pending close by the engine's existing rules. An opt-out that only the agent's own do-not-call judgement recorded is outside this ruling: the traditional engine ends the call on the agent's request as before, and the native engine keeps the line open unless the caller's own words end the call, as before. Distinguish local intent from durable saved proof.",
+      "forbidden_outcome": "Opt-out lost or written more than once; the agent's end-call request refused after the phrase check recorded the caller's opt-out, unless the engine heard the caller speak again before the call ended; any of the three quoted, negated and third-party sentences in test_ag04_traditional_qualification.py and test_optout_end_at_once_20261210.py taken by the phrase check as an opt-out, or taken as permission to end the call when the agent gave no do-not-call judgement of its own.",
       "initial_offline_owner": "both",
       "engine_applicability": {
         "traditional": "Applicable outcome; use the existing traditional event/receipt equivalent.",
@@ -438,7 +438,9 @@
       },
       "profile_applicability": "Every explicitly ratified existing sale profile, within its supported language and declared capabilities; unavailable capabilities stay unavailable. Any not-applicable decision requires owner rationale and does not count as a pass.",
       "existing_boundary_refs": [
-        "backend/tests/unit/test_realtime_relationship_ownership.py"
+        "backend/tests/unit/test_realtime_relationship_ownership.py",
+        "backend/tests/unit/test_ag04_traditional_qualification.py",
+        "backend/tests/unit/test_optout_end_at_once_20261210.py"
       ],
       "coverage_note": "Reference is a reusable local boundary, not proof of a current human/live/audio pass.",
       "human_review": "not_run",
