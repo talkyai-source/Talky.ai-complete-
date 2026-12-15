@@ -1,0 +1,14 @@
+# Dialer worker on ${NODE_NAME}: originate through the local HAProxy call
+# listener, so the request reaches whichever server owns the phones over the
+# private network and not through the public address.
+# Installed to: /etc/systemd/system/talky-dialer-worker.service.d/30-talky-call-owner.conf
+#
+# Why ExecStart and not Environment=: the unit reads /opt/talky/backend/.env
+# with EnvironmentFile=, and systemd lets EnvironmentFile= override
+# Environment=. That .env must keep the public API_BASE_URL, because the API
+# processes build public callback addresses from it. So the value is given on
+# this one worker's command line; the command after it is the unit's own
+# command, unchanged.
+[Service]
+ExecStart=
+ExecStart=/usr/bin/env API_BASE_URL=http://127.0.0.1:${APP_CALL_OWNER_PORT} /opt/talky/backend/venv/bin/python -m app.workers.dialer_worker

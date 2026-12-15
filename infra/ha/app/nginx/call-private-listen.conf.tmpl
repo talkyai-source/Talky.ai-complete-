@@ -1,0 +1,5 @@
+# Rendered for ${NODE_NAME}; included by talky-call-private.conf.
+# Only ${PEER_NAME} may use this listener.
+listen ${NODE_PRIVATE_IP}:${APP_CALL_PRIVATE_PORT};
+allow ${PEER_PRIVATE_IP};
+deny all;
