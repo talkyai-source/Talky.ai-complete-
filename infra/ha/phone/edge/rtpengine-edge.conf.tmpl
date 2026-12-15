@@ -1,0 +1,29 @@
+# rtpengine on the SIP edge server ${NODE_NAME}.
+#
+# Rendered from infra/ha/phone/edge/rtpengine-edge.conf.tmpl with
+# infra/ha/render.py; installed as /etc/rtpengine/rtpengine.conf. Do not edit
+# it on the server.
+#
+# Bridges call audio between the public interface (carriers) and the private
+# interface (the active Asterisk). Each interface is this server's own
+# address, so the calls an edge relays keep their audio on that edge. Plain RTP
+# on both sides: nothing here forces SRTP, and OpenSIPS asks for RTP/AVP.
+# Only the local OpenSIPS controls it (listen-ng on loopback).
+[rtpengine]
+table = -1
+interface = pub/${NODE_PUBLIC_IP};priv/${NODE_PRIVATE_IP}
+listen-ng = 127.0.0.1:2223
+port-min = ${EDGE_RTP_MIN_PORT}
+port-max = ${EDGE_RTP_MAX_PORT}
+
+# Media security (CVE-2025-53399): accept a stream only from the address the
+# call signalled, and learn endpoints heuristically. OpenSIPS also passes
+# strict-source with every offer and answer.
+strict-source = true
+endpoint-learning = heuristic
+
+timeout = 60
+silent-timeout = 3600
+final-timeout = 10800
+log-level = 6
+log-facility = daemon
