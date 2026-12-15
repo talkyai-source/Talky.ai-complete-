@@ -677,9 +677,18 @@ async def lifespan(app: FastAPI):
             asyncio.create_task(recording_checkpoint_loop(app.state.redis_listener_stop))
         )
     _is_owner = False
+    _strict_ownership = False
     if _telephony_enabled:
+        from app.core import telephony_standby as _standby
+
+        # Today's rule (production with inbound on), or TELEPHONY_OWNERSHIP_STRICT.
+        _strict_ownership = _standby.strict_ownership_selected(
+            strict_validation=strict_validation,
+            production_inbound_enabled=_production_inbound_enabled,
+            state_backend=_state_backend,
+        )
         try:
-            if strict_validation and _production_inbound_enabled:
+            if _strict_ownership:
                 _is_owner = await _state_backend.acquire_telephony_ownership_strict()
             else:
                 _is_owner = await _state_backend.acquire_telephony_ownership()
@@ -690,14 +699,23 @@ async def lifespan(app: FastAPI):
                     type(e).__name__,
                 )
                 raise RuntimeError("Production telephony ownership could not be proven") from e
-            logger.warning(f"Telephony ownership acquire raised (assuming owner in dev): {e}")
-            _is_owner = True
+            if _strict_ownership:
+                # An unproven claim is not ownership: stay standby, the
+                # standby loop below keeps trying.
+                logger.warning(
+                    "telephony_ownership_unverified at startup err_type=%s: staying standby",
+                    type(e).__name__,
+                )
+                _is_owner = False
+            else:
+                logger.warning(f"Telephony ownership acquire raised (assuming owner in dev): {e}")
+                _is_owner = True
 
         # Heartbeat renews both this process's liveness marker and the owner
         # lock; start it regardless of role (harmless for a non-owner) so an
         # owner's lock never lapses under a live call. No-op on memory backend.
         try:
-            if strict_validation and _production_inbound_enabled:
+            if _strict_ownership:
                 await _state_backend.start_heartbeat_strict()
             else:
                 await _state_backend.start_heartbeat()
@@ -707,6 +725,8 @@ async def lifespan(app: FastAPI):
             ):
                 raise RuntimeError("Production telephony ownership heartbeat could not start") from e
             logger.warning(f"Telephony heartbeat start failed (non-fatal): {e}")
+            if _strict_ownership and _standby.ownership_strict_enabled():
+                await _standby.keep_lock_renewed_or_fenced(_state_backend)
 
     async def _auto_connect_telephony() -> None:
         """Connect the bridge to Asterisk and wire the FULL callback set.
@@ -801,6 +821,20 @@ async def lifespan(app: FastAPI):
         # /sip/telephony/start turned them on. (audit #9)
         _tb.ensure_session_management_started()
 
+    if _telephony_enabled:
+        # Settings unset: only a non-owner gets a loop, today's six tries.
+        # TELEPHONY_STANDBY_RETRY_FOREVER: owner and standby both keep one.
+        # The task is kept and cancelled at shutdown with the listeners.
+        _standby_task = _standby.start_standby_loop(
+            _state_backend,
+            _auto_connect_telephony,
+            strict=_strict_ownership,
+            owner_now=_is_owner,
+            sleep=asyncio.sleep,
+        )
+        if _standby_task is not None:
+            app.state.redis_listener_tasks.append(_standby_task)
+
     if not _telephony_enabled:
         logger.info(
             "telephony_disabled_on_this_process (TELEPHONY_ENABLED=false): "
@@ -818,71 +852,10 @@ async def lifespan(app: FastAPI):
             "by %s. This process will NOT connect ARI and will 503 telephony "
             "routes. Expected with --workers >1 / a second pod; if you see this "
             "on a single-worker deploy, a previous owner's lock has not yet "
-            "expired (clears within ~60s). Will retry ownership for ~5 minutes.",
+            "expired (clears within ~60s). %s",
             owner or "another process",
+            _standby.standby_retry_note(),
         )
-
-        # On a single-worker deploy the usual cause is a RESTART: the old
-        # process died holding the lock (expires ~60s), the new one tried
-        # ONCE at boot and gave up — leaving telephony 503'ing until a
-        # manual /connect or another restart (observed 2026-07-08: 6+ min
-        # of failed originations after a deploy). Retry for a few minutes;
-        # a genuine second worker keeps failing acquire and nothing changes.
-        async def _retry_telephony_ownership() -> None:
-            for attempt in range(1, 7):  # ~5 minutes of coverage
-                await asyncio.sleep(50)
-                try:
-                    if strict_validation and _production_inbound_enabled:
-                        acquired = await _state_backend.acquire_telephony_ownership_strict()
-                    else:
-                        acquired = await _state_backend.acquire_telephony_ownership()
-                    if acquired:
-                        if strict_validation and _production_inbound_enabled:
-                            await _state_backend.start_heartbeat_strict()
-                        else:
-                            await _state_backend.start_heartbeat()
-                        logger.info(
-                            "Telephony ownership acquired on retry %d — connecting ARI",
-                            attempt,
-                        )
-                        await _auto_connect_telephony()
-                        # Delayed ownership is a real takeover boundary too.
-                        # Run recovery immediately; waiting for the next
-                        # watchdog tick leaves stale linked PSTN legs live for
-                        # up to another interval after ARI becomes available.
-                        try:
-                            from app.domain.services.telephony.lifecycle import (
-                                recover_orphaned_calls,
-                                wait_for_telephony_application,
-                            )
-
-                            await wait_for_telephony_application()
-                            recovered = await recover_orphaned_calls()
-                            if recovered:
-                                logger.info(
-                                    "telephony delayed-owner recovery: reclaimed %d orphaned call(s)",
-                                    recovered,
-                                )
-                        except Exception as recovery_exc:
-                            logger.warning(
-                                "Telephony delayed-owner recovery failed "
-                                "(watchdog will retry): %s",
-                                recovery_exc,
-                            )
-                        return
-                except Exception as exc:  # noqa: BLE001 — keep retrying
-                    logger.warning(
-                        "telephony_ownership_retry_failed attempt=%d err=%s",
-                        attempt,
-                        exc,
-                    )
-            logger.critical(
-                "Telephony ownership NOT acquired after retries — this process "
-                "will keep 503ing telephony routes (another owner is alive, or "
-                "the lock backend is unhealthy)."
-            )
-
-        asyncio.get_running_loop().create_task(_retry_telephony_ownership())
     else:
         # Auto-connect telephony bridge so campaigns can originate calls
         # immediately. Must happen after container startup (needs the loop).

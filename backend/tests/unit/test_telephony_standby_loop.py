@@ -1,0 +1,508 @@
+"""The standby ownership loop of the call process.
+
+Only the call process holding the phone (ARI owner) lock connects ARI. Before
+this loop a process that did not get the lock tried six more times and stopped, the
+plain acquire granted the lock on a Redis error, and a process that lost the
+lock never tried again.
+
+With ``TELEPHONY_STANDBY_RETRY_FOREVER`` and ``TELEPHONY_OWNERSHIP_STRICT`` on,
+a non-owner keeps trying for as long as it runs, a Redis error never makes it
+the owner, and after losing the lock it goes back to being a standby. With both
+unset the behaviour is today's (first test).
+
+The lifespan tests drive the real ``app.main.lifespan`` with two
+``RedisBackedStateBackend`` instances on ONE fakeredis server. ``main.asyncio``
+is replaced by a proxy whose ``sleep`` only yields, so a 50 s retry period
+costs nothing; the heartbeat timings of each backend are shrunk the same way.
+Nothing here touches a real Redis, a real Asterisk or the network.
+"""
+from __future__ import annotations
+
+import asyncio
+import importlib
+import logging
+from unittest.mock import AsyncMock
+
+import pytest
+from fakeredis import FakeServer
+from fakeredis.aioredis import FakeRedis
+from fastapi import FastAPI
+
+# Imported at collection: importing the app configures logging, which would
+# otherwise drop caplog's handler for the first test that imports it.
+from app import main as app_main
+
+OWNER_LOCK = "telephony:ari_owner"
+FOREVER = "TELEPHONY_STANDBY_RETRY_FOREVER"
+STRICT = "TELEPHONY_OWNERSHIP_STRICT"
+
+
+# ── helpers ─────────────────────────────────────────────────────────────
+
+
+class _FlakyRedis:
+    """One client of a shared fakeredis server.
+
+    ``down = True`` makes every command raise, as an unreachable Redis does.
+    ``fail_next[name] = n`` makes the next ``n`` calls of one command raise.
+    """
+
+    def __init__(self, server: FakeServer):
+        self._inner = FakeRedis(server=server)
+        self.down = False
+        self.fail_next: dict[str, int] = {}
+
+    def __getattr__(self, name):
+        attr = getattr(self._inner, name)
+        if not callable(attr):
+            return attr
+
+        def call(*args, **kwargs):
+            if self.down:
+                raise ConnectionError("redis unreachable")
+            if self.fail_next.get(name, 0) > 0:
+                self.fail_next[name] -= 1
+                raise ConnectionError(f"redis {name} failed")
+            return attr(*args, **kwargs)
+
+        return call
+
+
+def _backend(server: FakeServer, pod: str):
+    from app.domain.services.telephony.session_registry import SessionRegistry
+    from app.domain.services.telephony.state_backend import RedisBackedStateBackend
+
+    redis = _FlakyRedis(server)
+    backend = RedisBackedStateBackend(SessionRegistry(redis, pod))
+    # Milliseconds instead of 20 s / 3 s / 40 s; the lock TTL stays 60 s.
+    backend._HEARTBEAT_INTERVAL_S = 0.01
+    backend._HEARTBEAT_RETRY_INTERVAL_S = 0.01
+    backend._OWNERSHIP_FENCE_DEADLINE_S = 0.05
+    backend._OWNERSHIP_LOSS_CLEANUP_TIMEOUT_S = 0.5
+    return backend, redis
+
+
+def _count_acquires(backend) -> list[str]:
+    """Record every ownership claim the process makes (plain or strict)."""
+    seen: list[str] = []
+    plain = backend.acquire_telephony_ownership
+    strict = backend.acquire_telephony_ownership_strict
+
+    async def counted_plain():
+        seen.append("plain")
+        return await plain()
+
+    async def counted_strict():
+        seen.append("strict")
+        return await strict()
+
+    backend.acquire_telephony_ownership = counted_plain
+    backend.acquire_telephony_ownership_strict = counted_strict
+    return seen
+
+
+async def _lock_holder(server: FakeServer):
+    value = await FakeRedis(server=server).get(OWNER_LOCK)
+    return value.decode() if value is not None else None
+
+
+async def _wait_until(predicate, timeout: float = 5.0) -> bool:
+    loop = asyncio.get_running_loop()
+    end = loop.time() + timeout
+    while loop.time() < end:
+        if predicate():
+            return True
+        await asyncio.sleep(0.005)
+    return bool(predicate())
+
+
+def _settings(monkeypatch, *, forever: bool, strict: bool) -> None:
+    for name, on in ((FOREVER, forever), (STRICT, strict)):
+        if on:
+            monkeypatch.setenv(name, "true")
+        else:
+            monkeypatch.delenv(name, raising=False)
+
+
+class _Sleeps:
+    """Stand-in for ``main.asyncio``: real asyncio, but ``sleep`` only yields."""
+
+    def __init__(self):
+        self.delays: list[float] = []
+
+    def __getattr__(self, name):
+        return getattr(asyncio, name)
+
+    async def sleep(self, delay, result=None):
+        self.delays.append(delay)
+        await asyncio.sleep(0)
+        return result
+
+
+class _Adapter:
+    name = "test-adapter"
+
+    def __init__(self):
+        self.connected = False
+        self.fenced = False
+        self.disconnects = 0
+
+    def register_call_event_handlers(self, **_handlers):
+        return None
+
+    async def connect(self):
+        self.connected = True
+
+    def fence_ownership_loss(self):
+        self.fenced = True
+        self.connected = False
+
+    async def disconnect(self, **_kwargs):
+        self.disconnects += 1
+        self.connected = False
+
+    def owned_call_ids(self):
+        return set()
+
+
+class _Container:
+    db_pool = None
+    redis = None
+    redis_pubsub = None
+
+    async def startup(self):
+        return None
+
+    async def shutdown(self):
+        return None
+
+
+class _Harness:
+    """Drives the real ``app.main.lifespan`` for one call process."""
+
+    def __init__(self, monkeypatch, state):
+        import app.core.container as container_module
+        import app.core.legacy_campaign_audit as legacy_audit
+        import app.core.prod_gate as prod_gate
+        import app.core.redis_durability as redis_durability
+        import app.core.sentry_init as sentry_init
+        import app.core.telemetry as telemetry
+        import app.core.validation as validation
+        import app.domain.services.provider_cost_ledger as provider_cost_ledger
+        import app.infrastructure.telephony.adapter_factory as adapter_factory
+        from app.api.v1.endpoints import telephony_bridge
+        from app.core import inbound_startup, readiness
+        from app.domain.services.telephony import adapter_registry, lifecycle, state_backend
+
+        main = app_main
+        self.main = main
+        self.sleeps = _Sleeps()
+        self.adapters: list[_Adapter] = []
+        self.connects: list[int] = []
+        self.recovered: list[int] = []
+
+        async def create_adapter(_adapter_type):
+            adapter = _Adapter()
+            self.adapters.append(adapter)
+            return adapter
+
+        async def recover():
+            self.recovered.append(1)
+            return 0
+
+        monkeypatch.setenv("ENVIRONMENT", "development")
+        monkeypatch.delenv("TELEPHONY_ENABLED", raising=False)
+        monkeypatch.setattr(main, "asyncio", self.sleeps)
+        monkeypatch.setattr(main, "_flush_audit_logger", AsyncMock())
+        monkeypatch.setattr(container_module, "get_container", lambda: _Container())
+        monkeypatch.setattr(prod_gate, "enforce_production_gate", lambda: None)
+        monkeypatch.setattr(sentry_init, "init_sentry", lambda: None)
+        monkeypatch.setattr(telemetry, "setup_telemetry", lambda _app: None)
+        monkeypatch.setattr(telemetry, "shutdown_telemetry", lambda: None)
+        monkeypatch.setattr(validation, "validate_providers_on_startup", lambda **_kw: None)
+        monkeypatch.setattr(redis_durability, "probe_redis_durability", AsyncMock())
+        monkeypatch.setattr(legacy_audit, "audit_legacy_campaigns", AsyncMock())
+        monkeypatch.setattr(legacy_audit, "log_audit_summary", lambda _result: None)
+        bodies = importlib.import_module("app.services.scripts.prompts.bodies")
+        monkeypatch.setattr(bodies, "record_current_versions", AsyncMock(return_value=0))
+        monkeypatch.setattr(bodies, "load_cache", AsyncMock(return_value=0))
+        monkeypatch.setattr(provider_cost_ledger, "start_flusher", AsyncMock())
+        monkeypatch.setattr(provider_cost_ledger, "stop_flusher", AsyncMock())
+        monkeypatch.setattr(
+            inbound_startup, "platform_inbound_enabled", AsyncMock(return_value=False)
+        )
+        monkeypatch.setattr(inbound_startup, "validate_production_inbound_database_role", AsyncMock())
+        monkeypatch.setattr(
+            inbound_startup, "validate_production_inbound_adapter", lambda **_kw: None
+        )
+        monkeypatch.setattr(
+            inbound_startup, "validate_production_inbound_state_backend", lambda **_kw: None
+        )
+        monkeypatch.setattr(state_backend, "get_state_backend", lambda: state)
+        monkeypatch.setattr(
+            adapter_factory.CallControlAdapterFactory, "create", staticmethod(create_adapter)
+        )
+        monkeypatch.setattr(telephony_bridge, "_adapter", None)
+        monkeypatch.setattr(adapter_registry, "_adapter_getter", lambda: telephony_bridge._adapter)
+        monkeypatch.setattr(
+            telephony_bridge,
+            "ensure_session_management_started",
+            lambda: self.connects.append(1),
+        )
+        monkeypatch.setattr(lifecycle, "recover_orphaned_calls", recover)
+        # The real drain flag, restored after the test (begin_drain sets it).
+        monkeypatch.setattr(readiness, "_draining", False)
+        monkeypatch.setattr(readiness, "_drain_started_at", 0.0)
+        self.app = FastAPI()
+        self.app.state._loop_lag_heartbeat_started = True
+
+    def lifespan(self):
+        return self.main.lifespan(self.app)
+
+
+def _standby_tasks() -> list[asyncio.Task]:
+    return [
+        task
+        for task in asyncio.all_tasks()
+        if task.get_name() == "telephony_standby_loop" and not task.done()
+    ]
+
+
+# ── 1. settings unset: today's behaviour ───────────────────────────────
+
+
+@pytest.mark.asyncio
+async def test_settings_unset_standby_stops_after_six_tries_as_today(monkeypatch, caplog):
+    """Runs unchanged on the code before the loop moved: six tries 50 s apart, then stop."""
+    _settings(monkeypatch, forever=False, strict=False)
+    server = FakeServer()
+    owner, _ = _backend(server, "host:owner")
+    assert await owner.acquire_telephony_ownership() is True  # held throughout
+    standby, _ = _backend(server, "host:standby")
+    acquires = _count_acquires(standby)
+    harness = _Harness(monkeypatch, standby)
+
+    with caplog.at_level(logging.WARNING):
+        async with harness.lifespan():
+            assert await _wait_until(
+                lambda: "Telephony ownership NOT acquired after retries" in caplog.text
+            )
+            for _ in range(50):
+                await asyncio.sleep(0)
+            assert acquires == ["plain"] * 7  # the boot claim + six retries
+            assert harness.sleeps.delays == [50] * 6
+            assert standby.is_telephony_owner() is False
+            assert harness.connects == []
+            assert await _lock_holder(server) == "host:owner"
+
+    assert "Will retry ownership for ~5 minutes." in caplog.text
+    await owner.shutdown()
+
+
+# ── 2. retry forever ───────────────────────────────────────────────────
+
+
+@pytest.mark.asyncio
+async def test_retry_forever_takes_over_after_more_than_six_failed_tries(monkeypatch):
+    _settings(monkeypatch, forever=True, strict=True)
+    server = FakeServer()
+    owner, _ = _backend(server, "host:owner")
+    assert await owner.acquire_telephony_ownership_strict() is True
+    standby, _ = _backend(server, "host:standby")
+    acquires = _count_acquires(standby)
+    harness = _Harness(monkeypatch, standby)
+
+    async with harness.lifespan():
+        assert await _wait_until(lambda: len(acquires) >= 12), (
+            f"the standby stopped trying after {len(acquires)} claims"
+        )
+        assert standby.is_telephony_owner() is False
+        assert harness.connects == []
+
+        await owner.shutdown()  # the owner releases the lock
+
+        assert await _wait_until(standby.is_telephony_owner), "no take-over after release"
+        assert await _wait_until(lambda: harness.connects and harness.recovered)
+        assert await _lock_holder(server) == "host:standby"
+        assert set(acquires) == {"strict"}
+        # 50 s plus a small jitter between tries, never a hot loop.
+        tries = [d for d in harness.sleeps.delays if d >= 50]
+        assert tries and all(50 <= d <= 55 for d in tries)
+
+
+# ── 3. strict: a Redis error is never ownership ────────────────────────
+
+
+@pytest.mark.asyncio
+async def test_strict_redis_error_never_makes_the_process_owner(monkeypatch):
+    _settings(monkeypatch, forever=True, strict=True)
+    server = FakeServer()
+    standby, redis = _backend(server, "host:standby")
+    redis.down = True  # unreachable from before the first claim
+    acquires = _count_acquires(standby)
+    harness = _Harness(monkeypatch, standby)
+
+    async with harness.lifespan():
+        assert standby.is_telephony_owner() is False, "a Redis error made it the owner"
+        assert await _wait_until(lambda: len(acquires) >= 8)
+        assert standby.is_telephony_owner() is False
+        assert harness.connects == [] and harness.adapters == []
+        assert set(acquires) == {"strict"}
+
+        # Redis answers again and nobody holds the lock: now it takes over.
+        redis.down = False
+        assert await _wait_until(standby.is_telephony_owner)
+        assert await _wait_until(lambda: harness.connects)
+        assert await _lock_holder(server) == "host:standby"
+
+
+@pytest.mark.asyncio
+async def test_strict_owner_whose_first_heartbeat_fails_still_renews_or_fences(monkeypatch):
+    """An owner must never hold the lock with nobody renewing it."""
+    _settings(monkeypatch, forever=True, strict=True)
+    server = FakeServer()
+    proc, redis = _backend(server, "host:proc")
+    redis.fail_next["exists"] = 1  # the strict heartbeat's read-back fails once
+    harness = _Harness(monkeypatch, proc)
+
+    async with harness.lifespan():
+        assert proc.is_telephony_owner() is True
+        assert proc.strict_ownership_active is True
+        task = proc._heartbeat_task
+        assert task is not None and not task.done()
+
+        redis.down = True  # Redis stays unreachable past the fence deadline
+        assert await _wait_until(lambda: not proc.is_telephony_owner())
+        assert await _wait_until(lambda: harness.adapters[0].fenced)
+        redis.down = False
+
+
+# ── 4. lose the lock, go back to standby, own it again ─────────────────
+
+
+@pytest.mark.asyncio
+async def test_lost_lock_goes_back_to_standby_and_can_own_again(monkeypatch):
+    _settings(monkeypatch, forever=True, strict=True)
+    server = FakeServer()
+    proc, _ = _backend(server, "host:proc")
+    other = FakeRedis(server=server)
+    harness = _Harness(monkeypatch, proc)
+
+    async with harness.lifespan():
+        assert proc.is_telephony_owner() is True
+        first = harness.adapters[0]
+        assert first.connected
+
+        # Another process holds the lock now (for example after a failover).
+        await other.set(OWNER_LOCK, "host:other")
+        assert await _wait_until(lambda: not proc.is_telephony_owner())
+        assert await _wait_until(lambda: first.fenced)
+
+        # It released it again: the same process takes over once more.
+        await other.delete(OWNER_LOCK)
+        assert await _wait_until(proc.is_telephony_owner), "never tried again after the loss"
+        assert await _wait_until(lambda: len(harness.adapters) == 2)
+        second = harness.adapters[1]
+        assert await _wait_until(lambda: second.connected)
+        assert await _lock_holder(server) == "host:proc"
+
+        # A second loss is drained again: the marker from the first loss was
+        # reset on the re-acquire, so the new adapter is fenced too.
+        await other.set(OWNER_LOCK, "host:other")
+        assert await _wait_until(lambda: not proc.is_telephony_owner())
+        assert await _wait_until(lambda: second.fenced), "second loss was not drained"
+
+        await other.delete(OWNER_LOCK)
+        assert await _wait_until(proc.is_telephony_owner)
+
+
+# ── 5. shutdown ─────────────────────────────────────────────────────────
+
+
+@pytest.mark.asyncio
+async def test_shutdown_cancels_the_loop_and_leaves_no_pending_task(monkeypatch):
+    _settings(monkeypatch, forever=True, strict=True)
+    server = FakeServer()
+    owner, _ = _backend(server, "host:owner")
+    assert await owner.acquire_telephony_ownership_strict() is True
+    standby, _ = _backend(server, "host:standby")
+    acquires = _count_acquires(standby)
+    harness = _Harness(monkeypatch, standby)
+
+    async with harness.lifespan():
+        assert await _wait_until(lambda: len(acquires) >= 3)
+        running = _standby_tasks()
+        assert len(running) == 1
+        loop_task = running[0]
+        assert loop_task in harness.app.state.redis_listener_tasks
+
+    assert loop_task.done()
+    assert _standby_tasks() == []
+    claims_at_exit = len(acquires)
+    for _ in range(20):
+        await asyncio.sleep(0)
+    assert len(acquires) == claims_at_exit
+    assert standby.is_telephony_owner() is False
+    assert await _lock_holder(server) == "host:owner"
+    await owner.shutdown()
+
+
+# ── 6. two standbys race for a released lock ───────────────────────────
+
+
+@pytest.mark.asyncio
+async def test_two_standbys_never_both_become_owner(monkeypatch):
+    _settings(monkeypatch, forever=True, strict=True)
+    from app.core import telephony_standby
+    from app.domain.services.telephony import lifecycle
+
+    monkeypatch.setattr(lifecycle, "recover_orphaned_calls", AsyncMock(return_value=0))
+    monkeypatch.setattr(lifecycle, "wait_for_telephony_application", AsyncMock(return_value=True))
+
+    async def just_yield(_delay):
+        await asyncio.sleep(0)
+
+    server = FakeServer()
+    for round_no in range(8):
+        owner, _ = _backend(server, f"host:owner{round_no}")
+        assert await owner.acquire_telephony_ownership_strict() is True
+        racers = {}
+        taken: list[str] = []
+        tasks = []
+        for name in ("b", "c"):
+            backend, _ = _backend(server, f"host:{name}{round_no}")
+            racers[name] = backend
+
+            async def connect(name=name):
+                taken.append(name)
+
+            tasks.append(
+                telephony_standby.start_standby_loop(
+                    backend,
+                    connect,
+                    strict=True,
+                    owner_now=False,
+                    sleep=just_yield,
+                    should_stop=lambda: False,
+                )
+            )
+        for _ in range(10):
+            await asyncio.sleep(0)
+        assert taken == []
+
+        await owner.shutdown()
+        assert await _wait_until(lambda: len(taken) >= 1)
+        for _ in range(50):  # the loser keeps trying meanwhile
+            await asyncio.sleep(0)
+
+        owners = [name for name, backend in racers.items() if backend.is_telephony_owner()]
+        assert len(owners) == 1, f"round {round_no}: owners={owners}"
+        assert taken == owners
+        assert await _lock_holder(server) == f"host:{owners[0]}{round_no}"
+
+        for task in tasks:
+            task.cancel()
+        await asyncio.gather(*tasks, return_exceptions=True)
+        for backend in racers.values():
+            await backend.shutdown()
+        assert await _lock_holder(server) is None

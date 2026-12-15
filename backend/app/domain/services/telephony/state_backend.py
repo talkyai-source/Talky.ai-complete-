@@ -834,6 +834,19 @@ class RedisBackedStateBackend:
         self._is_owner: bool = True
         self._ownership_decided: bool = False
         self._ownership_loss_drained: bool = False
+        # Called (no arguments) after each ownership loss has been handled;
+        # the standby loop (app/core/telephony_standby.py) registers one.
+        self._ownership_loss_callbacks: list[Any] = []
+
+    def add_ownership_loss_callback(self, callback: Any) -> None:
+        self._ownership_loss_callbacks.append(callback)
+
+    def _notify_ownership_loss(self) -> None:
+        for callback in list(self._ownership_loss_callbacks):
+            try:
+                callback()
+            except Exception as exc:  # a listener must never break the fence
+                logger.warning("telephony ownership-loss callback failed: %s", exc)
 
     # ── Fire-and-forget helper ──────────────────────────────────────
 
@@ -1408,6 +1421,7 @@ class RedisBackedStateBackend:
 
         self._is_owner = False
         if self._ownership_loss_drained:
+            self._notify_ownership_loss()
             return
         self._ownership_loss_drained = True
         logger.critical(
@@ -1537,6 +1551,7 @@ class RedisBackedStateBackend:
                 if not task.done():
                     task.cancel()
             await asyncio.gather(*operations, return_exceptions=True)
+        self._notify_ownership_loss()
 
     async def shutdown(self) -> None:
         """Graceful shutdown with an ordered durable-ledger handoff.
@@ -1576,6 +1591,9 @@ class RedisBackedStateBackend:
             self._HEARTBEAT_TTL_S,
         )
         self._ownership_decided = True
+        if self._is_owner:
+            # Owner again after a loss: a later loss must drain again.
+            self._ownership_loss_drained = False
         return self._is_owner
 
     async def acquire_telephony_ownership_strict(self) -> bool:
@@ -1583,8 +1601,17 @@ class RedisBackedStateBackend:
         acquire = getattr(self._registry, "try_acquire_ari_ownership_strict", None)
         if not callable(acquire):
             raise RuntimeError("Redis registry lacks strict ownership support")
-        self._is_owner = await acquire(self._HEARTBEAT_TTL_S)
+        try:
+            self._is_owner = await acquire(self._HEARTBEAT_TTL_S)
+        except Exception:
+            # The flag starts True; a first claim Redis never answered is not
+            # ownership. (A decided owner keeps its flag, as before.)
+            if not self._ownership_decided:
+                self._is_owner = False
+            raise
         self._ownership_decided = True
+        if self._is_owner:
+            self._ownership_loss_drained = False
         return self._is_owner
 
     @property
