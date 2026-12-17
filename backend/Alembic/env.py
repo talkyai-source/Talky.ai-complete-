@@ -88,6 +88,9 @@ def do_run_migrations(connection: Connection) -> None:
         # 34133 / 25510 with the bypass). Every canonical policy honours
         # app.bypass_rls; set it transaction-locally so migrations read the
         # whole table. DDL and constraint VALIDATE were never subject to RLS.
+        # Serialize online migrators before Alembic reads its version table.
+        # PostgreSQL releases this transaction lock on commit or rollback.
+        connection.exec_driver_sql("SELECT pg_advisory_xact_lock(72741009)")
         connection.exec_driver_sql("SET LOCAL app.bypass_rls = 'true'")
         context.run_migrations()
 
