@@ -1,0 +1,10 @@
+[Unit]
+Description=Daily cleanup of abandoned transfer parts
+
+[Timer]
+OnCalendar=daily
+RandomizedDelaySec=15min
+Persistent=true
+
+[Install]
+WantedBy=timers.target

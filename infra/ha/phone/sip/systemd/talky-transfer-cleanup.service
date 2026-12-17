@@ -1,0 +1,11 @@
+[Unit]
+Description=Expire abandoned transfer recording parts on the local SIP host
+
+[Service]
+Type=oneshot
+User=asterisk
+Group=asterisk
+ExecStart=/usr/bin/find /var/spool/asterisk/recording -maxdepth 1 -type f -name talky-xferrec-* -mmin +10080 -delete
+ProtectSystem=strict
+ReadWritePaths=/var/spool/asterisk/recording
+NoNewPrivileges=yes

@@ -1,0 +1,7 @@
+#!/bin/sh
+set -eu
+addr=${1:-${ACTIVE_ASTERISK_IP:-}}
+[ -n "$addr" ] || exit 1
+ip -o -4 addr show | awk -v wanted="$addr" '
+    { split($4, fields, "/"); if (fields[1] == wanted) found = 1 }
+    END { exit !found }'
