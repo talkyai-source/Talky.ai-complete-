@@ -25,7 +25,7 @@ change**: it keeps taking and placing calls exactly as before.
   DTLS. Strict source and heuristic learning are on.
 - **Refused.** Any address that is neither a carrier nor a SIP server gets 403,
   or no reply once pike sees it flood. REGISTER is refused from carriers and,
-  for now, from the SIP servers. Carriers' new requests other than INVITE and
+  unless registering through the edge, from SIP servers. New requests other than INVITE and
   OPTIONS get 405. Carrier traffic goes through the single-number canary's rate
   limits; the SIP servers are not rate-limited.
 
@@ -73,19 +73,76 @@ rendered, rewrites group 2 from the database, then runs
 `opensips-cli -x mi address_reload`. Until carrier rows exist, every call from
 outside is refused (the start-up check warns).
 
-## Added later (marked `EDGE-HOOK` in `opensips-edge.cfg`)
+## Line inventory and registration
 
-- `line-registration`: each line registered once, by the edge that holds the
-  public address: `uac_registrant`, `uac_auth` and `clusterer`, a registrant
-  table in the same db_text folder, a sharing tag that the keepalived notify
-  script makes active on the master only, the trunk passwords on the edge
-  servers (an owner decision), and the carriers' registrar addresses on the
-  allow-list.
-- `registration-through-the-edge`: where Asterisk registers the lines itself,
-  relay its REGISTER with the Contact rewritten to the public SIP address.
-- `trunk-identification`: the header that tells Asterisk which trunk a call
-  came in on.
-- TLS on 5061, only if a live trunk uses it.
+Use the OpenSIPS 3.4 db_text schema (address 5 and dispatcher 9). Install
+proto_bin, clusterer, uac_auth and uac_registrant. Restrict UDP 5566 to the
+other peer on the private interface. Both nodes start with the lines/1 tag
+in backup. The keepalived MASTER notification activates it. Confirm tag
+agreement after every restart and before admitting traffic. A partition
+or a restart without a keepalived transition needs operator verification.
+Do not assume VRRP alone fences an isolated master.
+
+In edge mode the private registrant table contains authentication material.
+Do not enable this mode on live hosts without approval. In asterisk mode
+the table contains only its schema. Render both the SIP and edge files
+with the same TELEPHONY_SIP_EDGE_REGISTRATION. Validate registration and
+deregistration on a spare line before use. The carrier source and exact
+assigned number select the trunk. Unknown or conflicting routes fail closed.
+
+See [transaction AVPs](https://docs.opensips.org/manual/3-4/modules/tm/),
+[media directions](https://docs.opensips.org/manual/3-4/modules/rtpengine/),
+[registration](https://docs.opensips.org/manual/3-4/modules/uac_registrant/)
+and [sharing tags](https://docs.opensips.org/manual/3-4/modules/clusterer/).
+Set the media source check on every offer and answer.
+
+## Provision the restricted inventory channel
+
+1. On both edges, seed `/etc/opensips/dbtext/` with the installed `version`
+   file, the rendered `dispatcher` and `address` files, and only the header
+   from the installed `registrant` table. Verify the 3.4 schema files are
+   available under `/usr/share/opensips/dbtext/opensips`. Give a dedicated
+   `talky-sync` account write access to the two replaceable tables and the
+   receipt. Use a root-owned, sticky, setgid directory with a private group
+   (mode 3770), tables owned by `talky-sync` with mode 0640, and root-owned
+   static files. Only OpenSIPS and the restricted writer need group access.
+   Do not let the writer modify the configuration, schema, or receiver.
+2. Install `receive_inventory.py` root-owned on each edge. Bind a dedicated SSH
+   listener to the private addresses on TCP 8888, including the moving address.
+   Permit only the two SIP nodes with pinned identities, disable interactive
+   login and forwarding, and force `/usr/bin/python3 -I /opt/talky-infra/bin/receive_inventory.py`
+   for this account. Restrict its management access to the local FIFO. The
+   accepted commands are `install-inventory`, `registration-state` and
+   `health-state`. Never expose the management API on the network.
+3. On each SIP node, create `/etc/talky/edge-sync.conf` for the `talky`
+   account. Pin both fixed addresses and both verified host identities for
+   the moving address on port 8888. Use a dedicated identity, batch mode,
+   `IdentitiesOnly yes` and a read-only `UserKnownHostsFile`. Test both
+   fixed addresses and the moving address. Never accept a new host silently.
+4. Install the SIP node's rendered `/etc/talky/sip.env` and a root-only
+   `/etc/talky/edge-inventory.env` for systemd. Supply `ENVIRONMENT=production`,
+   `DATABASE_URL` and the same connector encryption settings as the reconciler.
+   The reviewed `/etc/talky/carrier-sources.json` maps a lower-case SIP domain
+   to an array of signalling IPs, for example `{"sip.example.com":["192.0.2.55"]}`.
+   Keep that list consistent with the firewall. Audio networks are separate.
+5. On the active SIP node, first compare the reconciler's assignments to
+   the carrier list. Use `scripts/render_edge_inventory.py --output DIRECTORY
+   --carriers /etc/talky/carrier-sources.json` from the backend with its
+   Python environment and the two settings files loaded. The directory must
+   be private, mode 0700. Add `--check` to compare an existing copy. Never
+   print tables. The two source tables are confidential even during a dry run.
+6. Start the `talky-edge-inventory.timer` only after approving registration
+   policy. The active SIP node publishes to both peers. No receipt is valid
+   until both reloads on that host succeed. A failed reload restores the
+   previous files and attempts both reloads again. On failure, inspect both
+   hosts, withhold traffic, repair and repeat until both receipts agree.
+   Recheck the sharing tag and the reduced registration state on the master.
+
+The permissions table maps a source IP and an exact carrier account or
+verified DID to a trunk and the dialplan account. Internal extensions use
+their account digits. The edge discards an outside trunk header and derives
+both fields from that mapping. See the [permissions pattern rules](https://docs.opensips.org/manual/3-4/modules/permissions/)
+and [string transformations](https://docs.opensips.org/manual/3-4/script-tran/).
 
 ## Only provable with real servers and a spare line
 

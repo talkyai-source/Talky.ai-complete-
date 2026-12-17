@@ -91,6 +91,23 @@ done
 if ! grep -v '^[[:space:]]*#' "$OPENSIPS_CFG" | grep -Eq '^[[:space:]]*include_file[[:space:]]+"[^"]*/opensips-edge\.defs\.cfg"'; then
   fail "$OPENSIPS_CFG does not include opensips-edge.defs.cfg (the per-server sockets)"
 fi
+if ! has_code "$OPENSIPS_CFG" 'modparam("tm", "onreply_avp_mode", 1)'; then
+  fail "reply routes need transaction AVPs for late offers"
+fi
+if ! awk '
+  /^[[:space:]]*#/ { next }
+  /rtpengine_(offer|answer)\(/ {
+    if ($0 !~ / strict-source"/) bad=1
+    if ($0 ~ /rtpengine_offer\(/) {
+      if ($0 ~ /in-iface=pub out-iface=priv /) inbound++
+      else if ($0 ~ /in-iface=priv out-iface=pub /) outbound++
+      else bad=1
+    } else answers++
+  }
+  END { exit (bad || !inbound || !outbound || !answers) }
+' "$OPENSIPS_CFG"; then
+  fail "check the media interface pair and strict-source on every offer and answer"
+fi
 for forced in 'RTP/SAVP' 'DTLS=passive' 'DTLS=active'; do
   if has_code "$OPENSIPS_CFG" "$forced"; then
     fail "$OPENSIPS_CFG asks rtpengine for $forced: the edge relays plain RTP and must not force SRTP or DTLS"
@@ -201,7 +218,7 @@ report=$(awk "$AWK_IP"'
     if (n != 2 || !("pub" in iface) || !("priv" in iface)) { print "interface must name exactly pub and priv, found: " seen["interface"]; exit 1 }
     if (!ipv4(iface["pub"]) || loopback(iface["pub"]) || private_net(iface["pub"])) { print "the pub interface " iface["pub"] " is not a public address"; exit 1 }
     if (!ipv4(iface["priv"]) || !private_net(iface["priv"])) { print "the priv interface " iface["priv"] " is not a private address"; exit 1 }
-    if (seen["strict-source"] != "true") { print "strict-source must be true"; exit 1 }
+    if ("strict-source" in seen) { print "strict-source belongs on media commands"; exit 1 }
     if (seen["endpoint-learning"] != "heuristic") { print "endpoint-learning must be heuristic"; exit 1 }
     if (seen["listen-ng"] !~ /^127\.0\.0\.1:[0-9]+$/) { print "listen-ng must be on 127.0.0.1 (only the local OpenSIPS controls rtpengine)"; exit 1 }
     if (seen["port-min"] !~ /^[0-9]+$/ || seen["port-max"] !~ /^[0-9]+$/ || seen["port-min"] + 0 >= seen["port-max"] + 0) { print "port-min and port-max must be a range"; exit 1 }

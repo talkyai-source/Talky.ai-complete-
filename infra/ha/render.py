@@ -123,6 +123,9 @@ def node_values(inventory: dict[str, str], node: str) -> dict[str, str]:
     result = dict(inventory)
     result["NODE_NAME"] = node
     result["PEER_NAME"] = peer
+    if node in {"edge1", "edge2"}:
+        result["EDGE_NODE_ID"] = node[-1]
+        result["EDGE_PEER_ID"] = peer[-1]
     for target, source in sources.items():
         if source not in inventory:
             raise RenderError(f"node {node}: the inventory has no {source}")

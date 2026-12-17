@@ -19,13 +19,27 @@ socket = tcp:${EDGE_PRIVATE_VIP}:5060
 socket = tcp:${NODE_PRIVATE_IP}:5060
 modparam("dispatcher", "ds_probing_sock", "tcp:${NODE_PRIVATE_IP}:5060")
 
+socket = bin:${NODE_PRIVATE_IP}:5566
+modparam("clusterer", "my_node_id", ${EDGE_NODE_ID})
+modparam("clusterer", "my_node_info", "cluster_id=1,url=bin:${NODE_PRIVATE_IP}:5566")
+modparam("clusterer", "neighbor_node_info", "cluster_id=1,node_id=${EDGE_PEER_ID},url=bin:${PEER_PRIVATE_IP}:5566")
+
+route[EDGE_REGISTER_THROUGH] {
+    if ("${TELEPHONY_SIP_EDGE_REGISTRATION}" != "asterisk") {
+        return(-1);
+    }
+    remove_hf("Contact");
+    append_hf("Contact: <sip:$$tU@${PUBLIC_SIP_IP}:5060>\r\n");
+    return(1);
+}
+
 # The send socket for each direction, called by the routes of opensips.cfg.
 route[EDGE_SEND_PRIVATE] {
-    force_send_socket(tcp:${EDGE_PRIVATE_VIP}:5060);
+    force_send_socket("tcp:${EDGE_PRIVATE_VIP}:5060");
 }
 route[EDGE_SEND_PUBLIC_UDP] {
-    force_send_socket(udp:${PUBLIC_SIP_IP}:5060);
+    force_send_socket("udp:${PUBLIC_SIP_IP}:5060");
 }
 route[EDGE_SEND_PUBLIC_TCP] {
-    force_send_socket(tcp:${PUBLIC_SIP_IP}:5060);
+    force_send_socket("tcp:${PUBLIC_SIP_IP}:5060");
 }

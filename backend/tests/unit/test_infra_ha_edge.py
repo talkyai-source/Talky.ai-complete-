@@ -102,6 +102,8 @@ def _swap_edges(text: str, inventory: dict[str, str]) -> str:
         one, two = inventory[f"EDGE1_{kind}_IP"], inventory[f"EDGE2_{kind}_IP"]
         pairs[one], pairs[two] = two, one
     pattern = re.compile(r"(?<![\w.])(" + "|".join(re.escape(key) for key in pairs) + r")(?!\w)")
+    text = text.replace('"my_node_id", 1)', '"my_node_id", 2)')
+    text = text.replace('node_id=2,', 'node_id=1,')
     return pattern.sub(lambda match: pairs[match.group(1)], text)
 
 
@@ -119,7 +121,7 @@ class RenderTests(unittest.TestCase):
         inventory = _inventory()
         # template -> how many lines must differ between the two edges
         expected_differences = {
-            "opensips-edge.defs.cfg.tmpl": 3,  # title, own-address socket, probing socket
+            "opensips-edge.defs.cfg.tmpl": 7,  # name, SIP and cluster sockets, probing and cluster parameters
             "dispatcher.list.tmpl": 0,
             "address.list.tmpl": 0,
             "rtpengine-edge.conf.tmpl": 2,  # title, interface line
@@ -145,8 +147,9 @@ class RenderTests(unittest.TestCase):
                 self.assertIn(f"socket = tcp:{values['NODE_PRIVATE_IP']}:5060", code)
                 self.assertNotIn(f"socket = udp:{inventory['EDGE_PRIVATE_VIP']}:5060", code, "private side is TCP only")
                 self.assertIn(f'modparam("dispatcher", "ds_probing_sock", "tcp:{values["NODE_PRIVATE_IP"]}:5060")', code)
-                self.assertIn(f"    force_send_socket(tcp:{inventory['EDGE_PRIVATE_VIP']}:5060);", code)
-                self.assertNotIn("$", "\n".join(code), "the defs file holds no program variable")
+                self.assertIn(f"    force_send_socket(\"tcp:{inventory['EDGE_PRIVATE_VIP']}:5060\");", code)
+                self.assertEqual([line.strip() for line in code if "$" in line],
+                                 [f'append_hf("Contact: <sip:$tU@{inventory["PUBLIC_SIP_IP"]}:5060>\\r\\n");'])
 
     def test_dispatcher_has_one_destination_the_active_asterisk_over_tcp(self) -> None:
         inventory = _inventory()
@@ -174,7 +177,7 @@ class RenderTests(unittest.TestCase):
                 self.assertEqual(keys["interface"], f"pub/{values['NODE_PUBLIC_IP']};priv/{values['NODE_PRIVATE_IP']}")
                 self.assertNotIn(inventory["PUBLIC_SIP_IP"], out, "audio uses the edge's own public address")
                 self.assertFalse([key for key in keys if "srtp" in key or "dtls" in key], keys)
-                self.assertEqual(keys["strict-source"], "true")
+                self.assertNotIn("strict-source", keys)
                 self.assertEqual(keys["endpoint-learning"], "heuristic")
                 self.assertEqual(keys["listen-ng"], "127.0.0.1:2223")
                 self.assertEqual(keys["port-min"], fragment["EDGE_RTP_MIN_PORT"])
@@ -240,13 +243,17 @@ class StaticConfigTests(unittest.TestCase):
             with self.subTest(line=line):
                 self.assertIn(line, self.code)
 
-    def test_registration_hooks_are_marked_and_not_active(self) -> None:
+    def test_registration_and_mapping_are_guarded(self) -> None:
         self.assertIn("# EDGE-HOOK: line-registration\n", self.text)
         self.assertIn("# EDGE-HOOK: registration-through-the-edge\n", self.text)
         self.assertIn("# EDGE-HOOK: trunk-identification\n", self.text)
-        self.assertIn('#loadmodule "uac_registrant.so"', self.text)
-        self.assertNotIn("uac_registrant", self.code)
-        self.assertNotIn("X-Talky-Trunk-Id:", self.code, "identification is stamped by a later step")
+        self.assertIn('loadmodule "uac_registrant.so"', self.code)
+        self.assertIn('modparam("clusterer", "sharing_tag", "lines/1=backup")', self.code)
+        self.assertIn('check_source_address(2, $avp(edge_line), "$rU")', self.code)
+        self.assertIn('$rU = $(avp(edge_line){s.select,1,@});', self.code)
+        self.assertIn('^carrier-[0-9a-f-]{36}@[0-9]{1,64}$', self.code)
+        self.assertLess(self.code.index('remove_hf("X-Talky-Trunk-Id")'),
+                        self.code.index('append_hf("X-Talky-Trunk-Id:'))
         self.assertIn('remove_hf("X-Talky-Trunk-Id");', self.code, "a carrier cannot bring its own")
 
     def test_admission_is_by_the_allow_list(self) -> None:
@@ -272,8 +279,11 @@ class StaticConfigTests(unittest.TestCase):
                 self.assertIn("RTP/AVP", flags)
                 self.assertIn("strict-source", flags)
                 self.assertIn("ICE=remove", flags)
-        self.assertIn("direction=pub direction=priv", self.code)
-        self.assertIn("direction=priv direction=pub", self.code)
+        self.assertIn('modparam("tm", "onreply_avp_mode", 1)', self.code)
+        self.assertIn('is_myself("$rd")', self.code)
+        self.assertNotIn("direction=", self.code)
+        self.assertIn("in-iface=pub out-iface=priv", self.code)
+        self.assertIn("in-iface=priv out-iface=pub", self.code)
         for line in ("create_dialog()", "topology_hiding()", "topology_hiding_match()", 'remove_hf("Contact");'):
             with self.subTest(line=line):
                 self.assertIn(line, self.code)
@@ -465,6 +475,20 @@ class StartupCheckTests(unittest.TestCase):
                 errors = [line for line in result.stderr.splitlines() if line.startswith("[ERROR]")]
                 self.assertEqual(len(errors), 1, result.stderr)
                 self.assertIn(message, errors[0])
+
+    def test_media_contract_is_checked_before_startup(self) -> None:
+        server = self._install()
+        for old, new, message in (
+            ("strict-source", "other", "strict-source"),
+            ("in-iface=pub", "direction=pub", "media interface"),
+            ("onreply_avp_mode", "other_mode", "transaction AVPs"),
+        ):
+            with self.subTest(old=old):
+                shutil.copyfile(STATIC_CFG, server / "opensips.cfg")
+                self._edit(server / "opensips.cfg", old, new)
+                result = self._run(server)
+                self.assertEqual(result.returncode, 1)
+                self.assertIn(message, result.stderr)
 
     def test_fails_when_the_table_header_differs_from_the_installed_opensips(self) -> None:
         server = self._install()

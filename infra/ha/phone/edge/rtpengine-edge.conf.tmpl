@@ -17,9 +17,8 @@ port-min = ${EDGE_RTP_MIN_PORT}
 port-max = ${EDGE_RTP_MAX_PORT}
 
 # Media security (CVE-2025-53399): accept a stream only from the address the
-# call signalled, and learn endpoints heuristically. OpenSIPS also passes
+# call signalled, and learn endpoints heuristically. OpenSIPS passes
 # strict-source with every offer and answer.
-strict-source = true
 endpoint-learning = heuristic
 
 timeout = 60
