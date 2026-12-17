@@ -78,6 +78,11 @@ def parse_target_time(value: str) -> datetime:
         parsed = datetime.fromisoformat(value.strip())
     except ValueError as exc:
         raise RecoveryError("target time must be ISO 8601 with a UTC offset") from exc
+    return _target_utc(parsed)
+
+
+def _target_utc(parsed: datetime) -> datetime:
+    """Preserve the selected instant for both CLI and direct callers."""
     if parsed.tzinfo is None or parsed.utcoffset() is None:
         raise RecoveryError("target time must include a UTC offset (for example +00:00 or Z)")
     return parsed.astimezone(timezone.utc)
@@ -88,7 +93,8 @@ def render_recovery_conf(archive_dir: str | Path, platform: str, target_time: da
     lines = ["", "# talklee pitr restore",
              "restore_command = " + conf_quote(restore_command(archive_dir, platform))]
     if target_time is not None:
-        lines.append("recovery_target_time = " + conf_quote(target_time.strftime("%Y-%m-%d %H:%M:%S.%f+00")))
+        utc = _target_utc(target_time)
+        lines.append("recovery_target_time = " + conf_quote(utc.strftime("%Y-%m-%d %H:%M:%S.%f+00")))
     lines += ["recovery_target_action = 'promote'",
               # A restored copy must never archive into the production archive.
               "archive_mode = off", "listen_addresses = '127.0.0.1'"]
@@ -329,7 +335,7 @@ def restore(pg: recovery.Postgres, base: Path, archive_dir: Path, target: Path, 
     extract_seconds = round(time.monotonic() - began, 3)
     result = {"operation": "pitr_restore", "status": "prepared", "started_at": started_at,
               "mode": "target_time" if target_time else "latest",
-              "target_time": target_time.isoformat() if target_time else None,
+              "target_time": _target_utc(target_time).isoformat() if target_time else None,
               "base_backup_sha256": base_receipt["files"]["base.tar.gz"]["sha256"],
               "base_backup_start_lsn": base_receipt["start_lsn"], "port": port,
               "extract_seconds": extract_seconds, "recovery_seconds": None, "started": False}
