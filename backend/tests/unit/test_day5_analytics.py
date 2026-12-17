@@ -14,7 +14,7 @@ import pytest
 from app.api.v1.endpoints import analytics
 from app.api.v1.endpoints.auth import profile
 from app.domain.models.dialer_job import CallOutcome as DialerOutcome
-from app.domain.services import call_outcomes
+from app.domain.services import call_outcomes, reporting_time
 from app.domain.services.call_status import CallOutcome
 
 TENANT = "aabbccdd-1234-4abc-8def-0123456789ab"
@@ -95,6 +95,17 @@ def _call(when, outcome="answered", tenant=TENANT, direction="outbound", is_test
 def mount(monkeypatch):
     monkeypatch.setattr(analytics, "_utc_now", lambda: NOW)
 
+    class ReportingClock(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            instant = analytics._utc_now()
+            if tz is None:
+                return instant.astimezone().replace(tzinfo=None)
+            return instant.astimezone(tz)
+
+    # The calendar path reads its own clock when the request omits both dates.
+    monkeypatch.setattr(reporting_time, "datetime", ReportingClock)
+
     def build(calls, rules=None):
         db = _DB(calls, rules)
         app = FastAPI()
@@ -148,10 +159,15 @@ def test_unlisted_dialer_outcomes_are_other_today():
 ])
 async def test_daily_rows_and_summary_add_up(mount, query, days):
     calls = [c for d in ("2026-11-10", "2026-11-11", "2026-11-16") for c in _mixed_calls(d)]
-    client, _ = mount(calls)
+    client, db = mount(calls)
     async with client:
         body = (await client.get("/api/v1/analytics/calls" + query)).json()
     assert body["series"], body
+    (filters,) = db.calls_statements()
+    lo = next(v for op, c, v in filters if op == "gte" and c == "created_at")
+    hi = next(v for op, c, v in filters if op == "lt" and c == "created_at")
+    assert hi - lo == timedelta(days=days)
+    assert len(body["series"]) == (1 if days == 1 else 3)
     for row in body["series"]:
         assert row["answered"] + row["failed"] + row["other"] == row["total_calls"], row
         assert row["other"] == len(IN_BETWEEN), row
@@ -170,6 +186,8 @@ async def test_undated_default_is_still_31_dates(mount):
     lo = next(v for op, c, v in filters if op == "gte")
     hi = next(v for op, c, v in filters if op == "lt")
     assert hi - lo == timedelta(days=31)
+    assert lo == datetime(2026, 10, 18, tzinfo=UTC)
+    assert hi == datetime(2026, 11, 18, tzinfo=UTC)
 
 
 # ---------------------------------------------------------------- D5-7
