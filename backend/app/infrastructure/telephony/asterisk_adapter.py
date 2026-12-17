@@ -1715,7 +1715,9 @@ class AsteriskAdapter(CallControlAdapter):
 
         entry.cached_at = now
         if variable == "UNICASTRTP_LOCAL_ADDRESS":
-            entry.remote_ip = str(value or "127.0.0.1")
+            from app.infrastructure.telephony.ari_backend_rebind import media_address
+
+            entry.remote_ip = media_address(value, self._gateway_rtp_ip, required=False)
         elif variable == "UNICASTRTP_LOCAL_PORT":
             try:
                 entry.remote_port = int(value)
@@ -1791,7 +1793,9 @@ class AsteriskAdapter(CallControlAdapter):
             f"/channels/{channel_id}/variable",
             params={"variable": "UNICASTRTP_LOCAL_ADDRESS"},
         )
-        remote_ip = str(addr_var.get("value", "") or "127.0.0.1")
+        from app.infrastructure.telephony.ari_backend_rebind import media_address
+
+        remote_ip = media_address(addr_var.get("value"), self._gateway_rtp_ip)
 
         remote_port = 0
         for attempt in range(6):
@@ -1855,6 +1859,9 @@ class AsteriskAdapter(CallControlAdapter):
                         heartbeat=20,
                         timeout=aiohttp.ClientWSTimeout(ws_close=5),
                     ) as ws:
+                        from app.infrastructure.telephony.ari_backend_rebind import rebind_on_connect
+
+                        await rebind_on_connect(self)
                         _reconnect_attempts = 0
                         logger.info("AsteriskAdapter: ARI WS connected")
                         async for msg in ws:
