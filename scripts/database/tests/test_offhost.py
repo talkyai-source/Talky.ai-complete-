@@ -135,6 +135,17 @@ def test_missing_required_documents_are_reported_while_database_remains_restorab
     assert (restored / "database.dump").read_bytes() == dump.read_bytes()
 
 
+def test_database_pair_without_local_recordings(mod, fixture, tmp_path):
+    result = publish(mod, fixture, recordings=None)
+    assert result["status"] == "remote_verified"
+    assert result["recording_files"] == 0
+    restored = tmp_path / "recovered"
+    bundle = fixture[0]["destination"] / fixture[0]["dump"].stem
+    mod.restore_payload(bundle, restored, fixture[0]["passphrase_file"])
+    assert (restored / "database.dump").read_bytes() == fixture[0]["dump"].read_bytes()
+    assert not (restored / "recordings").exists()
+
+
 def test_database_and_all_recordings_share_one_encrypted_payload(mod, fixture, tmp_path):
     result = publish(mod, fixture)
     bundle = fixture[0]["destination"] / fixture[0]["dump"].stem

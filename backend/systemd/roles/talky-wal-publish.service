@@ -1,0 +1,14 @@
+[Unit]
+Description=Publish and verify archived PostgreSQL WAL
+After=network-online.target
+OnFailure=talky-notify@%n.service
+
+[Service]
+Type=oneshot
+Environment=PG_WAL_ARCHIVE_DIR=/var/lib/postgresql/wal-archive
+EnvironmentFile=/etc/talky/db-backup.env
+UMask=0077
+StateDirectory=talky-wal-publish
+StateDirectoryMode=0700
+ExecStart=/usr/bin/python3 /opt/talky/scripts/database/wal_offhost.py ship --archive ${PG_WAL_ARCHIVE_DIR} --state /var/lib/talky-wal-publish
+TimeoutStartSec=20min

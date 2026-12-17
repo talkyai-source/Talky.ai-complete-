@@ -98,7 +98,38 @@ def _new_archive(output):
         os.link(private, output)
 
 
-def capture(lines, root: Path, output: Path, database_hash: str):
+def object_reader():
+    """Read only the encrypted bytes referenced in the verified dump."""
+    try:
+        import boto3
+        from botocore.config import Config
+
+        client = boto3.client(
+            "s3", endpoint_url=os.getenv("S3_ENDPOINT_URL") or None,
+            region_name=os.getenv("S3_REGION", "us-east-1"),
+            aws_access_key_id=os.environ["S3_ACCESS_KEY_ID"],
+            aws_secret_access_key=os.environ["S3_SECRET_ACCESS_KEY"],
+            config=Config(connect_timeout=3, read_timeout=10, retries={"total_max_attempts": 2}),
+        )
+        bucket = os.environ["S3_BUCKET_NAME"]
+    except Exception as exc:
+        raise RecoveryError("document backup storage unavailable") from exc
+
+    def read(name, limit):
+        try:
+            remote_name = "number-requests/" + name
+            stream = client.get_object(Bucket=bucket, Key=remote_name)["Body"]
+            try:
+                return stream.read(limit)
+            finally:
+                stream.close()
+        except Exception as exc:
+            raise RecoveryError("could not read encrypted document") from exc
+
+    return read
+
+
+def capture(lines, root: Path, output: Path, database_hash: str, *, read_object=None):
     if not re.fullmatch("[0-9a-f]{64}", database_hash):
         raise RecoveryError("database checksum is invalid")
     seen = set()
@@ -106,14 +137,17 @@ def capture(lines, root: Path, output: Path, database_hash: str):
         _add(archive, STAMP, database_hash.encode("ascii"))
         for key, length in archived_rows(lines):
             path = root / key
-            if key in seen or any(p.is_symlink() for p in (path, *path.parents)):
+            if key in seen or (read_object is None and any(p.is_symlink() for p in (path, *path.parents))):
                 raise RecoveryError("document reference is duplicated or points to a symbolic link")
             seen.add(key)
-            with path.open("rb") as source:
-                info = os.fstat(source.fileno())
-                if not stat.S_ISREG(info.st_mode) or info.st_size != length:
-                    raise RecoveryError("stored document length differs from dump")
-                data = source.read(length + 1)
+            if read_object is None:
+                with path.open("rb") as source:
+                    info = os.fstat(source.fileno())
+                    if not stat.S_ISREG(info.st_mode) or info.st_size != length:
+                        raise RecoveryError("stored document length differs from dump")
+                    data = source.read(length + 1)
+            else:
+                data = read_object(key, length + 1)
             if len(data) != length or not data.startswith(b"TNR1"):
                 raise RecoveryError("stored file is not complete document ciphertext")
             _add(archive, key, data)
@@ -180,7 +214,11 @@ def main():
     args = parser.parse_args()
     try:
         if args.command == "capture":
-            count = capture(sys.stdin.buffer, args.root, args.output, args.database_sha256)
+            mode = os.getenv("NUMBER_REQUEST_DOCUMENTS_BACKEND", "local").strip().lower()
+            if mode not in {"local", "s3"}:
+                raise RecoveryError("unsupported document source")
+            count = capture(sys.stdin.buffer, args.root, args.output, args.database_sha256,
+                            read_object=object_reader() if mode == "s3" else None)
         else:
             count = restore(args.archive, args.dump, args.destination)
         print(f"number request document {args.command}: ok files={count}")

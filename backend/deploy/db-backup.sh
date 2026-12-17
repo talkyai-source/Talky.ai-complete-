@@ -45,6 +45,24 @@ if [[ -z "${TALKY_BACKUP_PRINCIPAL_ID:-}" ]]; then
     exit 1
 fi
 
+mode="${TALKY_PG_MODE:-docker}"
+offhost_args=()
+case "$mode" in
+    docker) restore_cmd=(docker exec -i "$CONTAINER" pg_restore) ;;
+    host)
+        guard_rc=0
+        bash "$script_dir/patroni_role_guard.sh" || guard_rc=$?
+        if [[ "$guard_rc" == 1 ]]; then
+            echo "db-backup: skipped on the other Patroni role"
+            exit 0
+        fi
+        [[ "$guard_rc" == 0 ]] || exit 2
+        restore_cmd=(pg_restore)
+        offhost_args=(--database-only)
+        ;;
+    *) echo "DB-BACKUP CRITICAL: unsupported TALKY_PG_MODE" >&2; exit 2 ;;
+esac
+
 install -d -m 0700 "${backup_dir}"
 stamp="$(date -u +%Y%m%dT%H%M%SZ)"
 dump="${backup_dir}/talky-${stamp}.dump"
@@ -74,9 +92,13 @@ python3 "${script_dir}/backup_snapshot.py" \
     --container "$CONTAINER" --user "$DB_USER" --database "$DB_NAME" \
     > "${partial}"
 test -s "${partial}"
+if [[ "$mode" == host ]]; then
+    # A role change during the snapshot must never publish a partial night.
+    bash "$script_dir/patroni_role_guard.sh"
+fi
 
 # --- verify: it is a restorable archive WITH data ----------------------------
-listing="$(docker exec -i "$CONTAINER" pg_restore --list < "${partial}")"
+listing="$("${restore_cmd[@]}" --list < "${partial}")"
 table_data="$(printf '%s\n' "$listing" | grep -c 'TABLE DATA' || true)"
 if [[ "$table_data" -lt "$min_table_data" ]]; then
     echo "DB-BACKUP CRITICAL: only ${table_data} TABLE DATA entries (< ${min_table_data}) — schema-only dump? (RLS bypass missing)" >&2
@@ -97,7 +119,7 @@ probe_limit_s="${TALKY_BACKUP_ROW_CHECK_TIMEOUT_S:-1800}"
 probe_limit=()
 if command -v timeout >/dev/null 2>&1; then probe_limit=(timeout -k 5 "$probe_limit_s"); fi
 probe_rc=0
-probe_out="$(${probe_limit[@]+"${probe_limit[@]}"} docker exec -i "$CONTAINER" pg_restore --data-only --schema=public --table=calls --file=- < "${partial}" \
+probe_out="$(${probe_limit[@]+"${probe_limit[@]}"} "${restore_cmd[@]}" --data-only --schema=public --table=calls --file=- < "${partial}" \
     | awk '/^COPY public\.calls /{seen=1; inside=1; next} inside && $0 == "\\." {inside=0; next} inside {n++} END {print (seen ? "seen" : "none"), n+0}')" || probe_rc=$?
 call_rows="unknown"
 if [[ "$probe_rc" -eq 0 && "$probe_out" =~ ^seen\ ([0-9]+)$ ]]; then
@@ -147,7 +169,7 @@ capture_request_documents() (
     trap 'rm -f -- "${work}/files.tar"; rmdir -- "$work"' EXIT
     trap 'exit 130' INT
     trap 'exit 143' TERM HUP
-    docker exec -i "$CONTAINER" pg_restore --data-only --schema=public --table=telephony_number_request_documents --file=- < "$dump" \
+    "${restore_cmd[@]}" --data-only --schema=public --table=telephony_number_request_documents --file=- < "$dump" \
         | python3 "${script_dir}/../../scripts/database/number_request_backup.py" capture \
             --database-sha256 "$digest" --root "${NUMBER_REQUEST_DOCUMENTS_DIR:-./number_request_documents}" \
             --output "${work}/files.tar" || exit 1
@@ -171,7 +193,7 @@ offhost_failed=0
 if [[ -n "${TALKY_OFFHOST_ROOT:-}" ]]; then
     # A refused/unavailable mount must not skip the shrink check: remember it
     # and exit non-zero at the end (the local dump is safe).
-    python3 "${script_dir}/../../scripts/database/offhost.py" publish --dump "${dump}" || offhost_failed=1
+    python3 "${script_dir}/../../scripts/database/offhost.py" publish --dump "${dump}" "${offhost_args[@]}" || offhost_failed=1
 fi
 # An encrypted copy on the owner's FTP server (TLS required), proved to decrypt
 # to this dump and size-checked on the server before local retention runs.
@@ -187,7 +209,7 @@ if [[ -n "${TALKY_FTP_BACKUP_URL:-}" ]]; then
     # database copy; a failure is remembered and fails the unit at the end, it
     # never prevents or undoes the database upload. Skipped when the database
     # publish failed: it needs the same login.
-    elif [[ "${TALKY_OFFSITE_FTP_RECORDINGS:-}" == "1" ]]; then
+    elif [[ "$mode" == docker && "${TALKY_OFFSITE_FTP_RECORDINGS:-}" == "1" ]]; then
         python3 "${script_dir}/../../scripts/database/offsite_ftp.py" sync-recordings || recordings_failed=1
     fi
 fi
