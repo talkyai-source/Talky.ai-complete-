@@ -28,10 +28,10 @@ from app.core.jwt_security import JWTValidationError, decode_and_validate_token
 from app.infrastructure.assistant.agent import assistant_graph, AgentState
 from app.infrastructure.assistant.model_config import get_tenant_assistant_model
 from app.infrastructure.assistant.proposals import (
-    store_proposal,
+    async_store_proposal as store_proposal,
     get_proposal,
-    pop_proposal,
-    clear_proposal,
+    async_pop_proposal as pop_proposal,
+    async_clear_proposal as clear_proposal,
 )
 
 from app.services.action_execution import find_owned_action_receipt, public_action_receipt
@@ -660,7 +660,7 @@ async def assistant_chat(
                                 await manager.send_json(connection_id, {
                                     "type": "assistant_typing", "content": False
                                 })
-                                proposal = store_proposal(
+                                proposal = await store_proposal(
                                     tool=ev.get("tool", ""),
                                     args=ev.get("args") or {},
                                     result=ev.get("result") or {},
@@ -733,7 +733,7 @@ async def assistant_chat(
                 # cannot double-insert. On dispatch failure the proposal is gone —
                 # the user re-asks, same as a restart.
                 proposal = (
-                    pop_proposal(proposal_id, tenant_id, user_id)
+                    await pop_proposal(proposal_id, tenant_id, user_id)
                     if isinstance(proposal_id, str)
                     else None
                 )
@@ -781,7 +781,7 @@ async def assistant_chat(
             elif data.get("type") == "reject_proposal":
                 proposal_id = data.get("proposal_id")
                 if isinstance(proposal_id, str):
-                    clear_proposal(proposal_id, tenant_id, user_id)
+                    await clear_proposal(proposal_id, tenant_id, user_id)
                 await manager.send_json(connection_id, {
                     "type": "proposal_result",
                     "proposal_id": proposal_id,

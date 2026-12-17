@@ -70,10 +70,10 @@ from app.core.security.assistant_runtime import (
 from app.domain.models.conversation import AudioChunk
 from app.infrastructure.assistant.model_config import get_tenant_assistant_model
 from app.infrastructure.assistant.proposals import (
-    clear_proposal,
+    async_clear_proposal as clear_proposal,
     get_proposal,
-    pop_proposal,
-    store_proposal,
+    async_pop_proposal as pop_proposal,
+    async_store_proposal as store_proposal,
 )
 
 logger = logging.getLogger(__name__)
@@ -571,7 +571,7 @@ async def _run_voice_session_body(*, websocket, session_id, tenant_id, user_id,
                             current_msg_id = None
                             buf = []
                         await send_json({"type": "assistant_typing", "content": False})
-                        proposal = store_proposal(
+                        proposal = await store_proposal(
                             tool=ev.get("tool", ""),
                             args=ev.get("args") or {},
                             result=ev.get("result") or {},
@@ -684,7 +684,7 @@ async def _run_voice_session_body(*, websocket, session_id, tenant_id, user_id,
         # Atomic consume (Case 4): pop so two concurrent applies of the same
         # proposal can't both dispatch and double-create.
         proposal = (
-            pop_proposal(proposal_id, tenant_id, user_id)
+            await pop_proposal(proposal_id, tenant_id, user_id)
             if isinstance(proposal_id, str)
             else None
         )
@@ -774,7 +774,7 @@ async def _run_voice_session_body(*, websocket, session_id, tenant_id, user_id,
             elif mtype == "reject_proposal":
                 pid = data.get("proposal_id")
                 if isinstance(pid, str):
-                    clear_proposal(pid, tenant_id, user_id)
+                    await clear_proposal(pid, tenant_id, user_id)
                 await send_json({"type": "proposal_result", "proposal_id": pid, "applied": False})
             elif mtype == "end":
                 break
