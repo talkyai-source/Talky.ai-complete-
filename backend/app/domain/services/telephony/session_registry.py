@@ -118,6 +118,17 @@ class SessionRegistry:
     def __init__(self, redis_client: Any, incarnation_id: str):
         self._redis = redis_client
         self._pod_id = incarnation_id
+        self._ari_id = incarnation_id
+
+    def retire_ledger_incarnation(self) -> None:
+        """Leave pre-fence media to normal orphan recovery after heartbeat expiry.
+
+        Match the owner lock by the stable process id throughout. Never renew
+        the old ledger heartbeat, which could make a dropped call look live.
+        """
+        from uuid import uuid4
+
+        self._pod_id = f"{self._ari_id}:{uuid4().hex}"
 
     @property
     def pod_id(self) -> str:
@@ -525,7 +536,7 @@ class SessionRegistry:
         try:
             won = await self._redis.set(
                 _ARI_OWNER_KEY,
-                self._pod_id,
+                self._ari_id,
                 nx=True,
                 ex=ttl_seconds,
             )
@@ -533,11 +544,11 @@ class SessionRegistry:
                 return True
             # Someone holds it — True only if it's us (idempotent re-acquire).
             current = _decode(await self._redis.get(_ARI_OWNER_KEY))
-            return current == self._pod_id
+            return current == self._ari_id
         except Exception as exc:
             logger.warning(
                 "session_registry.ari_acquire_failed pod=%s err=%s — failing open",
-                self._pod_id,
+                self._ari_id,
                 exc,
             )
             return True
@@ -548,14 +559,22 @@ class SessionRegistry:
             raise RuntimeError("Redis client is unavailable")
         won = await self._redis.set(
             _ARI_OWNER_KEY,
-            self._pod_id,
+            self._ari_id,
             nx=True,
             ex=ttl_seconds,
         )
         if won:
             return True
         current = _decode(await self._redis.get(_ARI_OWNER_KEY))
-        return current == self._pod_id
+        if current != self._ari_id:
+            return False
+        from app.core.telephony_standby import retry_forever_enabled
+
+        # A retry may find the lease from before a partition with less time
+        # left than one heartbeat. Refresh it with the compare-and-expire Lua.
+        if retry_forever_enabled():
+            return await self.renew_ari_ownership_strict(ttl_seconds)
+        return True
 
     async def renew_ari_ownership(self, ttl_seconds: int) -> bool:
         """Extend the owner-lock TTL, but only while we still own it.
@@ -569,12 +588,12 @@ class SessionRegistry:
                 _RENEW_OWNER_LUA,
                 1,
                 _ARI_OWNER_KEY,
-                self._pod_id,
+                self._ari_id,
                 str(ttl_seconds),
             )
             return bool(res)
         except Exception as exc:
-            logger.debug("session_registry.ari_renew_failed pod=%s err=%s", self._pod_id, exc)
+            logger.debug("session_registry.ari_renew_failed pod=%s err=%s", self._ari_id, exc)
             return True
 
     async def renew_ari_ownership_strict(self, ttl_seconds: int) -> bool:
@@ -589,7 +608,7 @@ class SessionRegistry:
             _RENEW_OWNER_LUA,
             1,
             _ARI_OWNER_KEY,
-            self._pod_id,
+            self._ari_id,
             str(ttl_seconds),
         )
         return bool(result)
@@ -605,10 +624,10 @@ class SessionRegistry:
                 _RELEASE_OWNER_LUA,
                 1,
                 _ARI_OWNER_KEY,
-                self._pod_id,
+                self._ari_id,
             )
         except Exception as exc:
-            logger.debug("session_registry.ari_release_failed pod=%s err=%s", self._pod_id, exc)
+            logger.debug("session_registry.ari_release_failed pod=%s err=%s", self._ari_id, exc)
 
     async def current_ari_owner(self) -> Optional[str]:
         """The incarnation id currently holding the owner lock, or None.

@@ -834,6 +834,7 @@ class RedisBackedStateBackend:
         self._is_owner: bool = True
         self._ownership_decided: bool = False
         self._ownership_loss_drained: bool = False
+        self._fencing = False
         # Called (no arguments) after each ownership loss has been handled;
         # the standby loop (app/core/telephony_standby.py) registers one.
         self._ownership_loss_callbacks: list[Any] = []
@@ -1383,7 +1384,7 @@ class RedisBackedStateBackend:
                 return
             except Exception as exc:  # never let the loop die silently
                 failing_for = time.monotonic() - last_ok
-                if self._strict_ownership and failing_for >= self._OWNERSHIP_FENCE_DEADLINE_S:
+                if self._strict_ownership and self._is_owner and failing_for >= self._OWNERSHIP_FENCE_DEADLINE_S:
                     await self._handle_ownership_loss(
                         f"Redis ownership could not be verified for {failing_for:.0f}s: "
                         f"{exc!r}"
@@ -1424,6 +1425,7 @@ class RedisBackedStateBackend:
             self._notify_ownership_loss()
             return
         self._ownership_loss_drained = True
+        self._fencing = True
         logger.critical(
             "telephony ownership LOST pod=%s — %s; refusing new calls and "
             "quiescing local media and disconnecting the call-control adapter",
@@ -1551,6 +1553,11 @@ class RedisBackedStateBackend:
                 if not task.done():
                     task.cancel()
             await asyncio.gather(*operations, return_exceptions=True)
+        if self._ownership_loss_callbacks:
+            retire = getattr(self._registry, "retire_ledger_incarnation", None)
+            if callable(retire):
+                retire()
+        self._fencing = False
         self._notify_ownership_loss()
 
     async def shutdown(self) -> None:
@@ -1587,6 +1594,8 @@ class RedisBackedStateBackend:
         """Claim the owner slot at startup. Sets and returns the owner
         flag. Idempotent: re-acquiring when we already hold it returns
         True. Fails OPEN (True) on a Redis error — see registry."""
+        if self._fencing:
+            return False
         self._is_owner = await self._registry.try_acquire_ari_ownership(
             self._HEARTBEAT_TTL_S,
         )
@@ -1598,6 +1607,8 @@ class RedisBackedStateBackend:
 
     async def acquire_telephony_ownership_strict(self) -> bool:
         """Claim ownership without the registry's development fail-open path."""
+        if self._fencing:
+            return False
         acquire = getattr(self._registry, "try_acquire_ari_ownership_strict", None)
         if not callable(acquire):
             raise RuntimeError("Redis registry lacks strict ownership support")

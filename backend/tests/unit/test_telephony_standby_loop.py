@@ -416,6 +416,82 @@ async def test_lost_lock_goes_back_to_standby_and_can_own_again(monkeypatch):
         assert await _wait_until(proc.is_telephony_owner)
 
 
+@pytest.mark.asyncio
+async def test_same_process_recovery_does_not_reanimate_pre_loss_sessions(monkeypatch):
+    """A new ownership period needs a fresh ledger heartbeat, even on the same host."""
+    from app.domain.services.telephony import adapter_registry, session_registry
+
+    _settings(monkeypatch, forever=True, strict=True)
+    monkeypatch.setattr(adapter_registry, "_adapter_getter", lambda: None)
+    server = FakeServer()
+    proc, redis = _backend(server, "host:proc")
+    reg = proc._registry
+    lost = asyncio.Event()
+    proc.add_ownership_loss_callback(lost.set)
+    try:
+        assert await proc.acquire_telephony_ownership_strict()
+        await reg.write_heartbeat_strict(60)
+        old = reg.pod_id
+        await reg.register_call("original", state="active")
+        assert await proc.recover_orphans() == []
+
+        await redis.set(OWNER_LOCK, "host:other")
+        await proc._handle_ownership_loss("another process took the lock")
+        assert lost.is_set()
+        assert await _lock_holder(server) == "host:other"
+        assert not await proc.acquire_telephony_ownership_strict()
+        await redis.delete(OWNER_LOCK)
+        assert await proc.acquire_telephony_ownership_strict()
+        assert await _lock_holder(server) == "host:proc"
+        await reg.write_heartbeat_strict(60)
+        await reg.register_call("new", state="active")
+        assert await proc.recover_orphans() == []  # wait until old heartbeat expires
+        await redis.delete(session_registry._heartbeat_key(old))
+        assert [r["call_id"] for r in await proc.recover_orphans()] == ["original"]
+        assert await reg.is_incarnation_alive(reg.pod_id)
+        assert await reg.renew_ari_ownership_strict(60)
+        assert [row["call_id"] for row in await reg.list_own_calls()] == ["new"]
+    finally:
+        await proc.shutdown()
+    assert await _lock_holder(server) is None
+
+
+@pytest.mark.asyncio
+async def test_standby_heartbeat_outage_does_not_report_a_lost_lock(monkeypatch):
+    _settings(monkeypatch, forever=True, strict=True)
+    server = FakeServer()
+    proc, redis = _backend(server, "host:standby")
+    lost = asyncio.Event()
+    proc.add_ownership_loss_callback(lost.set)
+    await redis.set(OWNER_LOCK, "host:other")
+    try:
+        assert not await proc.acquire_telephony_ownership_strict()
+        await proc.start_heartbeat_strict()
+        redis.down = True
+        await asyncio.sleep(proc._OWNERSHIP_FENCE_DEADLINE_S * 3)
+        assert not lost.is_set()
+        assert not proc._heartbeat_task.done()
+        assert not proc.is_telephony_owner()
+    finally:
+        redis.down = False
+        await proc.shutdown()
+    assert await _lock_holder(server) == "host:other"
+
+
+@pytest.mark.asyncio
+async def test_reclaim_after_redis_outage_has_a_full_lease(monkeypatch):
+    """Seeing our old value is insufficient if it is about to expire."""
+    _settings(monkeypatch, forever=True, strict=True)
+    server = FakeServer()
+    proc, redis = _backend(server, "host:proc")
+    await redis.set(OWNER_LOCK, "host:proc", ex=5)
+    try:
+        assert await proc.acquire_telephony_ownership_strict()
+        assert await redis.ttl(OWNER_LOCK) > proc._HEARTBEAT_INTERVAL_S + 40
+    finally:
+        await proc.shutdown()
+
+
 # ── 5. shutdown ─────────────────────────────────────────────────────────
 
 
