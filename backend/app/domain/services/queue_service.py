@@ -198,10 +198,9 @@ class DialerQueueService:
             # `self._config.get("redis_url", ...)` always fell back to the
             # unauthenticated localhost default.
             import os
-            redis_url = os.getenv("REDIS_URL") or self._config.get(
-                "redis.url",
-                self._config.get("redis_url", "redis://localhost:6379"),
-            )
+            from app.core.container import redis_connection_url
+
+            redis_url = redis_connection_url(self._config)
             self._redis = await redis.from_url(
                 redis_url,
                 encoding="utf-8",

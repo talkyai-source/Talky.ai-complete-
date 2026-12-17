@@ -342,8 +342,11 @@ class DialerWorker:
             logger.info("Dialer Worker created standalone DB pool (fallback)")
 
         # Initialize separate Redis connection for pub/sub
-        redis_url = os.getenv("REDIS_URL", "redis://localhost:6379")
-        self._redis = await redis.from_url(redis_url, decode_responses=True)
+        from app.core.container import redis_connection_url
+        redis_url = redis_connection_url()
+        self._redis = await redis.from_url(
+            redis_url, decode_responses=True, socket_connect_timeout=3, socket_keepalive=True,
+        )
 
         logger.info("Dialer Worker initialized successfully")
 

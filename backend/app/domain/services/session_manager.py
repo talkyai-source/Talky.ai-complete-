@@ -70,10 +70,9 @@ class SessionManager:
             # default which is unauthenticated. Fall back to the YAML
             # value, then to a localhost default for dev.
             import os
-            redis_url = os.getenv("REDIS_URL") or self._config.get(
-                "redis.url",
-                self._config.get("redis_url", "redis://localhost:6379"),
-            )
+            from app.core.container import redis_connection_url
+
+            redis_url = redis_connection_url(self._config)
 
             # Create async Redis client
             self._redis_client = await redis.from_url(
