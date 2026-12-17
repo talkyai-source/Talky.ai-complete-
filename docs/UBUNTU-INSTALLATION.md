@@ -409,7 +409,7 @@ followed by one or more `--hash=sha256:<64 hex>`. No URLs, no `-r` includes, no
 index lines. The README gives this recipe (produce it on Linux with Python 3.12):
 
 ```bash
-pip-compile --generate-hashes --output-file requirements-linux-py312.lock backend/requirements.txt
+pip-compile --generate-hashes --output-file requirements-linux-py312.lock backend/requirements.lock
 ```
 
 Add `--no-emit-index-url --no-emit-trusted-host` if index settings would leak
@@ -688,7 +688,9 @@ is `venv` (not `.venv`).
 cd /opt/talky/backend
 python3.12 -m venv venv
 venv/bin/pip install --upgrade pip
-venv/bin/pip install -r requirements.txt
+venv/bin/pip install --no-deps -r requirements.lock
+venv/bin/pip check
+venv/bin/python scripts/check_installed_packages.py requirements.lock
 venv/bin/python -c "import app.main"
 ```
 

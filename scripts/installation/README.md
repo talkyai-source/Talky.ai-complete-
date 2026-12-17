@@ -51,7 +51,9 @@ The installer does not select a moving package candidate automatically.
 
 Produce the Python hash lock on the same Linux/Python version using a pinned
 version of `pip-tools`, with `pip-compile --generate-hashes --output-file
-requirements-linux-py312.lock backend/requirements.txt`. Review the complete
+requirements-linux-py312.lock backend/requirements.lock`. That file is the exact
+list the automatic checks install and audit; the recipe adds hashes to the same
+versions. Review the complete
 resolved closure, run the relevant application tests and retain the exact lock.
 The repository's small `backend/uv.lock` does not currently contain that closure.
 Use `pip-compile --no-emit-index-url --no-emit-trusted-host` if the environment

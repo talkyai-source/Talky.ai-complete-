@@ -11,7 +11,7 @@ Run every command from the `backend/` directory. Nothing here holds a secret or 
 - Three extensions, created by the schema file: `uuid-ossp`, `pgcrypto`, `pg_trgm`. On PostgreSQL 13 or newer all three are "trusted": the owner role only needs `CREATE` on the database. On older versions a superuser must create them first.
 - Redis 7. Sign-up codes, rate limits and call counters live there.
 - A mail account the service can send from (sign-up sends a code). Settings are in step 5.
-- Python 3.12 with `pip install -r requirements.txt`.
+- Python 3.12 with `pip install --no-deps -r requirements.lock` (the exact list the automatic checks install and audit).
 
 ## 2. Roles and database
 

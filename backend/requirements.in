@@ -85,10 +85,13 @@ webauthn==2.7.1
 langchain-core==1.4.7
 langgraph==1.2.14
 langgraph-prebuilt==1.1.0
-langgraph-sdk==0.4.6
+# Security floor: 0.4.17 uses meteorjson, the fork that carries the fixes, in place of orjson
+# (PYSEC-2026-4403..4406; orjson itself has no fixed release). The fork is maintained only
+# until 31 May 2027: this dependency chain has to go before then.
+langgraph-sdk==0.4.17
 langchain-groq==1.1.2
-# Security floor: 0.8.18 fixes GHSA-f4xh-w4cj-qxq8.
-langsmith==0.8.18
+# Security floor: 0.8.18 fixes GHSA-f4xh-w4cj-qxq8; 0.16.12 uses meteorjson in place of orjson.
+langsmith==0.16.12
 
 # --- Template Engine ---
 Jinja2>=3.1.0

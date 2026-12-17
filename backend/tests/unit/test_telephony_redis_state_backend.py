@@ -39,12 +39,12 @@ def fake_bridge_module(monkeypatch):
     shim._ringing_warmup_created_at = {}
     shim._ringing_events = {}
     shim._EARLY_AUDIO_MAX_CHUNKS = 250
-    for parent in ("app", "app.api", "app.api.v1", "app.api.v1.endpoints"):
-        if parent not in sys.modules:
-            monkeypatch.setitem(sys.modules, parent, types.ModuleType(parent))
+    # The adapter also loads API dependencies. Only the bridge is a test
+    # double. Empty parent modules prevent discovery when this file runs alone.
+    endpoints = importlib.import_module("app.api.v1.endpoints")
     monkeypatch.setitem(sys.modules, shim_name, shim)
     monkeypatch.setattr(
-        sys.modules["app.api.v1.endpoints"],
+        endpoints,
         "telephony_bridge",
         shim,
         raising=False,
