@@ -66,10 +66,10 @@
       "reason": "Existing unresolved debt; tenant-scoping review required."
     },
     {
-      "id": "6886a5b341aab77e583a0f904ef14d91d8ef193a1d169157fcdc7d3c40ab30da",
+      "id": "878e0e1e945fcdbe3542fd0be742076685f122bfafe682a2f37dfc80f583623b",
       "file": "app/core/db.py",
       "function": "Database.insert_many",
-      "line": 460,
+      "line": 475,
       "method": "fetchrow",
       "tables": [],
       "sql": "INSERT INTO {table} ({Call(func=Attribute(value=Constant(value=', '), attr='join', ctx=Load()), args=[Name(id='columns', ctx=Load())], keywords=[])}) VALUES ({Call(func=Attribute(value=Constant(value=', '), attr='join', ctx=Load()), args=[GeneratorExp(elt=JoinedStr(values=[Constant(value='$'), FormattedValue(value=BinOp(left=Name(id='i', ctx=Load()), op=Add(), right=Constant(value=1)), conversion=-1)]), generators=[comprehension(target=Name(id='i', ctx=Store()), iter=Call(func=Name(id='range', ctx=Load()), args=[Call(func=Name(id='len', ctx=Load()), args=[Name(id='columns', ctx=Load())], keywords=[])], keywords=[]), ifs=[], is_async=0)])], keywords=[])}) RETURNING *",
@@ -303,10 +303,10 @@
       "reason": "Existing unresolved debt; tenant-scoping review required."
     },
     {
-      "id": "3995657e4c7f4e27b5d1b4c3bb6a3153127d2a84cf1656fd4e86f7eeb91f27b4",
+      "id": "d7d2723ea1c38587dbf33eaa89b58ad0e49c6c5406cd2201f5a32af7776afe92",
       "file": "app/core/postgres_adapter.py",
       "function": "QueryBuilder._execute_select_with_relations",
-      "line": 633,
+      "line": 629,
       "method": "fetch",
       "tables": [],
       "sql": "SELECT {branch} FROM {Attribute(value=Name(id='rel', ctx=Load()), attr='table', ctx=Load())} WHERE id = ANY($1){branch}",
@@ -1002,10 +1002,10 @@
       "reason": "Existing unresolved debt; tenant-scoping review required."
     },
     {
-      "id": "f9a0765f83270cb2b02716aaf8dc077170d4643766d2f42d13f35d20764858d8",
+      "id": "e80a02cf81d0c7f200c8e0104653337d324febebba53783db156f9f99e276649",
       "file": "app/core/postgres_adapter.py",
       "function": "QueryBuilder._execute_select_with_relations",
-      "line": 570,
+      "line": 566,
       "method": "fetch",
       "tables": [],
       "sql": "SELECT {base_select} FROM {Attribute(value=Name(id='self', ctx=Load()), attr='table_name', ctx=Load())} {unpacked} {Call(func=Attribute(value=Name(id='self', ctx=Load()), attr='_build_order_clause', ctx=Load()), args=[], keywords=[])}",
@@ -2323,10 +2323,10 @@
       "reason": "Existing unresolved debt; tenant-scoping review required."
     },
     {
-      "id": "ef60873df47646b7713055b3528dd39a6daa7868a68c1d16984c27c47164e239",
+      "id": "727dcad676181b35fdac6995cc4b7489f43e825939ab7650e0d4cec689e2ccc6",
       "file": "app/core/postgres_adapter.py",
       "function": "QueryBuilder._execute_insert",
-      "line": 737,
+      "line": 733,
       "method": "fetchrow",
       "tables": [],
       "sql": "{branch}",
@@ -2498,10 +2498,10 @@
       "reason": "Existing unresolved debt; tenant-scoping review required."
     },
     {
-      "id": "3063043a779b7e99022ea58218a991b4e2f46cef822abc3050a93103878d2ac5",
+      "id": "76ea03cd609eb5be05ec2a1ee11b2d310d09a0114efb1595ab6d6edfed38fa2b",
       "file": "app/core/db.py",
       "function": "Database.fetch_one",
-      "line": 406,
+      "line": 421,
       "method": "fetchrow",
       "tables": [],
       "sql": "{query}",
@@ -2828,10 +2828,10 @@
       "reason": "Existing unresolved debt; tenant-scoping review required."
     },
     {
-      "id": "0ae18dd42d41e9cd7a92ab664993e37ab44ba37fb83da51c154a4359ca78f488",
+      "id": "38328e7f7d81f6f75bc72b221302875610afea916fc16920cd5c4efac203fe09",
       "file": "app/core/postgres_adapter.py",
       "function": "RpcBuilder._rpc_increment_quota_usage",
-      "line": 968,
+      "line": 961,
       "method": "execute",
       "tables": [
         "tenant_quota_usage"
@@ -3712,10 +3712,10 @@
       "reason": "Existing unresolved debt; tenant-scoping review required."
     },
     {
-      "id": "974cfcca0a37f0fcbac92b221397009d8bc5baa886d9e05ac437f94070af682d",
+      "id": "b1108bdd11ba351d529dc0fa19a9966d81f3cd6fbf1bfab84acbd023e118f727",
       "file": "app/core/db.py",
       "function": "Database.delete",
-      "line": 498,
+      "line": 513,
       "method": "execute",
       "tables": [],
       "sql": "DELETE FROM {table} WHERE {where}",
@@ -3742,10 +3742,10 @@
       "reason": "Existing unresolved debt; tenant-scoping review required."
     },
     {
-      "id": "f062459442d13d7ea22fc2e4f98e4ef03b94b1309858db04872d506edbcd3d11",
+      "id": "b406dfbcdf521448a44d5c1c062bf1567a48d31f253ff6b87d7dcdeb0aa6ee26",
       "file": "app/workers/dialer_worker.py",
       "function": "DialerWorker._update_lead_status",
-      "line": 4265,
+      "line": 4268,
       "method": "execute",
       "tables": [
         "leads"
@@ -3854,10 +3854,10 @@
       "reason": "Existing unresolved debt; tenant-scoping review required."
     },
     {
-      "id": "1b5cb44c88571e75a45d1b07972c8af5d0da212876ac474bfd949db76995984d",
+      "id": "afb563c69bc2317ed067b94c340731f7dfd60a27d1cb7d90c8cfec03b6abeef2",
       "file": "app/core/db.py",
       "function": "Database.upsert",
-      "line": 515,
+      "line": 530,
       "method": "fetchrow",
       "tables": [],
       "sql": "INSERT INTO {table} ({Call(func=Attribute(value=Constant(value=', '), attr='join', ctx=Load()), args=[Name(id='columns', ctx=Load())], keywords=[])}) VALUES ({Call(func=Attribute(value=Constant(value=', '), attr='join', ctx=Load()), args=[GeneratorExp(elt=JoinedStr(values=[Constant(value='$'), FormattedValue(value=BinOp(left=Name(id='i', ctx=Load()), op=Add(), right=Constant(value=1)), conversion=-1)]), generators=[comprehension(target=Name(id='i', ctx=Store()), iter=Call(func=Name(id='range', ctx=Load()), args=[Call(func=Name(id='len', ctx=Load()), args=[Name(id='columns', ctx=Load())], keywords=[])], keywords=[]), ifs=[], is_async=0)])], keywords=[])}) ON CONFLICT ({Call(func=Attribute(value=Constant(value=', '), attr='join', ctx=Load()), args=[Name(id='conflict_columns', ctx=Load())], keywords=[])}) DO UPDATE SET {Call(func=Attribute(value=Constant(value=', '), attr='join', ctx=Load()), args=[GeneratorExp(elt=JoinedStr(values=[FormattedValue(value=Name(id='c', ctx=Load()), conversion=-1), Constant(value=' = EXCLUDED.'), FormattedValue(value=Name(id='c', ctx=Load()), conversion=-1)]), generators=[comprehension(target=Name(id='c', ctx=Store()), iter=Name(id='columns', ctx=Load()), ifs=[Compare(left=Name(id='c', ctx=Load()), ops=[NotIn()], comparators=[Name(id='conflict_columns', ctx=Load())])], is_async=0)])], keywords=[])} RETURNING {returning}",
@@ -3898,10 +3898,10 @@
       "reason": "Existing unresolved debt; tenant-scoping review required."
     },
     {
-      "id": "683c4432cab6b6f9718daffbba1babb70071fa33b73da0bb288abc660bc9797a",
+      "id": "8ec5096ec7d7e6e324a165f3dd9fa2a551c4380cfbc75dd1094714c03f582fcd",
       "file": "app/core/postgres_adapter.py",
       "function": "QueryBuilder._execute_async",
-      "line": 281,
+      "line": 275,
       "method": "execute",
       "tables": [],
       "sql": "SET LOCAL app.current_tenant_id = '{Call(func=Name(id='_tenant_guc_value', ctx=Load()), args=[Name(id='tenant_id', ctx=Load())], keywords=[])}'",
@@ -4008,10 +4008,10 @@
       "reason": "Existing unresolved debt; tenant-scoping review required."
     },
     {
-      "id": "5b81f46c5ecf9ccbe941765bc815de5eb1be041188a784d19cb6ea2ffcec7cfe",
+      "id": "6a30eafd3bf6f8b179c4a0c34e15fb03c1b1d90a218ebfac6e504afd55024c9f",
       "file": "app/core/postgres_adapter.py",
       "function": "QueryBuilder._execute_update",
-      "line": 764,
+      "line": 760,
       "method": "fetch",
       "tables": [],
       "sql": "UPDATE {Attribute(value=Name(id='self', ctx=Load()), attr='table_name', ctx=Load())} SET {Call(func=Attribute(value=Constant(value=', '), attr='join', ctx=Load()), args=[Name(id='set_parts', ctx=Load())], keywords=[])} {unpacked} RETURNING *",
@@ -4154,10 +4154,10 @@
       "reason": "Existing unresolved debt; tenant-scoping review required."
     },
     {
-      "id": "153e1bad7a40b983b2d740e2839a914ee40da040d849292b4b89da9c8b3ffbef",
+      "id": "94f187794cc97cf6805911c54c953ee96748ccd04512be923e01f6cd9eee47d0",
       "file": "app/core/db.py",
       "function": "Database.fetch_val",
-      "line": 413,
+      "line": 428,
       "method": "fetchval",
       "tables": [],
       "sql": "{query}",
@@ -4329,10 +4329,10 @@
       "reason": "Existing unresolved debt; tenant-scoping review required."
     },
     {
-      "id": "c3db34c95592bf4a44eae0311f3e15a00502ad7e73810a1ca5f344e4c1c6c35c",
+      "id": "ed0b01af2bdadb3a14fd006f2e08ebb20040e46c4c924c7ccaabf61da9fc90d2",
       "file": "app/core/postgres_adapter.py",
       "function": "QueryBuilder._execute_select",
-      "line": 702,
+      "line": 698,
       "method": "fetch",
       "tables": [],
       "sql": "SELECT {unpacked} FROM {Attribute(value=Name(id='self', ctx=Load()), attr='table_name', ctx=Load())} {unpacked} {Call(func=Attribute(value=Name(id='self', ctx=Load()), attr='_build_order_clause', ctx=Load()), args=[], keywords=[])} {IfExp(test=Compare(left=Attribute(value=Name(id='self', ctx=Load()), attr='limit_val', ctx=Load()), ops=[IsNot()], comparators=[Constant(value=None)]), body=JoinedStr(values=[Constant(value='LIMIT '), FormattedValue(value=Attribute(value=Name(id='self', ctx=Load()), attr='limit_val', ctx=Load()), conversion=-1)]), orelse=Constant(value=''))} {IfExp(test=Attribute(value=Name(id='self', ctx=Load()), attr='offset_val', ctx=Load()), body=JoinedStr(values=[Constant(value='OFFSET '), FormattedValue(value=Attribute(value=Name(id='self', ctx=Load()), attr='offset_val', ctx=Load()), conversion=-1)]), orelse=Constant(value=''))}",
@@ -4538,7 +4538,7 @@
       "reason": "Existing unresolved debt; tenant-scoping review required."
     },
     {
-      "id": "788d0480e7190faf863ecb9ed4f94dd98ff22f0f5dbce87cf782c0ac2b50ac38",
+      "id": "aa4eeeb6b9dfcc4f0cec970fb1b8f515170ebf934d30cd596765d5e4a1edda8e",
       "file": "app/api/v1/endpoints/assistant_ws.py",
       "function": "list_actions",
       "line": 949,
@@ -4808,10 +4808,10 @@
       "reason": "Existing unresolved debt; tenant-scoping review required."
     },
     {
-      "id": "b076c293505c212f5ab542cc5453469126313cd3cedda90f032f5f2050a9f33e",
+      "id": "d319ef8148dc6c17aaa326b744b3c06359167507e8f1b18c8786366e6714d878",
       "file": "app/core/postgres_adapter.py",
       "function": "RpcBuilder._rpc_increment_quota_usage",
-      "line": 970,
+      "line": 963,
       "method": "fetchval",
       "tables": [
         "tenant_quota_usage"
@@ -5011,10 +5011,10 @@
       "reason": "Existing unresolved debt; tenant-scoping review required."
     },
     {
-      "id": "ffb300c2ed3c7d0d63a9a2c78e3048ec60d61aa72ae7392805496dcf2cbcdd7e",
+      "id": "f7b299df5a425d1a77dde06d5f9f1da23ccf38a604015dc4da5f0501bfe65a16",
       "file": "app/core/postgres_adapter.py",
       "function": "QueryBuilder._execute_select",
-      "line": 699,
+      "line": 695,
       "method": "fetchval",
       "tables": [],
       "sql": "SELECT COUNT(*) FROM {Attribute(value=Name(id='self', ctx=Load()), attr='table_name', ctx=Load())} {unpacked}",
@@ -5263,10 +5263,10 @@
       "reason": "Existing unresolved debt; tenant-scoping review required."
     },
     {
-      "id": "a1bcd8f4e8cc6937bff3cdef9d2ff105de821b094268d5ccf7dd4c36798cd9fb",
+      "id": "997e72770c56af56bcbd50fc3ce65d5b8bd2ba231bdc327d2063c249b6c0038a",
       "file": "app/core/postgres_adapter.py",
       "function": "RpcBuilder._execute_async",
-      "line": 896,
+      "line": 887,
       "method": "execute",
       "tables": [],
       "sql": "SET LOCAL app.current_tenant_id = '{Call(func=Name(id='_tenant_guc_value', ctx=Load()), args=[Name(id='tenant_id', ctx=Load())], keywords=[])}'",
@@ -5783,10 +5783,10 @@
       "reason": "Existing unresolved debt; tenant-scoping review required. 20 Nov 2026: the bundle also reads the tenant's recording policy (mode, and whether one is saved); both sub-selects bind tenant_recording_policy.tenant_id to cfg.tenant_id."
     },
     {
-      "id": "b72af4242d42760842f98ca3be4c08d120dcf94c726309222d7367961959c03c",
+      "id": "5d9b1f5ed04dca9bdd6059ce1cce3365cb9e6a929c86207186cff7f36c8e680e",
       "file": "app/core/db.py",
       "function": "Database.fetch_all",
-      "line": 402,
+      "line": 417,
       "method": "fetch",
       "tables": [],
       "sql": "{query}",
@@ -5960,10 +5960,10 @@
       "reason": "Existing unresolved debt; tenant-scoping review required."
     },
     {
-      "id": "76cb3dc9186f4d55fc87af1c69aba7b52566f31801d15cc2188e4558ce8c6ba7",
+      "id": "3ff3e6651737363510bf489e712c9b9660ccfb57570223614daaab7f45edb492",
       "file": "app/core/postgres_adapter.py",
       "function": "QueryBuilder._execute_upsert",
-      "line": 808,
+      "line": 804,
       "method": "fetchrow",
       "tables": [],
       "sql": "INSERT INTO {Attribute(value=Name(id='self', ctx=Load()), attr='table_name', ctx=Load())} ({Call(func=Attribute(value=Constant(value=', '), attr='join', ctx=Load()), args=[Name(id='keys', ctx=Load())], keywords=[])}) VALUES ({Call(func=Attribute(value=Constant(value=', '), attr='join', ctx=Load()), args=[GeneratorExp(elt=JoinedStr(values=[Constant(value='$'), FormattedValue(value=BinOp(left=Name(id='i', ctx=Load()), op=Add(), right=Constant(value=1)), conversion=-1)]), generators=[comprehension(target=Name(id='i', ctx=Store()), iter=Call(func=Name(id='range', ctx=Load()), args=[Call(func=Name(id='len', ctx=Load()), args=[Name(id='args', ctx=Load())], keywords=[])], keywords=[]), ifs=[], is_async=0)])], keywords=[])}) ON CONFLICT ({Call(func=Attribute(value=Constant(value=', '), attr='join', ctx=Load()), args=[Name(id='conflict_cols', ctx=Load())], keywords=[])}) {branch} RETURNING *",
@@ -5974,10 +5974,10 @@
       "reason": "Existing unresolved debt; tenant-scoping review required."
     },
     {
-      "id": "a479197f99274fb71eb078c22ebda029118d9c07757cd942a8652788e36111c1",
+      "id": "d90671722348541070c9881e02fedd6dce20432848cb67eb75d069d8a890a230",
       "file": "app/core/db.py",
       "function": "Database.insert",
-      "line": 447,
+      "line": 462,
       "method": "fetchrow",
       "tables": [],
       "sql": "INSERT INTO {table} ({Call(func=Attribute(value=Constant(value=', '), attr='join', ctx=Load()), args=[Name(id='columns', ctx=Load())], keywords=[])}) VALUES ({Call(func=Attribute(value=Constant(value=', '), attr='join', ctx=Load()), args=[GeneratorExp(elt=JoinedStr(values=[Constant(value='$'), FormattedValue(value=BinOp(left=Name(id='i', ctx=Load()), op=Add(), right=Constant(value=1)), conversion=-1)]), generators=[comprehension(target=Name(id='i', ctx=Store()), iter=Call(func=Name(id='range', ctx=Load()), args=[Call(func=Name(id='len', ctx=Load()), args=[Name(id='columns', ctx=Load())], keywords=[])], keywords=[]), ifs=[], is_async=0)])], keywords=[])}) RETURNING {returning}",
@@ -6020,7 +6020,7 @@
       "reason": "Existing unresolved debt; tenant-scoping review required."
     },
     {
-      "id": "1ba370edab9a146bc3578d786b3bd2c96937eaabb01d9057fa47071fe5804978",
+      "id": "b753d481e7efa262f21a160f2c77861d4915c20e0924c801663ba56decb59dc8",
       "file": "app/api/v1/endpoints/assistant_ws.py",
       "function": "list_actions",
       "line": 950,
@@ -6304,10 +6304,10 @@
       "reason": "Existing unresolved debt; tenant-scoping review required."
     },
     {
-      "id": "4d445f53c528b3454a151e061bedaa0641c371acfd06f7f401a21abc0cd31151",
+      "id": "709160e4531de4e01a4f1f7f68700bf853e71fa9746b965ebda5c9c3a108d20e",
       "file": "app/workers/dialer_worker.py",
       "function": "DialerWorker._release_intent_line_not_ready",
-      "line": 3944,
+      "line": 3947,
       "method": "execute",
       "tables": [
         "calls"
@@ -6334,10 +6334,10 @@
       "reason": "Existing unresolved debt; tenant-scoping review required."
     },
     {
-      "id": "875c1e932ac28e04d2722ebf7f9b8f62ce49125cee4b899beb28803ece444f3d",
+      "id": "83360b0b28b34bfab5a62d2f9c45305cd6e7a0471fa4f46d22a358ebb1315a89",
       "file": "app/core/db.py",
       "function": "_apply_transaction_timeouts",
-      "line": 136,
+      "line": 138,
       "method": "execute",
       "tables": [],
       "sql": "SET LOCAL lock_timeout = '{unpacked}ms'",
@@ -6530,10 +6530,10 @@
       "reason": "Existing unresolved debt; tenant-scoping review required."
     },
     {
-      "id": "9e972e441e819871549726984bb3d67e28c52a252fd292cd8c89a4c293852db0",
+      "id": "aad1dcdd0373628dd44f2c4f836478a92222e359d3f843bc14cbd8805f19f02b",
       "file": "app/core/db.py",
       "function": "Database.execute",
-      "line": 410,
+      "line": 425,
       "method": "execute",
       "tables": [],
       "sql": "{query}",
@@ -6751,10 +6751,10 @@
       "reason": "Existing unresolved debt; tenant-scoping review required."
     },
     {
-      "id": "d6c629244345bcb454bf5a1a55a70fc0d4a80255b2c63654331444a54bd1e05c",
+      "id": "14570ad1433bdbd2342932e5dd72a2a92f88dc15a67b05a923864f7c7cb4fbe7",
       "file": "app/core/postgres_adapter.py",
       "function": "RpcBuilder._rpc_increment_campaign_counter",
-      "line": 949,
+      "line": 942,
       "method": "fetchrow",
       "tables": [
         "campaigns"
@@ -6811,10 +6811,10 @@
       "reason": "Existing unresolved debt; tenant-scoping review required."
     },
     {
-      "id": "dc410ed91b75341ffa8a987fd484b7603bc4350c3b61b569d1ffd8ae02ba1494",
+      "id": "590c4c0c124c6effd9eb96113b11e7d03fc245b38efd1f48e998e5b48f064f7c",
       "file": "app/core/db.py",
       "function": "Database.update",
-      "line": 493,
+      "line": 508,
       "method": "fetch",
       "tables": [],
       "sql": "UPDATE {table} SET {Call(func=Attribute(value=Constant(value=', '), attr='join', ctx=Load()), args=[Name(id='set_parts', ctx=Load())], keywords=[])} WHERE {Call(func=Attribute(value=Name(id='re', ctx=Load()), attr='sub', ctx=Load()), args=[Constant(value='\\\\$(\\\\d+)'), Lambda(args=arguments(posonlyargs=[], args=[arg(arg='m')], kwonlyargs=[], kw_defaults=[], defaults=[]), body=JoinedStr(values=[Constant(value='$'), FormattedValue(value=BinOp(left=Call(func=Name(id='int', ctx=Load()), args=[Call(func=Attribute(value=Name(id='m', ctx=Load()), attr='group', ctx=Load()), args=[Constant(value=1)], keywords=[])], keywords=[]), op=Add(), right=Name(id='offset', ctx=Load())), conversion=-1)])), Name(id='where', ctx=Load())], keywords=[])} RETURNING {returning}",
@@ -6825,10 +6825,10 @@
       "reason": "Existing unresolved debt; tenant-scoping review required."
     },
     {
-      "id": "23b1eb1e93f6f4c8c6b0482e2ac6081f444ef88da60620c3692c55dfb24086cc",
+      "id": "4ea486005fa715d61b7eed6734281f8c3a740c1e0fbaf60b7a12a2d28cf1bc80",
       "file": "app/core/db.py",
       "function": "Database.select_one",
-      "line": 438,
+      "line": 453,
       "method": "fetchrow",
       "tables": [],
       "sql": "{branch} LIMIT 1",
@@ -7159,10 +7159,10 @@
       "reason": "Existing unresolved debt; tenant-scoping review required."
     },
     {
-      "id": "79bd8ee04116c2d8e64d832d9500d9aac28f31b45ab8c34b317274f5349e1daa",
+      "id": "2bff7d6217c16e4f9b4b9d825e6f51a2e47a95e2daeaa81c390c09ef717c56fd",
       "file": "app/core/postgres_adapter.py",
       "function": "QueryBuilder._execute_delete",
-      "line": 821,
+      "line": 817,
       "method": "fetch",
       "tables": [],
       "sql": "DELETE FROM {Attribute(value=Name(id='self', ctx=Load()), attr='table_name', ctx=Load())} {unpacked} RETURNING *",
@@ -7173,10 +7173,10 @@
       "reason": "Existing unresolved debt; tenant-scoping review required."
     },
     {
-      "id": "f615133007d58dde6fee4a63dfdbb54fc38f07d54fd0212c4db485f50dc8b920",
+      "id": "df125a82f85955dedc811ea9555c2fddc586ae7975016ea1d07fc5fe3a9ed745",
       "file": "app/core/db.py",
       "function": "_apply_transaction_timeouts",
-      "line": 135,
+      "line": 137,
       "method": "execute",
       "tables": [],
       "sql": "SET LOCAL statement_timeout = '{unpacked}ms'",
@@ -7203,10 +7203,10 @@
       "reason": "Existing unresolved debt; tenant-scoping review required."
     },
     {
-      "id": "5a124a715f30a60675c5bbb53907465aa2b2b28d1c4ac299700bdd55db5a8ccd",
+      "id": "e045d27e9d9cb4166af55c33fccb66e91adfe9b10d2d186f3bb941c985bbd58c",
       "file": "app/core/db.py",
       "function": "Database.select",
-      "line": 429,
+      "line": 444,
       "method": "fetch",
       "tables": [],
       "sql": "{branch}",
@@ -7730,10 +7730,10 @@
       "category": "platform_admin"
     },
     {
-      "id": "7e4a36831cad19182b39029d7cf3acd45656533f3d76983ffb8e5e8868025d77",
+      "id": "e936df99982cf3407adfd973dbcdd6d1c79805e5c30b3dc4477b35bc9d195d3a",
       "file": "app/infrastructure/telephony/asterisk_adapter.py",
       "function": "AsteriskAdapter._attempt_bound_inbound_setup_cleanup",
-      "line": 4400,
+      "line": 4424,
       "method": "_ari",
       "tables": [],
       "sql": "DELETE",
@@ -7745,10 +7745,10 @@
       "category": "not_database_sql"
     },
     {
-      "id": "bc8ccf73756606e3aba765680230b4b1f3e30c8607ceba57c968d5d200cd6b43",
+      "id": "74df1547a588e3884881d89dac75d59676f129f15ca7eaf6cf4f8aa349dd5139",
       "file": "app/infrastructure/telephony/asterisk_adapter.py",
       "function": "AsteriskAdapter._cleanup_pending_outbound",
-      "line": 5327,
+      "line": 5334,
       "method": "_ari",
       "tables": [],
       "sql": "DELETE",
@@ -7760,10 +7760,10 @@
       "category": "not_database_sql"
     },
     {
-      "id": "5e5f2bc223cfca64b46377fecea8c798e12fb82b432a993272adf9dabd7af37e",
+      "id": "687fc1f30e465b814296fedecca7a3e4aaa4264197d39e8dbcd7edd577d9b853",
       "file": "app/infrastructure/telephony/asterisk_adapter.py",
       "function": "AsteriskAdapter._on_outbound_stasis_start",
-      "line": 3408,
+      "line": 3415,
       "method": "_ari",
       "tables": [],
       "sql": "DELETE",
@@ -7775,10 +7775,10 @@
       "category": "not_database_sql"
     },
     {
-      "id": "13ee603dcc80df9cf3b3f6b02a91c641e95eff6334ff9d49f4eef164c46ca1ff",
+      "id": "87fcf42dd919fe513793e163cf0c1ba1c824ffbabc767b45f4bbe74b76151c30",
       "file": "app/infrastructure/telephony/asterisk_adapter.py",
       "function": "AsteriskAdapter._on_stasis_end",
-      "line": 5501,
+      "line": 5527,
       "method": "_ari",
       "tables": [],
       "sql": "DELETE",
@@ -7790,10 +7790,10 @@
       "category": "not_database_sql"
     },
     {
-      "id": "25779e133b38619d74d1623917c0c4201b0c32d7eb56b5c368ab8265b2550b54",
+      "id": "ea8ef7a293918b0e065aea6d2441ff2f55d69685aa876b7193b52e63a4ee5ea1",
       "file": "app/infrastructure/telephony/asterisk_adapter.py",
       "function": "AsteriskAdapter._cleanup_failed_outbound_setup",
-      "line": 3758,
+      "line": 3779,
       "method": "_ari",
       "tables": [],
       "sql": "DELETE",
@@ -7805,10 +7805,10 @@
       "category": "not_database_sql"
     },
     {
-      "id": "47d600518743dde590366e050b192d6cac6524fc46b9f971a50bbfaad3d53c40",
+      "id": "d62b9d6a8dfc76fa66fd1c8c7d989aa7f983583e081f3d4b479ef482578a341a",
       "file": "app/infrastructure/telephony/asterisk_adapter.py",
       "function": "AsteriskAdapter._delete_channel_with_reason_fallback",
-      "line": 6231,
+      "line": 6258,
       "method": "_ari",
       "tables": [],
       "sql": "DELETE",
@@ -12608,10 +12608,10 @@
       "category": "system_discovery"
     },
     {
-      "id": "dc600af98218397c9651fc5af48139d9ed205905278d3912cb2fad4e8e2068d0",
+      "id": "cc9aaedf5ea99556b7951cd692201c6f6742aca7021a5b6a2dacffabc8396c84",
       "file": "app/infrastructure/telephony/asterisk_adapter.py",
       "function": "AsteriskAdapter.delete_stored_recording",
-      "line": 2714,
+      "line": 2721,
       "method": "_ari",
       "tables": [],
       "sql": "DELETE",
