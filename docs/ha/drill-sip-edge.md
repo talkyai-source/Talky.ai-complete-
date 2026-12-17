@@ -1,0 +1,13 @@
+# Drill the SIP edge
+
+**Scope** — Use the approved spare line only. Confirm both edge configurations have passed syntax checks on the installed versions. Verify private carrier inventories match, strict media source checks are enabled, and signaling and audio allow-lists are current.
+
+1. Record the two edge addresses, the active sharing tag, the registration and both reduced health reports. Verify a single registration and a spare-line call in each direction.
+2. Interrupt the active edge under supervision. Confirm the public and private addresses move together, the former holder stops registering and the new one is the sole active registrar. Measure registration convergence. Check that carrier-facing headers expose no private topology and no unsupported source can route calls.
+3. Repeat the audio and registration test with fresh call evidence on the new edge. The registration probe supports edge registration mode. For Asterisk registration inspect the carrier and active Asterisk contact through the private proxy instead.
+
+```bash
+python infra/ha/phone/lab/lab.py spare-line --confirm-spare --calls "$RUN/calls.json" --receipt "$RUN/edge.json"
+```
+
+**Pass** — One address pair, one registration and two intelligible calls through the new route. Record lost in-progress sessions separately. Local dialog and relay state can be lost on failure. **Abort** on split address ownership, duplicate contacts, leaked topology or silence. Suppress registration, fence the failing node, restore both addresses together and verify the previous path before testing again.
