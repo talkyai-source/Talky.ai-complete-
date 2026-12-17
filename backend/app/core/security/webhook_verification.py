@@ -329,12 +329,16 @@ class WebhookSecretManager:
             plaintext row is returned as-is) or None if not found/undecryptable
         """
         cache_key = f"{tenant_id}:{webhook_name}"
+        from app.core.cache_generation import generation
+
+        version = await generation(tenant_id, webhook_name)
         cached = self._cache.get(cache_key)
 
-        if cached:
-            secret, expiry = cached
-            if time.time() < expiry:
+        if cached and len(cached) == 3:
+            secret, expiry, cached_version = cached
+            if version is not None and version == cached_version and time.time() < expiry:
                 return secret
+            self._cache.pop(cache_key, None)
 
         if not db_pool:
             return None
@@ -353,8 +357,8 @@ class WebhookSecretManager:
                     secret = decrypt_stored_webhook_secret(
                         row["secret_key"], tenant_id=tenant_id, webhook_name=webhook_name
                     )
-                    if secret:
-                        self._cache[cache_key] = (secret, time.time() + self._cache_ttl)
+                    if secret and version is not None:
+                        self._cache[cache_key] = (secret, time.time() + self._cache_ttl, version)
                     return secret
         except Exception as e:
             logger.error(f"Failed to lookup webhook secret: {e}")

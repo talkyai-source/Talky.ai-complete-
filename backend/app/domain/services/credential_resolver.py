@@ -131,10 +131,10 @@ class CredentialResolver:
     # first resolve per (tenant, provider) stores an "absent" marker here and
     # every resolve within the TTL is an in-memory dict hit - restoring the
     # demo-ready latency profile where keys came from os.getenv() directly.
-    # Values are (payload, expires_at_monotonic); payload is the plaintext key
+    # Values are (payload, expires_at_monotonic, generation). Payload is the plaintext key
     # or _SENTINEL_USE_ENV.
     _SENTINEL_USE_ENV = object()
-    _CACHE: dict[tuple[Any, str, str, str], tuple[Any, float]] = {}
+    _CACHE: dict[tuple[Any, str, str, str], tuple[Any, float, str]] = {}
 
     def __init__(
         self,
@@ -197,10 +197,13 @@ class CredentialResolver:
                 provider.strip().lower(),
                 credential_kind,
             )
+            from app.core.cache_generation import generation
+
+            version = await generation(tenant_id)
             entry = CredentialResolver._CACHE.get(cache_key)
             if entry is not None:
-                payload, expires_at = entry
-                if time.monotonic() < expires_at:
+                payload, expires_at, cached_version = entry
+                if version == cached_version and time.monotonic() < expires_at:
                     if payload is CredentialResolver._SENTINEL_USE_ENV:
                         return _env_material(provider, env_var, tenant_id)
                     return _tenant_material(payload, tenant_id)
@@ -212,15 +215,15 @@ class CredentialResolver:
                 credential_kind=credential_kind,
             )
             if outcome == _FOUND:
-                CredentialResolver._CACHE[cache_key] = (
-                    tenant_value,
-                    time.monotonic() + _FOUND_TTL_S,
-                )
+                if version is not None:
+                    CredentialResolver._CACHE[cache_key] = (
+                        tenant_value, time.monotonic() + _FOUND_TTL_S, version,
+                    )
                 return _tenant_material(tenant_value, tenant_id)
-            if outcome == _ABSENT:
+            if outcome == _ABSENT and version is not None:
                 CredentialResolver._CACHE[cache_key] = (
                     CredentialResolver._SENTINEL_USE_ENV,
-                    time.monotonic() + _ABSENT_TTL_S,
+                    time.monotonic() + _ABSENT_TTL_S, version,
                 )
             # _ERROR: fall back to env for THIS call only; the next resolve
             # retries the DB instead of pinning the tenant to the platform key.
