@@ -35,6 +35,8 @@ name or content.
 """
 from __future__ import annotations
 
+import asyncio
+
 import logging
 import uuid
 from datetime import datetime, timedelta, timezone
@@ -112,7 +114,7 @@ async def _retire_request(pool: Any, tenant_id: Any, request_id: Any, store: Doc
     totals["requests"] += 1
     for doc in docs:
         try:
-            removed = store.remove(doc["storage_key"])
+            removed = await asyncio.to_thread(store.remove, doc["storage_key"])
         except Exception as exc:
             totals["remove_failed"] += 1
             logger.error("number_request_file_remove_failed tenant=%s request=%s document=%s error=%s",
@@ -168,7 +170,7 @@ async def _collect_orphans(pool: Any, store: DocumentStore, cutoff_ts: float,
     """Published files older than the grace that no live row refers to, from accounts
     proven (setting in force AND account exists here). Returns (tenant, document) pairs."""
     by_account: dict[str, list[Any]] = {}
-    for published in list(store.iter_published()):
+    for published in await asyncio.to_thread(lambda: list(store.iter_published())):
         if published.mtime >= cutoff_ts:
             continue
         tenant = _uuid_or_none(published.tenant_id)
@@ -240,7 +242,7 @@ async def _sweep_leftovers(pool: Any, store: DocumentStore, now: datetime, total
         return
     for tenant, document in candidates:
         try:
-            if store.remove(f"{tenant}/{document}.tnr"):
+            if await asyncio.to_thread(store.remove, f"{tenant}/{document}.tnr"):
                 totals["orphans_removed"] += 1
                 logger.info("number_request_orphan_removed tenant=%s document=%s", tenant, document)
         except Exception as exc:

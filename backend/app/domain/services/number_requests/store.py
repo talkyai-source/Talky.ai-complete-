@@ -174,6 +174,11 @@ class DocumentStore:
                 blob = handle.read(limit + 1)
         except FileNotFoundError as exc:
             raise DocumentFileMissing("document file is missing") from exc
+        return self._decrypt(blob, tenant_id, document_id, kind, dek)
+
+    @staticmethod
+    def _decrypt(blob, tenant_id, document_id, kind, dek):
+        limit = config.MAX_MAX_FILE_BYTES + HEADER_LEN + TAG_LEN
         if len(blob) > limit or len(blob) < HEADER_LEN + TAG_LEN or blob[:4] != MAGIC:
             raise DocumentUnreadable("document file header is invalid")
         nonce = blob[4:HEADER_LEN]
@@ -208,4 +213,8 @@ class DocumentStore:
 
 
 def get_store() -> DocumentStore:
+    if config.object_storage_enabled():
+        from .object_store import ObjectDocumentStore
+
+        return ObjectDocumentStore()
     return DocumentStore()
