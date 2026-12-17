@@ -98,6 +98,8 @@ class DatabasePoolTimeoutError(asyncio.TimeoutError, RuntimeError):
 DATABASE_RETRYABLE_ERRORS = (
     DatabasePoolTimeoutError, asyncpg.QueryCanceledError, asyncpg.LockNotAvailableError,
     asyncpg.ConnectionDoesNotExistError, asyncpg.CannotConnectNowError,
+    asyncpg.AdminShutdownError, asyncpg.CrashShutdownError,
+    asyncpg.ReadOnlySQLTransactionError, asyncpg.ConnectionFailureError,
     asyncpg.TooManyConnectionsError, ConnectionRefusedError, ConnectionResetError,
 )
 
