@@ -127,6 +127,10 @@ def enforce_production_gate() -> None:
     violations.extend(_check_account_sender())
     violations.extend(_check_caller_id_enforcement())
     violations.extend(_check_inbound_strict_routing())
+    from app.core.database_policy import policy_enabled
+
+    if policy_enabled():
+        violations.extend(_check_database_policy())
 
     for warning in secret_strength_warnings():
         logger.warning("prod_gate_warning %s", warning)
@@ -153,6 +157,12 @@ def _check_account_sender() -> list[GateViolation]:
         rule="invalid_account_sender",
         detail="FROM_EMAIL must be a bare email address on talkleeai.com.",
     )]
+
+
+def _check_database_policy() -> list[GateViolation]:
+    from app.core.database_policy import database_url_problems
+
+    return [GateViolation("database_policy", reason) for reason in database_url_problems()]
 
 
 def _check_guard_bypass_flags() -> list[GateViolation]:
