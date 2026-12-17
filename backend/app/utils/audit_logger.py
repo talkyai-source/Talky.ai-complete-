@@ -2,6 +2,7 @@ import logging
 from uuid import UUID
 from typing import Optional, Any, Dict
 from datetime import datetime
+from app.core.api_security_middleware import resolve_client_ip
 from fastapi import Request
 from app.core.db import get_db
 
@@ -123,7 +124,7 @@ async def audit_log_request(
     """
     Helper to log an audit event using information from the FastAPI Request.
     """
-    ip_address = request.client.host if request.client else None
+    ip_address = resolve_client_ip(request) if request.client else None
     user_agent = request.headers.get("user-agent")
     
     return await AuditLogger.log(

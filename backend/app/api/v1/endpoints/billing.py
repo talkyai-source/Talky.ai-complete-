@@ -11,6 +11,7 @@ from datetime import datetime, timedelta, timezone
 from typing import Any, List, Literal, Optional
 from uuid import UUID
 
+from app.core.api_security_middleware import resolve_client_ip
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from pydantic import BaseModel, ConfigDict
 
@@ -221,7 +222,7 @@ async def create_checkout_session(
                 "request_id": str(body.request_id),
                 "price_option_id": str(body.price_option_id),
             },
-            ip_address=request.client.host if request.client else None,
+            ip_address=resolve_client_ip(request) if request.client else None,
             user_agent=request.headers.get("user-agent"),
         )
 
@@ -483,7 +484,7 @@ async def create_portal_session(
             tenant_id=current_user.tenant_id,
             action="portal_session_created",
             description="User accessed billing portal",
-            ip_address=request.client.host if request.client else None,
+            ip_address=resolve_client_ip(request) if request.client else None,
             user_agent=request.headers.get("user-agent"),
         )
 
@@ -535,7 +536,7 @@ async def cancel_subscription(
             action="subscription_cancelled",
             description="User cancelled their subscription",
             metadata={"tenant_id": current_user.tenant_id},
-            ip_address=request.client.host if request.client else None,
+            ip_address=resolve_client_ip(request) if request.client else None,
             user_agent=request.headers.get("user-agent"),
         )
 

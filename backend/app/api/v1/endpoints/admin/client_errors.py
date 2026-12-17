@@ -13,6 +13,7 @@ import unicodedata
 from datetime import datetime
 from typing import Annotated, List, Literal, Optional
 
+from app.core.api_security_middleware import resolve_client_ip
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pydantic import BaseModel, ConfigDict, StringConstraints, ValidationError, field_validator
 
@@ -34,7 +35,7 @@ def _user_key(request: Request) -> str:
     uid = getattr(request.state, "authenticated_user_id", None)
     if uid:
         return f"client-errors-user:{uid}"
-    return f"client-errors-ip:{request.client.host if request.client else 'unknown'}"
+    return f"client-errors-ip:{resolve_client_ip(request)}"
 
 
 class ClientErrorReport(BaseModel):
