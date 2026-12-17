@@ -73,31 +73,44 @@ class OAuthStateManager:
         Args:
             redis_url: Redis connection URL (defaults to REDIS_URL env)
         """
-        self.redis_url = redis_url or os.getenv("REDIS_URL", "redis://localhost:6379")
+        from app.core.container import redis_connection_url
+
+        self.redis_url = redis_url or redis_connection_url()
         self._redis = None
         self._use_memory = False  # Will be set if Redis connection fails
     
     async def _get_redis(self):
-        """Get or create Redis connection, fallback to memory if unavailable."""
-        if self._use_memory:
+        """Keep state shared across production replicas, including after a failed ping."""
+        from app.core.prod_gate import normalized_environment
+
+        shared = (
+            normalized_environment() == "production"
+            and os.getenv("TALKY_MULTI_SERVER", "").strip().lower() in {"true", "1", "yes", "on"}
+        )
+        if self._use_memory and not shared:
             return None
-            
         if self._redis is None:
+            import redis.asyncio as aioredis
+
+            candidate = None
             try:
-                import redis.asyncio as aioredis
-                self._redis = aioredis.from_url(
-                    self.redis_url,
-                    encoding="utf-8",
-                    decode_responses=True
+                candidate = aioredis.from_url(
+                    self.redis_url, encoding="utf-8", decode_responses=True,
+                    **({"socket_connect_timeout": 2, "socket_timeout": 2} if shared else {}),
                 )
-                # Test connection
-                await self._redis.ping()
-                logger.info("Connected to Redis for OAuth state storage")
-            except Exception as e:
-                logger.warning(f"Redis not available ({e}), using in-memory state storage")
+                await candidate.ping()
+            except Exception:
+                if candidate is not None:
+                    await candidate.aclose()
+                if shared:
+                    raise OAuthStateError("Shared OAuth state unavailable") from None
+                logger.warning("Redis unavailable, using in-memory state storage")
                 self._use_memory = True
-                self._redis = None
                 return None
+            if self._redis is None:
+                self._redis = candidate
+            else:
+                await candidate.aclose()
         return self._redis
     
     @staticmethod
@@ -192,8 +205,8 @@ class OAuthStateManager:
             }
             
         except Exception as e:
-            logger.error(f"Failed to create OAuth state: {e}")
-            raise OAuthStateError(f"Failed to create OAuth state: {e}")
+            logger.error("Failed to create OAuth state: %s", type(e).__name__)
+            raise OAuthStateError("Failed to create OAuth state") from None
     
     async def validate_state(
         self,
@@ -266,8 +279,8 @@ class OAuthStateManager:
         except OAuthStateError:
             raise
         except Exception as e:
-            logger.error(f"Failed to validate OAuth state: {e}")
-            raise OAuthStateError(f"Failed to validate OAuth state: {e}")
+            logger.error("Failed to validate OAuth state: %s", type(e).__name__)
+            raise OAuthStateError("Failed to validate OAuth state") from None
     
     async def delete_state(self, state: str) -> bool:
         """
@@ -290,7 +303,7 @@ class OAuthStateManager:
                     return True
                 return False
         except Exception as e:
-            logger.error(f"Failed to delete OAuth state: {e}")
+            logger.error("Failed to delete OAuth state: %s", type(e).__name__)
             return False
     
     async def close(self) -> None:

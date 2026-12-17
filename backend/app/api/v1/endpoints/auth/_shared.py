@@ -60,7 +60,21 @@ def _real_client_ip(request: "Request") -> str:
 
 
 # Configure a shared rate-limit store before increasing the API worker count.
-limiter = Limiter(key_func=_real_client_ip)
+def _build_limiter() -> Limiter:
+    uri = os.getenv("RATE_LIMIT_STORAGE_URI", "").strip()
+    if not uri:
+        return Limiter(key_func=_real_client_ip)
+    if not uri.startswith(("redis://", "rediss://")):
+        raise ValueError("RATE_LIMIT_STORAGE_URI requires Redis")
+    return Limiter(
+        key_func=_real_client_ip,
+        storage_uri=uri,
+        storage_options={"socket_timeout": 0.25, "socket_connect_timeout": 0.25},
+        in_memory_fallback_enabled=False,
+    )
+
+
+limiter = _build_limiter()
 
 # `get_remote_address` import retained for backwards compatibility with
 # any test that imports it from this module's namespace; safe to remove
