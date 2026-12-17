@@ -368,3 +368,37 @@ def test_only_executed_reload_is_confirmed_coverage():
     for status in ("coalesced", "disabled", "failed"):
         assert not pjsip_module.PJSIPReloadResult(status, "unconfirmed").accepted
     assert pjsip_module.PJSIPReloadResult("executed", "acknowledged").accepted
+
+
+def test_private_edge_routes_calls_and_qualify_without_registration(monkeypatch):
+    monkeypatch.delenv("TELEPHONY_SIP_EDGE_PROXY", raising=False)
+    item = _input(outbound_proxy="192.0.2.40", register=True)
+    original = render_trunk_conf(item)
+    assert "type=registration" in original
+    monkeypatch.setenv("TELEPHONY_SIP_EDGE_PROXY", "10.10.1.11:5060")
+    monkeypatch.setenv("ACTIVE_ASTERISK_IP", "10.10.1.20")
+    monkeypatch.setenv("TELEPHONY_SIP_EDGE_REGISTRATION", "edge")
+    routed = render_trunk_conf(item)
+    via = r"outbound_proxy=sip:10.10.1.11:5060\;transport=tcp\;lr"
+    assert routed.count(via) == 2
+    assert "type=aor\n" + via in routed
+    assert "type=endpoint\n" + via in routed
+    assert "transport=transport-edge-tcp" in routed
+    assert "192.0.2.40" not in routed
+    assert "type=registration" not in routed
+    assert "media_address=10.10.1.20\nbind_rtp_to_media_address=yes" in routed
+    assert f"match_header=X-Talky-Trunk-Id: {TRUNK_ID}" in routed
+    assert "\nmatch=" not in routed
+    monkeypatch.setenv("TELEPHONY_SIP_EDGE_REGISTRATION", "asterisk")
+    assert "type=registration\n" + via in render_trunk_conf(item)
+    assert "type=registration" not in render_trunk_conf(_input(register=False))
+    monkeypatch.delenv("TELEPHONY_SIP_EDGE_PROXY")
+    assert render_trunk_conf(item) == original
+
+
+def test_edge_rejects_invalid_addresses(monkeypatch):
+    monkeypatch.setenv("ACTIVE_ASTERISK_IP", "10.10.1.20")
+    for value in ("10.10.1.11:9999", "10.10.1.11\ncontext=other", "invalid"):
+        monkeypatch.setenv("TELEPHONY_SIP_EDGE_PROXY", value)
+        with pytest.raises(ValueError):
+            render_trunk_conf(_input())
