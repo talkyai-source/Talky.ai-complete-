@@ -887,6 +887,13 @@ class ReminderWorker:
                         self.HEARTBEAT_TTL,
                         str(time.time()),
                     )
+                    from app.core.operational_alerts import host_suffix
+
+                    suffix = host_suffix()
+                    if suffix:
+                        await self._redis.setex(
+                            self.HEARTBEAT_REDIS_KEY + suffix, self.HEARTBEAT_TTL, str(time.time())
+                        )
             except Exception as exc:  # noqa: BLE001
                 logger.warning("heartbeat: redis write failed: %s", exc)
 

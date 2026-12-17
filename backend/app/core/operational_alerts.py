@@ -56,6 +56,16 @@ def _has_word(evidence, word):
 
 # Fixed sentences per check, filled only from the fingerprint's numbers.
 _SENTENCES = {
+    "phone_owner": lambda status, ev: "The phone owner is missing or unknown.",
+    "edge_addresses": lambda status, ev: "The SIP edge addresses need one active server.",
+    "sip_addresses": lambda status, ev: "The Asterisk address needs one active server.",
+    "redis_master": lambda status, ev: "Redis did not report a writable primary.",
+    "app_target": lambda status, ev: "The load balancer health listener failed.",
+    "app_targets": lambda status, ev: "One or more application targets are unhealthy or stale.",
+    "database_leader": lambda status, ev: "The database pair did not agree on a healthy leader.",
+    "replication_lag": lambda status, ev: "Replication is unavailable or behind.",
+    "restore_age": lambda status, ev: "The last successful restore drill is missing or overdue.",
+    "edge_report": lambda status, ev: "The paired SIP edge health report is missing, stale or unhealthy.",
     "trunks": lambda status, ev: (
         f"{_n(ev, 0)} {_plural(_n(ev, 0), 'phone line is', 'phone lines are')} not connected."
         if status == "alert" else "The phone line status could not be read."),
@@ -140,8 +150,15 @@ async def _alert_state_client():
                           socket_timeout=1, socket_connect_timeout=1, max_connections=1)
 
 
+def host_suffix():
+    if os.getenv("TALKY_SERVER_ROLES", "all") == "all":
+        return ""
+    node = os.getenv("TALKY_SERVER_NAME", "").strip()
+    return ":" + node if node else ""
+
+
 def _slot_key(unit, detail):
-    return f"talky:alert:sent:{unit}:{detail}"
+    return f"talky:alert:sent:{unit}:{detail}" + host_suffix()
 
 
 async def _close(client):
@@ -162,8 +179,15 @@ async def healthwatch_public_state(client):
         return state
     try:
         async with asyncio.timeout(1):
-            last_run = await client.get(HEALTHWATCH_LAST_RUN_KEY)
-            failing = await client.get(HEALTHWATCH_FAILING_KEY)
+            nodes = [n.strip() for n in os.getenv("TALKY_WATCH_NODES", "").split(",") if n.strip()]
+            suffixes = [":" + n for n in dict.fromkeys(nodes)] if nodes else [host_suffix()]
+            runs = await asyncio.gather(*(client.get(HEALTHWATCH_LAST_RUN_KEY + s) for s in suffixes))
+            failures = await asyncio.gather(*(client.get(HEALTHWATCH_FAILING_KEY + s) for s in suffixes))
+            last_run = True if all(run is not None for run in runs) else None
+            failing = ",".join(
+                value.decode("utf-8", "replace") if isinstance(value, (bytes, bytearray)) else value
+                for value in failures if value
+            )
     except Exception:
         return state
     if isinstance(failing, (bytes, bytearray)):
@@ -186,7 +210,7 @@ async def claim_alert_slot(unit, *, client_factory=None):
             client = await (client_factory or _alert_state_client)()
             detail = ""
             if unit.startswith("talky-healthwatch"):
-                detail = await client.get(HEALTHWATCH_FAILING_KEY) or ""
+                detail = await client.get(HEALTHWATCH_FAILING_KEY + host_suffix()) or ""
                 detail = detail if _DETAIL.fullmatch(detail) else ""
             limit = HEALTHWATCH_REPEAT_LIMIT_SECONDS if detail else REPEAT_LIMIT_SECONDS
             claimed = await client.set(_slot_key(unit, detail), "1", nx=True, ex=limit)
@@ -220,6 +244,9 @@ async def send_alert(unit, *, settings=None, synthetic=False, detail=""):
         logger.error("alert not delivered: no destination")
         return result
     subject = "Talky synthetic alert test" if synthetic else "Talky service failure"
+    node = host_suffix().lstrip(":")
+    if re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0,62}", node):
+        subject += f" on {node}"
     valid = bool(_DETAIL.fullmatch(detail or ""))
     names = ", ".join(dict.fromkeys(item.split(":")[0] for item in detail.split(","))) if valid else ""
     checks = f" (failing checks: {names})" if valid else ""
