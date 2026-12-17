@@ -10,7 +10,7 @@ ENV PYTHONUNBUFFERED=1 \
     PIP_NO_CACHE_DIR=1 \
     PIP_DISABLE_PIP_VERSION_CHECK=1
 
-# Install system dependencies and refresh inherited OpenSSL/PCRE2/zlib/zstd security packages.
+# Refresh inherited libraries and account tools from the Debian security archive.
 RUN apt-get update && apt-get install -y \
     gcc \
     g++ \
@@ -18,8 +18,10 @@ RUN apt-get update && apt-get install -y \
     libpcre2-8-0 \
     libssl3t64 \
     libzstd1 \
+    login.defs \
     openssl \
     openssl-provider-legacy \
+    passwd \
     zlib1g \
     && rm -rf /var/lib/apt/lists/*
 
