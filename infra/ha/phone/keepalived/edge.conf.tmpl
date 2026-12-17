@@ -1,0 +1,97 @@
+# keepalived for one server of the SIP edge pair.
+# Rendered from infra/ha/phone/keepalived/edge.conf.tmpl and installed as
+# /etc/keepalived/keepalived.conf; see the README beside the template.
+#
+# One sync group moves two addresses together: the public SIP address
+# ${PUBLIC_SIP_IP} on ${PUBLIC_INTERFACE} and the private edge address
+# ${EDGE_PRIVATE_VIP} on ${PRIVATE_INTERFACE}.
+# This server's own private address: ${NODE_PRIVATE_IP}
+# This server's own public address: ${NODE_PUBLIC_IP}
+# (Only the edge servers have a public address, so rendering this file for
+# any other server is refused.)
+#
+# Both instances start as BACKUP with nopreempt: a server that comes back
+# never takes the addresses back in the middle of calls.
+#
+# No VRRP password: adverts go unicast between the two private addresses,
+# check_unicast_src drops adverts from any other source, and the firewall
+# admits VRRP from the peer only. A VRRP PASS value would travel in clear text
+# in every advert, so it would add a shared value here without protection.
+
+global_defs {
+    # Scripts run as root and must not be writable by anyone else.
+    script_user root
+    enable_script_security
+}
+
+# Healthy: the private interface is up, OpenSIPS answers its management
+# interface within 1 s, and rtpengine answers an ng ping on its control socket.
+# Weight 0: a failed check puts the sync group in FAULT and both addresses
+# move to the peer. It never looks at Asterisk or at carrier registrations.
+vrrp_script chk_edge {
+    script "/etc/keepalived/talky/check_edge.sh --interface ${PRIVATE_INTERFACE} --ng 127.0.0.1:2223"
+    interval 2
+    timeout 6
+    fall 2
+    rise 2
+    weight 0
+    init_fail
+}
+
+vrrp_sync_group EDGE {
+    group {
+        EDGE_PUBLIC
+        EDGE_PRIVATE
+    }
+    notify_master "/etc/keepalived/talky/notify_edge.sh MASTER ${EDGE_KEEPALIVED_STATE_FILE}"
+    notify_backup "/etc/keepalived/talky/notify_edge.sh BACKUP ${EDGE_KEEPALIVED_STATE_FILE}"
+    notify_fault "/etc/keepalived/talky/notify_edge.sh FAULT ${EDGE_KEEPALIVED_STATE_FILE}"
+}
+
+# The public SIP address. Adverts travel on the private network; the address
+# itself goes on the public interface, which is tracked as well.
+vrrp_instance EDGE_PUBLIC {
+    state BACKUP
+    nopreempt
+    interface ${PRIVATE_INTERFACE}
+    virtual_router_id ${EDGE_PUBLIC_VRID}
+    priority ${KEEPALIVED_PRIORITY}
+    advert_int 1
+    unicast_src_ip ${NODE_PRIVATE_IP}
+    unicast_peer {
+        ${PEER_PRIVATE_IP}
+    }
+    check_unicast_src
+    virtual_ipaddress {
+        ${PUBLIC_SIP_IP}/32 dev ${PUBLIC_INTERFACE}
+    }
+    track_interface {
+        ${PUBLIC_INTERFACE}
+    }
+    track_script {
+        chk_edge
+    }
+    notify_stop "/etc/keepalived/talky/notify_edge.sh STOP ${EDGE_KEEPALIVED_STATE_FILE}"
+}
+
+# The private edge address the SIP servers send through.
+vrrp_instance EDGE_PRIVATE {
+    state BACKUP
+    nopreempt
+    interface ${PRIVATE_INTERFACE}
+    virtual_router_id ${EDGE_PRIVATE_VRID}
+    priority ${KEEPALIVED_PRIORITY}
+    advert_int 1
+    unicast_src_ip ${NODE_PRIVATE_IP}
+    unicast_peer {
+        ${PEER_PRIVATE_IP}
+    }
+    check_unicast_src
+    virtual_ipaddress {
+        ${EDGE_PRIVATE_VIP}/32 dev ${PRIVATE_INTERFACE}
+    }
+    track_script {
+        chk_edge
+    }
+    notify_stop "/etc/keepalived/talky/notify_edge.sh STOP ${EDGE_KEEPALIVED_STATE_FILE}"
+}

@@ -1,0 +1,73 @@
+# keepalived for one server of the Asterisk (SIP) pair.
+# Rendered from infra/ha/phone/keepalived/sip.conf.tmpl and installed as
+# /etc/keepalived/keepalived.conf; see the README beside the template.
+#
+# It moves the active-Asterisk address ${ACTIVE_ASTERISK_IP} on ${PRIVATE_INTERFACE}
+# (calls from the edge, ARI, call audio).
+# This server's own private address: ${NODE_PRIVATE_IP}
+#
+# The instance starts as BACKUP with nopreempt: a server that comes back never
+# takes the address back in the middle of calls.
+#
+# No VRRP password: adverts go unicast between the two private addresses,
+# check_unicast_src drops adverts from any other source, and the firewall
+# admits VRRP from the peer only. A VRRP PASS value would travel in clear text
+# in every advert, so it would add a shared value here without protection.
+
+global_defs {
+    # Scripts run as root and must not be writable by anyone else.
+    script_user root
+    enable_script_security
+}
+
+# Healthy: Asterisk answers "core show uptime" within 2 s and the transport
+# facing the edge is loaded as TCP. Weight 0: a failure is a FAULT and the
+# address moves to the peer. It never looks at the live-call count, at line
+# registrations or at "ari show apps" (the standby has no application).
+vrrp_script chk_asterisk {
+    script "/etc/keepalived/talky/check_asterisk.sh health --transport ${ASTERISK_EDGE_TRANSPORT}"
+    interval 2
+    timeout 6
+    fall 2
+    rise 2
+    weight 0
+    init_fail
+}
+
+# The configuration reconciler's stamp older than 10 minutes, or missing, only
+# LOWERS this server's priority (it loses an election in which both servers
+# stand at once). It is never a fault, and with nopreempt it never moves the
+# address away from a server that holds it.
+vrrp_script chk_reconcile_stamp {
+    script "/etc/keepalived/talky/check_asterisk.sh stamp --stamp-file ${SIP_RECONCILE_STAMP_FILE} --max-age 600"
+    interval 10
+    timeout 3
+    fall 1
+    rise 1
+    weight -20
+}
+
+vrrp_instance SIP {
+    state BACKUP
+    nopreempt
+    interface ${PRIVATE_INTERFACE}
+    virtual_router_id ${SIP_VRID}
+    priority ${KEEPALIVED_PRIORITY}
+    advert_int 1
+    unicast_src_ip ${NODE_PRIVATE_IP}
+    unicast_peer {
+        ${PEER_PRIVATE_IP}
+    }
+    check_unicast_src
+    virtual_ipaddress {
+        ${ACTIVE_ASTERISK_IP}/32 dev ${PRIVATE_INTERFACE}
+    }
+    track_script {
+        chk_asterisk
+        chk_reconcile_stamp
+    }
+    notify_master "/etc/keepalived/talky/notify_sip.sh MASTER ${SIP_KEEPALIVED_STATE_FILE}"
+    notify_backup "/etc/keepalived/talky/notify_sip.sh BACKUP ${SIP_KEEPALIVED_STATE_FILE}"
+    notify_fault "/etc/keepalived/talky/notify_sip.sh FAULT ${SIP_KEEPALIVED_STATE_FILE}"
+    notify_stop "/etc/keepalived/talky/notify_sip.sh STOP ${SIP_KEEPALIVED_STATE_FILE}"
+}
