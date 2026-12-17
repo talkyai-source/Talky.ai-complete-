@@ -425,7 +425,11 @@ class PrivateCallListenerTests(unittest.TestCase):
             with self.subTest(node=node):
                 values, server = _values(node), self._server(node)
                 self.assertEqual(_args_of(server, "listen"),
-                                 [(f"{values['NODE_PRIVATE_IP']}:{values['APP_CALL_PRIVATE_PORT']}",)])
+                                 [(f"{values['NODE_PRIVATE_IP']}:{values['APP_CALL_PRIVATE_PORT']}", "ssl")])
+                self.assertEqual(_args_of(server, "ssl_verify_client"), [("on",)])
+                self.assertEqual(_args_of(server, "ssl_client_certificate"), [("/etc/talky/peer-tls/ca.crt",)])
+                self.assertEqual(_args_of(server, "ssl_certificate"), [("/etc/talky/peer-tls/node.crt",)])
+                self.assertEqual(_args_of(server, "ssl_certificate_key"), [("/etc/talky/peer-tls/node.key",)])
                 access = [(n, a) for n, a in _simple(server) if n in ("allow", "deny")]
                 self.assertEqual(access, [("allow", (values["PEER_PRIVATE_IP"],)), ("deny", ("all",))])
 
@@ -470,7 +474,17 @@ class HealthListenerTests(unittest.TestCase):
                 drain = _values(node)["APP_LB_DRAIN_FILE"]
                 health = _location(self._server(node), "=", "/health")
                 self.assertEqual(health[0], ("if", ("(-f", f"{drain})"), [("return", ("503",), None)]))
-                self.assertEqual(health[1:], [("proxy_pass", (f"http://{DASHBOARD_PROCESS}",), None)])
+                self.assertEqual(health[1:], [
+                    ("auth_request", ("/_talky_proxy_ready",), None),
+                    ("error_page", ("500", "502", "504", "=503", "/_talky_unavailable"), None),
+                    ("proxy_pass", (f"http://{DASHBOARD_PROCESS}",), None),
+                ])
+                proxy = _location(self._server(node), "=", "/_talky_proxy_ready")
+                self.assertEqual(_args_of(proxy, "internal"), [()])
+                local = _values(node)["APP_CALL_OWNER_PORT"]
+                self.assertEqual(_args_of(proxy, "proxy_pass"), [(f"http://127.0.0.1:{local}",)])
+                unavailable = _location(self._server(node), "=", "/_talky_unavailable")
+                self.assertEqual(_args_of(unavailable, "return"), [("503",)])
 
     def test_only_the_load_balancer_and_this_server_may_ask(self) -> None:
         for node in NODES:
@@ -497,6 +511,7 @@ class HaproxyTests(unittest.TestCase):
                 self.assertEqual([l for l in frontend if l.startswith("bind ")],
                                  [f"bind 127.0.0.1:{_values(node)['APP_CALL_OWNER_PORT']}"])
                 self.assertIn("default_backend talky_call_owner", frontend)
+                self.assertIn("http-request return status 204 if { path /_talky_proxy_ready }", frontend)
 
     def test_exactly_two_servers_this_call_process_and_the_peers_private_listener(self) -> None:
         for node in NODES:
@@ -505,7 +520,9 @@ class HaproxyTests(unittest.TestCase):
                 backend = self._sections(node)["backend talky_call_owner"]
                 self.assertEqual([l for l in backend if l.startswith("server ")], [
                     f"server local {CALL_PROCESS} check",
-                    f"server peer {values['PEER_PRIVATE_IP']}:{values['APP_CALL_PRIVATE_PORT']} check backup",
+                    f"server peer {values['PEER_PRIVATE_IP']}:{values['APP_CALL_PRIVATE_PORT']} check backup "
+                    f"ssl verify required verifyhost {values['PEER_NAME']}.internal "
+                    "ca-file /etc/talky/peer-tls/ca.crt crt /etc/talky/peer-tls/node.pem",
                 ])
 
     def test_both_servers_are_checked_with_the_owner_probe_expecting_200(self) -> None:

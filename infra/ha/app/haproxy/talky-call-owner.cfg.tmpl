@@ -30,6 +30,8 @@ defaults
 
 frontend talky_call_owner_in
     bind 127.0.0.1:${APP_CALL_OWNER_PORT}
+    # A loopback-only liveness check, independent of the phone lock.
+    http-request return status 204 if { path /_talky_proxy_ready }
     default_backend talky_call_owner
 
 backend talky_call_owner
@@ -40,4 +42,4 @@ backend talky_call_owner
     http-check expect status 200
     default-server inter 2s fall 2 rise 2
     server local 127.0.0.1:8000 check
-    server peer ${PEER_PRIVATE_IP}:${APP_CALL_PRIVATE_PORT} check backup
+    server peer ${PEER_PRIVATE_IP}:${APP_CALL_PRIVATE_PORT} check backup ssl verify required verifyhost ${PEER_NAME}.internal ca-file /etc/talky/peer-tls/ca.crt crt /etc/talky/peer-tls/node.pem

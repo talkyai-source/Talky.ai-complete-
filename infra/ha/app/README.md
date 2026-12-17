@@ -23,14 +23,15 @@ today's single server**; it keeps its own nginx site in
    or a hang-up must not run twice, and the owner's own 503 answers must reach
    the dialer.
 4. The **private call listener** (`${NODE_PRIVATE_IP}:${APP_CALL_PRIVATE_PORT}`)
-   accepts only the other server's address, passes only call routes and the
+   requires mutual TLS and the other server's address, passes only call routes and the
    owner probe, and only to `127.0.0.1:8000`. It never forwards again, so
    nothing loops, and the call process and voice gateway stay on loopback.
 5. The **dialer worker** originates through `127.0.0.1:${APP_CALL_OWNER_PORT}`,
    so it reaches the phone owner over the private network.
 6. The **health listener** (`${NODE_PRIVATE_IP}:${APP_LB_HEALTH_PORT}`, no PROXY
    protocol) answers the load balancer's `GET /health` from `127.0.0.1:8001`,
-   and answers 503 while `${APP_LB_DRAIN_FILE}` exists. Create the file to take
+   after checking HAProxy on loopback. It returns 503 when either local part
+   is unavailable or `${APP_LB_DRAIN_FILE}` exists. Create the file to take
    the server out of rotation and remove it to bring it back. No reload is
    needed.
 
@@ -86,14 +87,38 @@ On the server, after installing every file: `nginx -t`;
 - HAProxy must load `/etc/haproxy/conf.d` after its main file. On
   Debian/Ubuntu, add `-f /etc/haproxy/conf.d` to `EXTRAOPTS` in
   `/etc/default/haproxy`, keeping `-S /run/haproxy-master.sock`.
-- nginx binds the private address, so the private interface must be up before
-  nginx starts. If the address is missing, none of nginx starts.
+- nginx binds the private address. Enable the system's network wait service
+  for that interface. The role installer orders nginx after network readiness
+  and HAProxy and retries on startup failure. Check that nginx includes the
+  [auth request module](https://nginx.org/en/docs/http/ngx_http_auth_request_module.html).
 - The certificate must be in `/etc/letsencrypt/live/${API_DOMAIN}/`, and
   `options-ssl-nginx.conf` and `ssl-dhparams.pem` (from the certbot nginx
   package) must be in `/etc/letsencrypt/`.
-- Firewall: open `APP_CALL_PRIVATE_PORT` only between the two application
-  servers, and `APP_LB_HEALTH_PORT` only to `LB_SOURCE_CIDR`. Port 443 (and 80)
-  should be reachable only from the load balancer.
+- Permit `APP_CALL_PRIVATE_PORT` between the application servers only.
+  Restrict `APP_LB_HEALTH_PORT` and port 443 to `LB_SOURCE_CIDR`. Keep
+  port 80 closed. Use HTTPS links and handle redirects at the public entry
+  point if needed. The optional nginx redirect has no inbound firewall rule.
+
+## Private call certificates
+
+Issue a distinct certificate for each APP from a CA dedicated to this pair.
+Use the node's DNS name (`app1.internal` or `app2.internal`) as its SAN
+and include both server and client authentication usages. Provision the CA
+certificate as `/etc/talky/peer-tls/ca.crt` on both hosts, and the local
+chain and private material as `node.crt`, `node.key` and a combined
+`node.pem` for HAProxy in that directory. Restrict private files to the
+service startup account with mode 0600. Never put CA signing material on
+either APP. These files are independent of public API certificate renewal.
+
+HAProxy checks the peer name and certificate on requests and health
+checks. nginx requires a verified client and enforces the peer IP rule.
+See [HAProxy server verification](https://docs.haproxy.org/2.8/configuration.html#5.2-verifyhost)
+and [nginx client verification](https://nginx.org/en/docs/http/ngx_http_ssl_module.html#ssl_verify_client).
+In the lab, verify that an unrelated certificate and plaintext HTTP fail,
+and that the authorized peer receives the correct owner status. Stop the
+local call proxy in isolation and confirm the health listener fails while
+the dashboard stays up. A reachable proxy without a current phone owner
+still permits dashboard traffic. Track the owner probe separately.
 
 ## What only real servers and the real load balancer prove
 
