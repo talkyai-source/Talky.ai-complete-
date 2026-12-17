@@ -1,0 +1,94 @@
+# infra/ha/data: the database and Redis pair
+
+Templates for PostgreSQL 16 under Patroni, etcd, Redis with Sentinel, the
+local HAProxy that every application and SIP server uses to reach them, and an
+optional PgBouncer. Nothing here is installed on today's single server.
+Values come from `../inventory.example/00-servers.env` (addresses) and
+`../inventory.example/10-data.env` (this area).
+
+## Files and the servers that get them
+
+| Template | Rendered for | What it is |
+|---|---|---|
+| `patroni/patroni.yml.tmpl` | db1, db2 | Patroni: PostgreSQL settings, replication, `pg_hba`, REST API on the private address :8008 |
+| `etcd/etcd.conf.yml.tmpl` | db1, db2, app1 | etcd member (three votes) holding Patroni's leader lock |
+| `haproxy/haproxy-data.cfg.tmpl` | app1, app2, sip1, sip2 | Two listeners: 127.0.0.1:5432 to the PostgreSQL primary (Patroni `GET /primary` on :8008), 127.0.0.1:6379 to the Redis master (role check). Loaded beside the distribution's `haproxy.cfg` as an extra `-f` file |
+| `redis/redis.conf.tmpl` | db1, db2 | Redis bound to the private address and loopback, AOF, `noeviction`, `notify-keyspace-events Ex` |
+| `redis/sentinel.conf.tmpl` | db1, db2, app1 | Sentinel, quorum 2 of 3, starts watching DB-1 |
+| `pgbouncer/pgbouncer.ini.tmpl` | (app1, app2, sip1, sip2) | **Optional, OFF at Level 1.** Not installed; the services use 127.0.0.1:5432 and PostgreSQL allows `max_connections` 300 |
+
+DB-1 and DB-2 files differ only in the server's own name and address.
+
+## Render and check
+
+```sh
+python infra/ha/render.py --inventory infra/ha/inventory.example --node db1 \
+    --template infra/ha/data/patroni/patroni.yml.tmpl --out /tmp/patroni.yml
+bash infra/ha/data/check_syntax.sh      # INVENTORY=<folder> for a real inventory
+python -I backend/tests/unit/test_infra_ha_data.py
+```
+
+`check_syntax.sh` renders every template for every server above into a
+temporary folder, then runs `haproxy -c`, `patroni --validate-config`, a
+3-second throw-away start of `redis-server` and Sentinel (unix socket only,
+dummy secrets), a YAML parse (if PyYAML is present) and an INI parse. A
+program that is not installed prints `SKIPPED: <program> not installed`.
+
+## Secrets: where each program gets them
+
+No rendered file holds a secret. The install step writes these files on the
+server; the inventory names only their paths.
+
+| Program | File (inventory name) | Read through | Lines in it |
+|---|---|---|---|
+| Patroni | `PG_PATRONI_ENV_FILE` | systemd `EnvironmentFile=` | `PATRONI_SUPERUSER_PASSWORD`, `PATRONI_REPLICATION_PASSWORD`, `PATRONI_REWIND_PASSWORD`, `PATRONI_RESTAPI_USERNAME`, `PATRONI_RESTAPI_PASSWORD` |
+| PostgreSQL TLS | `PG_TLS_CERT_FILE`, `PG_TLS_KEY_FILE` | `ssl_cert_file`, `ssl_key_file` | certificate and key (key mode 0600, owner postgres) |
+| Redis | `REDIS_SECRETS_FILE` | `include`, last line | `requirepass <app>`, `masterauth <app>`, `user <REDIS_CHECK_USER> on ><check> -@all +ping +info` |
+| Sentinel | `SENTINEL_SECRETS_FILE` | `include`, last line | `sentinel auth-pass <REDIS_MASTER_NAME> <app>`, `requirepass <sentinel>`, `sentinel sentinel-pass <sentinel>` |
+| HAProxy | `HAPROXY_DATA_ENV_FILE` | systemd `EnvironmentFile=` drop-in; HAProxy expands `$TALKY_REDIS_CHECK_PASS` | `TALKY_REDIS_CHECK_PASS=<check>` (letters and digits only) |
+| PgBouncer (off) | `PGBOUNCER_AUTH_FILE` | `auth_file` | `"user" "SCRAM-SHA-256..."` lines |
+
+Every program reads its secret from a separate file, so no helper script is
+needed. **Sentinel rewrites its own live file at start and after every
+failover, and Redis rewrites its file when Sentinel sends `CONFIG REWRITE`:**
+from then on the live files on the server hold the passwords (Redis 7.0.15
+showed this in the throw-away start). Keep both owned by redis, mode 0640 or
+stricter, and reinstall a rendered file only on purpose, with the program
+stopped.
+
+## Today's tuning, carried
+
+From `backend/deploy/infra/compose.prod.yml`:
+
+- PostgreSQL flags into Patroni's parameters: `shared_buffers` (`PG_SHARED_BUFFERS`), `effective_cache_size` (`PG_EFFECTIVE_CACHE_SIZE`), `work_mem` (`PG_WORK_MEM`), `maintenance_work_mem` (`PG_MAINTENANCE_WORK_MEM`); fixed: `random_page_cost` 1.1, `wal_compression` on, `idle_in_transaction_session_timeout` 300s, `log_min_duration_statement` 500, `log_lock_waits` on. The example values equal today's; raise the memory ones to the DB servers' real memory.
+- `POSTGRES_INITDB_ARGS --data-checksums` into Patroni `initdb`; `stop_grace_period` 60 s into `pg_ctl_timeout: 60`.
+- Redis flags into `redis.conf`: `appendonly` yes, `appendfsync` everysec, `maxmemory` (`REDIS_MAXMEMORY`), `maxmemory-policy` noeviction; `requirepass` into the secrets include.
+- Not carried (Docker only): `shm_size`, `mem_limit`, `oom_score_adj` (set `OOMScoreAdjust=` in the unit if wanted), the json-file logging, the 127.0.0.1-only port publishing (replaced by the private address plus TLS).
+
+New on the pair: `max_connections` 300, the WAL archive lines of
+`scripts/database/pitr.py archive-settings` (`PG_WAL_ARCHIVE_DIR`, `wal_level`
+replica, `archive_mode` on, `archive_timeout` 60), `use_pg_rewind`, `ssl` on,
+`hostssl` from `PRIVATE_CIDR` only, `notify-keyspace-events Ex`. Replication
+is asynchronous; `SYNC_REPLICATION=true` turns on Patroni `synchronous_mode`
+(not strict). Other names: `PG_CLUSTER_NAME`, `PG_BIN_DIR`, `PG_DATA_DIR`,
+`PG_SUPERUSER_NAME`, `PG_REPLICATION_USER`, `PG_REWIND_USER`.
+The socket admits the Patroni administrator by peer identity and a separate
+`PG_BACKUP_USER` by SCRAM. Use the backup login from `scripts/database/roles.py`.
+Set `TALKY_PG_USER` to that name and `TALKY_PG_DB` to the selected database
+in `/etc/talky/db-backup.env`. Point `PGPASSFILE` at a root-owned file
+with mode 0600 and a matching local socket entry. Supply the verified principal
+in the protected environment. Test the login under the backup unit's identity
+on both nodes before enabling its timer.
+
+## Install-time steps these files rely on
+
+- Redis: both start as masters; on DB-2 run `REPLICAOF <DB-1 private address> 6379` then `CONFIG REWRITE`, check `connected_slaves:1` on DB-1, then start the three Sentinels. Set `vm.overcommit_memory=1` (Redis warns without it).
+- HAProxy: add `-f` for this file to the unit and the `EnvironmentFile=` drop-in.
+- etcd: start with this file only (`ETCD_CONFIG_FILE`); create `PG_WAL_ARCHIVE_DIR` owned by postgres on both DB servers; remove the distribution's default PostgreSQL cluster before Patroni starts.
+
+## Not proven without real servers
+
+- HAProxy, Patroni, etcd and PgBouncer never read these files here (not installed on this laptop or its WSL). Redis and Sentinel 7.0.15 accepted them in WSL, and the check user answered the HAProxy check sequence there (`+OK`, `role:master`, every other command refused), but HAProxy's own `$TALKY_REDIS_CHECK_PASS` expansion was not run.
+- Failover time (Patroni `ttl` 30; Sentinel `down-after-milliseconds` 5000), split brain, the HAProxy stickiness while an old Redis master returns, MTU on the private network, and the pools reconnecting after `shutdown-sessions`.
+- etcd and the Patroni REST API speak plain HTTP on the private network; no Patroni watchdog is configured.
+- The WAL archive is local to each DB server, so after a failover it is split across the two.

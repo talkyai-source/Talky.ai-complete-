@@ -1,0 +1,93 @@
+# Patroni for PostgreSQL 16 on the database pair. Rendered per server:
+#   python infra/ha/render.py --inventory <inventory> --node db1 (or db2) --template <this file> --out <file>
+# Both servers get the same file apart from their own name and address. The
+# first one to start creates the cluster; the other one copies it and follows.
+#
+# No password is in this file. Patroni reads them from environment variables
+# that systemd loads from ${PG_PATRONI_ENV_FILE} (EnvironmentFile=), one per line:
+#   PATRONI_SUPERUSER_PASSWORD
+#   PATRONI_REPLICATION_PASSWORD
+#   PATRONI_REWIND_PASSWORD
+#   PATRONI_RESTAPI_USERNAME
+#   PATRONI_RESTAPI_PASSWORD
+scope: ${PG_CLUSTER_NAME}
+name: ${NODE_NAME}
+
+# The REST API listens on the private address only. The local HAProxy on each
+# application and SIP server asks GET /primary here (200 only on the leader).
+restapi:
+  listen: ${NODE_PRIVATE_IP}:8008
+  connect_address: ${NODE_PRIVATE_IP}:8008
+
+# Three etcd members: DB-1, DB-2 and APP-1 (the third vote).
+etcd3:
+  hosts:
+    - ${DB1_PRIVATE_IP}:2379
+    - ${DB2_PRIVATE_IP}:2379
+    - ${APP1_PRIVATE_IP}:2379
+
+bootstrap:
+  # Written to etcd once, when the cluster is created. Change them later with
+  # patronictl edit-config, not by editing this file.
+  dcs:
+    ttl: 30
+    loop_wait: 10
+    retry_timeout: 10
+    maximum_lag_on_failover: 1048576
+    synchronous_mode: ${SYNC_REPLICATION}
+    synchronous_mode_strict: false
+    postgresql:
+      use_pg_rewind: true
+      use_slots: true
+      parameters:
+        max_connections: 300
+        # Carried from today's server (compose.prod.yml command flags).
+        shared_buffers: ${PG_SHARED_BUFFERS}
+        effective_cache_size: ${PG_EFFECTIVE_CACHE_SIZE}
+        work_mem: ${PG_WORK_MEM}
+        maintenance_work_mem: ${PG_MAINTENANCE_WORK_MEM}
+        random_page_cost: 1.1
+        wal_compression: "on"
+        idle_in_transaction_session_timeout: 300s
+        log_min_duration_statement: 500
+        log_lock_waits: "on"
+        # WAL archive: the lines scripts/database/pitr.py archive-settings prints.
+        wal_level: replica
+        archive_mode: "on"
+        archive_timeout: 60
+        archive_command: "test ! -f '${PG_WAL_ARCHIVE_DIR}/%f' && cp '%p' '${PG_WAL_ARCHIVE_DIR}/%f.tmp' && mv '${PG_WAL_ARCHIVE_DIR}/%f.tmp' '${PG_WAL_ARCHIVE_DIR}/%f'"
+  # C.UTF-8 sorts text by code point, as today's Alpine (musl) server does.
+  initdb:
+    - encoding: UTF8
+    - locale: C.UTF-8
+    - data-checksums
+
+postgresql:
+  listen: ${NODE_PRIVATE_IP}:5432
+  connect_address: ${NODE_PRIVATE_IP}:5432
+  data_dir: ${PG_DATA_DIR}
+  bin_dir: ${PG_BIN_DIR}
+  pgpass: /var/lib/postgresql/.pgpass_patroni
+  use_unix_socket: true
+  # Today's container stops with a 60-second grace period.
+  pg_ctl_timeout: 60
+  authentication:
+    superuser:
+      username: ${PG_SUPERUSER_NAME}
+    replication:
+      username: ${PG_REPLICATION_USER}
+    rewind:
+      username: ${PG_REWIND_USER}
+  parameters:
+    unix_socket_directories: /var/run/postgresql
+    ssl: "on"
+    ssl_cert_file: ${PG_TLS_CERT_FILE}
+    ssl_key_file: ${PG_TLS_KEY_FILE}
+  # TLS connections from the private network only. Patroni itself uses the
+  # local socket; replication comes from the two DB servers only.
+  pg_hba:
+    - local all ${PG_SUPERUSER_NAME} peer
+    - local all ${PG_BACKUP_USER} scram-sha-256
+    - hostssl replication ${PG_REPLICATION_USER} ${DB1_PRIVATE_IP}/32 scram-sha-256
+    - hostssl replication ${PG_REPLICATION_USER} ${DB2_PRIVATE_IP}/32 scram-sha-256
+    - hostssl all all ${PRIVATE_CIDR} scram-sha-256
