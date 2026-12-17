@@ -13,6 +13,8 @@ EXPECTED = {
 # ("Constraints cannot have extras": CI failed on exactly that on 30 Nov 2026).
 PIN = re.compile(r"^([A-Za-z0-9_.-]+)==\d+(\.\d+){1,2}$")
 INSTALL = re.compile(r"(?:python -m )?pip install\s+(.*)")
+APP_PACKAGES = re.compile(r"-r\s+(\S*/)?requirements\.txt\b")
+USES_LOCK = re.compile(r"-c\s+(\S*/)?requirements\.lock\b")
 
 
 def _pins():
@@ -53,7 +55,7 @@ def test_every_workflow_pip_install_is_pinned_or_from_a_file():
         args = INSTALL.match(cmd).group(1).strip()
         if args == "--upgrade pip":
             continue
-        if re.match(r"-r\s+\S+\.txt$", args):
+        if re.match(r"-r\s+\S+\.txt(\s+-c\s+(\S*/)?requirements\.lock)?$", args):
             continue
         if re.search(r"-c\s+(\S*/)?requirements-ci-tools\.txt\b", args):
             # A constraints file pins only the names it lists: every tool on the line must be in it.
@@ -66,3 +68,44 @@ def test_every_workflow_pip_install_is_pinned_or_from_a_file():
             f"{where}: unpinned install: {cmd!r}"
         )
     assert seen >= 5
+
+
+def _installs_without_the_lock(commands):
+    """In a workflow that installs the application's packages, the install lines without the lock.
+
+    Every line there must carry it: the application line so that nothing is resolved afresh,
+    and a tools line so that a tool cannot move a locked package.
+    """
+    by_workflow = {}
+    for where, cmd in commands:
+        by_workflow.setdefault(where.split(":")[0], []).append((where, cmd))
+    found = []
+    for lines in by_workflow.values():
+        if not any(APP_PACKAGES.search(cmd) for _, cmd in lines):
+            continue
+        for where, cmd in lines:
+            args = INSTALL.match(cmd).group(1).strip()
+            if args != "--upgrade pip" and not USES_LOCK.search(args):
+                found.append(where)
+    return found
+
+
+def test_installs_beside_the_application_packages_use_the_lock():
+    commands = list(_install_commands())
+    assert any(APP_PACKAGES.search(cmd) for _, cmd in commands)
+    assert _installs_without_the_lock(commands) == []
+
+
+def test_the_lock_rule_catches_an_install_without_it():
+    lock = "-c requirements.lock"
+    app = "pip install -r requirements.txt"
+    tools = "pip install -c requirements-ci-tools.txt pytest"
+    assert _installs_without_the_lock([("x.yml:1", app), ("x.yml:2", f"{tools} {lock}")]) == ["x.yml:1"]
+    assert _installs_without_the_lock([("x.yml:1", f"{app} {lock}"), ("x.yml:2", tools)]) == ["x.yml:2"]
+    assert _installs_without_the_lock(
+        [("x.yml:1", "python -m pip install --upgrade pip"), ("x.yml:2", f"{app} {lock}")]
+    ) == []
+    # A workflow that installs one audit tool and nothing of the application is not held to it.
+    assert _installs_without_the_lock(
+        [("n.yml:1", "python -m pip install -c backend/requirements-ci-tools.txt pip-audit")]
+    ) == []

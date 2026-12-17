@@ -1,0 +1,181 @@
+# Exact list of every package the Linux x86_64 / Python 3.12 backend runs with
+# (no hashes; pip, setuptools and wheel are managed apart, see Dockerfile).
+# Generated 2026-12-16 with uv 0.9.17 from requirements.txt, preferring the
+# versions the server already ran, then upgrading only what requirements.txt
+# or an advisory forced (certifi 2026.10.18, dnspython 2.9.2, multidict 6.9.1,
+# opentelemetry-api 1.45.2, pillow 13.0.0, pyasn1 0.6.5).
+# Refresh from backend/ in a clean workspace. Seed the output first so uv
+# keeps compatible pins. For a targeted upgrade, add -P <name>==<version>.
+#   cp requirements.lock requirements.lock.new
+#   uv pip compile requirements.txt --python-version 3.12 \
+#     --python-platform x86_64-manylinux_2_39 --no-header --no-annotate \
+#     -o requirements.lock.new
+# Review the diff, replace the pins below with the complete generated list
+# and repeat the Linux checks. Keep the platform options on every refresh.
+# A NEW environment:  <env>/bin/pip install --no-deps -r requirements.lock
+# CI and the image:   pip install -r requirements.txt -c requirements.lock
+# A running server is never upgraded in place (that would leave old packages
+# behind): the release builds a new environment from this file and switches.
+# Check any environment:
+#   <env>/bin/python scripts/check_installed_packages.py requirements.lock
+aiofiles==23.2.1
+aiohappyeyeballs==2.7.1
+aiohttp==3.14.4
+aiosignal==1.4.0
+aiosmtplib==5.1.2
+alembic==1.13.1
+annotated-doc==0.0.5
+annotated-types==0.8.0
+anyio==4.15.1
+argon2-cffi==23.1.0
+argon2-cffi-bindings==26.1.0
+asgiref==3.12.1
+asyncpg==0.29.0
+attrs==26.1.0
+bcrypt==5.0.0
+boto3==1.43.89
+botocore==1.43.89
+cartesia==2.0.17
+cbor2==6.1.4
+cerebras-cloud-sdk==1.91.0
+certifi==2026.10.18
+cffi==2.1.1
+charset-normalizer==3.5.1
+click==8.5.0
+cryptography==50.0.0
+deepgram-sdk==5.3.0
+deprecated==1.3.1
+distro==1.9.0
+dnspython==2.9.2
+email-validator==2.3.0
+fastapi==0.139.0
+frozenlist==1.8.0
+google-api-core==2.36.0
+google-auth==2.57.1
+google-cloud-texttospeech==2.37.0
+google-genai==2.0.1
+googleapis-common-protos==1.75.3
+greenlet==3.5.5
+groq==0.37.0
+grpcio==1.83.1
+grpcio-status==1.83.1
+h11==0.16.0
+h2==4.4.1
+hiredis==2.3.2
+hpack==4.2.0
+httpcore==1.0.9
+httpcore2==2.18.1
+httptools==0.8.0
+httpx==0.28.1
+httpx-sse==0.4.0
+httpx2==2.18.1
+hyperframe==6.1.0
+idna==3.19
+iterators==0.2.0
+jinja2==3.1.6
+jmespath==1.1.0
+jsonpatch==1.33
+jsonpointer==3.1.1
+langchain-core==1.4.7
+langchain-groq==1.1.2
+langchain-protocol==0.0.19
+langgraph==1.2.14
+langgraph-checkpoint==4.2.0
+langgraph-prebuilt==1.1.0
+langgraph-sdk==0.4.17
+langsmith==0.16.12
+limits==5.8.0
+mako==1.4.1
+markupsafe==3.0.3
+meteorjson==3.13.0
+multidict==6.9.1
+numpy==2.5.2
+opentelemetry-api==1.45.2
+opentelemetry-exporter-otlp-common==0.66b2
+opentelemetry-exporter-otlp-proto-common==1.45.2
+opentelemetry-exporter-otlp-proto-grpc==1.45.2
+opentelemetry-instrumentation==0.66b2
+opentelemetry-instrumentation-asgi==0.66b2
+opentelemetry-instrumentation-asyncpg==0.66b2
+opentelemetry-instrumentation-fastapi==0.66b2
+opentelemetry-instrumentation-redis==0.66b2
+opentelemetry-proto==1.45.2
+opentelemetry-sdk==1.45.2
+opentelemetry-semantic-conventions==0.66b2
+opentelemetry-util-http==0.66b2
+ormsgpack==1.12.2
+packaging==26.3
+passlib==1.7.4
+phonenumbers==9.0.38
+pillow==13.0.0
+prometheus-client==0.19.0
+propcache==0.5.2
+proto-plus==1.28.4
+protobuf==7.36.1
+psutil==7.2.2
+psycopg2-binary==2.9.11
+pyasn1==0.6.5
+pyasn1-modules==0.4.2
+pycparser==3.0
+pydantic==2.12.5
+pydantic-core==2.41.5
+pydantic-settings==2.1.0
+pydub==0.25.1
+pyjwt==2.15.1
+pyopenssl==26.4.0
+pyotp==2.9.0
+python-dateutil==2.9.0.post0
+python-dotenv==1.2.2
+python-multipart==0.0.32
+pytz==2025.2
+pyyaml==6.0.1
+qrcode==8.0
+redis==5.0.1
+requests==2.34.2
+requests-toolbelt==1.0.0
+s3transfer==0.19.2
+sentry-sdk==2.75.0
+six==1.17.0
+slowapi==0.1.10
+sniffio==1.3.1
+soxr==1.1.0
+sqlalchemy==2.0.25
+starlette==1.3.1
+stripe==14.4.1
+tenacity==9.1.4
+truststore==0.10.5
+typing-extensions==4.16.0
+typing-inspection==0.4.4
+tzdata==2026.3
+urllib3==2.8.0
+uuid-utils==0.17.0
+uvicorn==0.27.0
+uvloop==0.22.1
+vonage==4.8.2
+vonage-account==1.1.2
+vonage-application==2.0.2
+vonage-http-client==1.5.2
+vonage-identity-insights==1.0.0
+vonage-jwt==1.1.5
+vonage-messages==1.7.1
+vonage-network-auth==1.0.2
+vonage-network-number-verification==1.0.2
+vonage-network-sim-swap==1.1.2
+vonage-number-insight==1.0.7
+vonage-numbers==1.0.5
+vonage-sms==1.2.0
+vonage-subaccounts==1.0.4
+vonage-users==1.2.2
+vonage-utils==1.1.4
+vonage-verify==2.2.0
+vonage-verify-legacy==1.1.0
+vonage-video==1.5.1
+vonage-voice==1.5.1
+watchfiles==1.2.0
+webauthn==2.7.1
+webrtc-noise-gain==1.3.0
+websockets==15.0.1
+wrapt==2.4.0
+xxhash==4.0.1
+yarl==1.25.1
+zstandard==0.25.0

@@ -170,13 +170,15 @@ jobs:
         with:
           python-version: ${{ env.PYTHON_VERSION }}
           cache: pip
-          cache-dependency-path: backend/requirements.txt
+          cache-dependency-path: |
+            backend/requirements.txt
+            backend/requirements.lock
 
       - name: Install dependencies
         run: |
           python -m pip install --upgrade pip
-          pip install -r requirements.txt
-          pip install -r requirements-ci-tools.txt
+          pip install -r requirements.txt -c requirements.lock
+          pip install -r requirements-ci-tools.txt -c requirements.lock
 
       - name: Lint with Ruff
         # The repository still has substantial legacy style/import debt. Keep
@@ -186,7 +188,7 @@ jobs:
 
       - name: Dependency vulnerability audit (pip-audit)
         # Fails the build on every known vulnerability in production deps.
-        run: pip-audit -r requirements.txt
+        run: pip-audit -r requirements.lock --no-deps --disable-pip
 
       - name: SAST scan (bandit)
         # The repository has a reviewed medium-severity legacy backlog. Keep
