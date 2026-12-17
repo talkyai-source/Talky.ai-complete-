@@ -29,6 +29,7 @@ for why anything else silently loses the transcript.
 """
 
 import json
+import os
 import asyncio
 import logging
 import time
@@ -59,7 +60,9 @@ class CampaignTestUnavailable(RuntimeError):
 
 # Small concurrency cap so a stuck test tab can't pin an unbounded number of
 # realtime/TTS provider sockets. RFC 6455 close 1013 = "Try Again Later".
-_MAX_CONCURRENT_TEST = 8
+_MAX_CONCURRENT_TEST = int(os.getenv("CAMPAIGN_TEST_MAX_CONCURRENT", "8"))
+if _MAX_CONCURRENT_TEST < 1:
+    raise ValueError("CAMPAIGN_TEST_MAX_CONCURRENT must be positive")
 _AUTH_RECHECK_SECONDS = 15.0
 _AUTH_TIMEOUT_SECONDS = 5.0
 _CLEANUP_TIMEOUT_SECONDS = 10.0
