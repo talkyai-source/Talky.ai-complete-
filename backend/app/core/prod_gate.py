@@ -127,6 +127,9 @@ def enforce_production_gate() -> None:
     violations.extend(_check_account_sender())
     violations.extend(_check_caller_id_enforcement())
     violations.extend(_check_inbound_strict_routing())
+    from app.core.multi_server_gate import multi_server_violations
+
+    violations.extend(multi_server_violations())
     from app.core.database_policy import policy_enabled
 
     if policy_enabled():

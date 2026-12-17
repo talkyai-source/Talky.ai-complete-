@@ -649,7 +649,10 @@ async def lifespan(app: FastAPI):
         _production_inbound_enabled,
     )
 
+    from app.core.multi_server_gate import validate_multi_server_backend
+
     _state_backend = get_state_backend()
+    validate_multi_server_backend(environment, _state_backend)
     validate_production_inbound_state_backend(
         environment=environment,
         inbound_enabled=_production_inbound_enabled,
