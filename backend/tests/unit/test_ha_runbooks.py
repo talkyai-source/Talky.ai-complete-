@@ -28,6 +28,20 @@ class Runbooks(unittest.TestCase):
                 if "://" not in link:
                     self.assertTrue((GUIDES / link).resolve().is_file(), (name, link))
 
+    def test_shared_state_switches_have_operator_instructions(self):
+        page = (GUIDES / "move-2-phones-and-dns.md").read_text(encoding="utf-8")
+        for setting in (
+            "TALKY_MULTI_SERVER=true", "TELEPHONY_OWNERSHIP_STRICT=true",
+            "TELEPHONY_STANDBY_RETRY_FOREVER=true", "TELEPHONY_STANDBY_CALL_ROUTE_GATE=true",
+            "TELEPHONY_PJSIP_APPLY_MODE=reconciler", "RECORDING_SPOOL_MACHINE_LOCAL=true",
+            "NUMBER_REQUEST_DOCUMENTS_BACKEND=s3", "ASSISTANT_PROPOSALS_BACKEND=redis",
+            "ASK_AI_SHARED_BUDGETS=true", "CAMPAIGN_TEST_MAX_CONCURRENT=4",
+            "ASK_AI_MAX_SESSIONS=10", "PG_ADAPTER_REUSE_CONNECTIONS=true",
+            "DATABASE_TLS_REQUIRED=true", "DATABASE_REQUIRE_RESTRICTED_ROLE=true",
+            "REDIS_URL", "RATE_LIMIT_STORAGE_URI",
+        ):
+            self.assertIn(f"`{setting}`", page)
+
     def test_operational_commands_exist(self):
         checked = set()
         for guide in GUIDES.glob("*.md"):

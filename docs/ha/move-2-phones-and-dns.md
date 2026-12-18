@@ -17,6 +17,22 @@ Verify recordings, voice notes, support downloads and authenticated document dec
 
 Set `TALKY_MULTI_SERVER=true` and a unique `POD_ID` matching each node. Configure shared Redis, object storage, verified database sessions and the shared limiter. Set `TELEPHONY_STATE_BACKEND=redis`, `TELEPHONY_STANDBY_RETRY_FOREVER=true`, `TELEPHONY_OWNERSHIP_STRICT=true`, `TELEPHONY_STANDBY_CALL_ROUTE_GATE=true` and `TELEPHONY_PJSIP_APPLY_MODE=reconciler`. Enable machine-local recording spool recovery. Use one voice worker. Point ARI to the Asterisk moving address and the gateway media setting to this APP's private IP. Enable `ASTERISK_ARI_REBIND_ON_RECONNECT` after the lab test. Compare the required shared settings using [the release procedure](deploy-by-role.md).
 
+### Check each application setting before enabling traffic
+
+Use the private backend environment for application settings. Keep the node identity, roles, singleton assignment and `TALKY_DEPS_MODE=network` in the role file. Inspect effective settings without printing values. A successful production start checks only part of this list.
+
+| Area | Setting on both APP hosts | Evidence to collect in the lab |
+|---|---|---|
+| Dependencies | Set `DATABASE_TLS_REQUIRED=true` and `DATABASE_REQUIRE_RESTRICTED_ROLE=true`. Use the CA-verified database connection and a restricted runtime role from the [data move](move-1-database.md). Supply authenticated `REDIS_URL` and `RATE_LIMIT_STORAGE_URI` pointing at the intended shared service. | Check the runtime role and TLS session, then verify that a request counted on one host consumes the same limit on the other. |
+| Database connections | After the network latency comparison, set `PG_ADAPTER_REUSE_CONNECTIONS=true` for bounded adapter reuse. Keep the old path available for rollback. | Check peak connections during a scheduled job and verify that two successive tenants see only their own data. |
+| Documents | Use `NUMBER_REQUEST_DOCUMENTS_BACKEND=s3` and identical bucket, endpoint, encryption and access settings. | Write encrypted content on one host, verify it on the other, then check retention on test data. |
+| Recordings | Set `RECORDING_SPOOL_MACHINE_LOCAL=true`. Give each host a separate persistent spool and checkpoint directory. | Restart a former owner as standby and verify its local backlog drains. Transfers that still need call control stay with the owner. |
+| Dashboard actions | Set `ASSISTANT_PROPOSALS_BACKEND=redis`. Pending previews expire after 30 minutes. | Preview on one host and apply on the other. Verify that a repeated application cannot claim it again. |
+| Demo starts | Set `ASK_AI_SHARED_BUDGETS=true` and identical `ASK_AI_STARTS_PER_DAY`, `ASK_AI_STARTS_PER_IP_PER_DAY` and `ASK_AI_STARTS_PER_IP_PER_HOUR` on both nodes. | Alternate hosts, verify each shared ceiling and check that an unavailable counter refuses a start. |
+| Dashboard concurrency | For one dashboard process per host, `CAMPAIGN_TEST_MAX_CONCURRENT=4` and `ASK_AI_MAX_SESSIONS=10` preserve the original combined limits of eight and twenty. Divide provider `_MAX_CONCURRENT` settings and the per-process `ASK_AI_MAX_SESSIONS_PER_IP` allowance within the approved budget. | Measure both hosts under load. These concurrency limits are local. Account for every process and repeat the calculation if worker counts change. Leave owner-only phone capacity unchanged. |
+
+On any failed check, keep the pair out of service. Preserve the previous private settings and return to the last verified combination before repeating the checks.
+
 ## Prepare the phone hosts
 
 Stage fresh SIP configuration separately on each host. Check the private ARI users and platform contact includes on the destination. Keep them outside the rendered output. Review transport names, codec support, RTP interfaces, the existing inbound context and reconciled trunks with an operator. The setup script covers the node configuration. Provision the reviewed dialplan and system packages separately. Reconcile both machines before either address can move.
