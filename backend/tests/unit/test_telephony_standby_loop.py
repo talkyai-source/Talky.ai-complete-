@@ -582,3 +582,69 @@ async def test_two_standbys_never_both_become_owner(monkeypatch):
         for backend in racers.values():
             await backend.shutdown()
         assert await _lock_holder(server) is None
+
+
+@pytest.mark.asyncio
+async def test_shutdown_withdraws_owner_probe_before_releasing_to_another_process(monkeypatch):
+    from fastapi import Response
+    from app.api.v1.endpoints.health_owner import owner_probe
+    from app.core.call_route_owner_gate import this_process_owns_the_phones
+    from app.domain.services.telephony import state_backend
+
+    monkeypatch.setenv("TELEPHONY_ENABLED", "true")
+    server = FakeServer()
+    former, _ = _backend(server, "host:former")
+    successor, _ = _backend(server, "host:successor")
+    monkeypatch.setattr(state_backend, "_STATE_BACKEND", former)
+    assert await former.acquire_telephony_ownership_strict()
+    assert this_process_owns_the_phones()
+    release = former._registry.release_ari_ownership
+    observed = []
+
+    async def handoff():
+        observed.append(this_process_owns_the_phones())
+        await release()
+        assert await successor.acquire_telephony_ownership_strict()
+        response = Response()
+        status = await owner_probe(response)
+        observed.append((response.status_code, status.owner))
+
+    monkeypatch.setattr(former._registry, "release_ari_ownership", handoff)
+    try:
+        await former.shutdown()
+        assert observed == [False, (503, False)]
+        assert not former.is_telephony_owner()
+        assert await _lock_holder(server) == "host:successor"
+    finally:
+        await successor.shutdown()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("strict", [True, False])
+async def test_late_claim_cannot_reopen_a_stopping_owner(monkeypatch, strict):
+    server = FakeServer()
+    backend, _ = _backend(server, "host:stopping")
+    method = "try_acquire_ari_ownership" + ("_strict" if strict else "")
+    claim = getattr(backend._registry, method)
+    acquire = (backend.acquire_telephony_ownership_strict if strict
+               else backend.acquire_telephony_ownership)
+    entered = asyncio.Event()
+    resume = asyncio.Event()
+
+    async def delayed(ttl):
+        entered.set()
+        await resume.wait()
+        return await claim(ttl)
+
+    monkeypatch.setattr(backend._registry, method, delayed)
+    pending = asyncio.create_task(acquire())
+    await asyncio.wait_for(entered.wait(), 2)
+    stopping = asyncio.create_task(backend.shutdown())
+    await asyncio.sleep(0)
+    resume.set()
+    granted, _ = await asyncio.wait_for(asyncio.gather(pending, stopping), 2)
+    assert granted is False
+    assert not backend.is_telephony_owner()
+    assert await _lock_holder(server) is None
+    assert not await acquire()
+    assert await _lock_holder(server) is None

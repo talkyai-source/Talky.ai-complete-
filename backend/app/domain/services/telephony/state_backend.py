@@ -818,8 +818,12 @@ class RedisBackedStateBackend:
     _TOUCH_DEBOUNCE_S = 30
 
     def __init__(self, registry: "SessionRegistryProto"):
+        import asyncio
+
         self._local = LocalOnlyStateBackend()
         self._registry = registry
+        self._claim_lock = asyncio.Lock()
+        self._shutting_down = False
         # Keep strong refs to in-flight mirror tasks so they aren't GC'd
         # mid-flight (asyncio only holds weak refs to tasks).
         self._tasks: set[Any] = set()
@@ -1571,6 +1575,9 @@ class RedisBackedStateBackend:
         """
         import asyncio
 
+        # Withdraw the probe before yielding. A claim already in Redis must
+        # finish before the final release, even if this process was a standby.
+        self._shutting_down = True
         if self._heartbeat_task is not None:
             self._heartbeat_task.cancel()
             try:
@@ -1585,8 +1592,10 @@ class RedisBackedStateBackend:
         # Release the owner lock (only if it's ours) so the successor
         # process can serve telephony immediately instead of waiting out
         # the TTL. Pairs with the heartbeat clear above.
-        if self._is_owner:
-            await self._registry.release_ari_ownership()
+        async with self._claim_lock:
+            if self._is_owner:
+                self._is_owner = False
+                await self._registry.release_ari_ownership()
 
     # ── Single-owner telephony lock ─────────────────────────────────
 
@@ -1594,43 +1603,42 @@ class RedisBackedStateBackend:
         """Claim the owner slot at startup. Sets and returns the owner
         flag. Idempotent: re-acquiring when we already hold it returns
         True. Fails OPEN (True) on a Redis error — see registry."""
-        if self._fencing:
-            return False
-        self._is_owner = await self._registry.try_acquire_ari_ownership(
-            self._HEARTBEAT_TTL_S,
-        )
-        self._ownership_decided = True
-        if self._is_owner:
-            # Owner again after a loss: a later loss must drain again.
-            self._ownership_loss_drained = False
-        return self._is_owner
+        return await self._claim_ownership(strict=False)
 
     async def acquire_telephony_ownership_strict(self) -> bool:
         """Claim ownership without the registry's development fail-open path."""
-        if self._fencing:
+        return await self._claim_ownership(strict=True)
+
+    async def _claim_ownership(self, *, strict: bool) -> bool:
+        if self._fencing or self._shutting_down:
             return False
-        acquire = getattr(self._registry, "try_acquire_ari_ownership_strict", None)
-        if not callable(acquire):
-            raise RuntimeError("Redis registry lacks strict ownership support")
-        try:
-            self._is_owner = await acquire(self._HEARTBEAT_TTL_S)
-        except Exception:
-            # The flag starts True; a first claim Redis never answered is not
-            # ownership. (A decided owner keeps its flag, as before.)
-            if not self._ownership_decided:
-                self._is_owner = False
-            raise
-        self._ownership_decided = True
-        if self._is_owner:
-            self._ownership_loss_drained = False
-        return self._is_owner
+        async with self._claim_lock:
+            if self._fencing or self._shutting_down:
+                return False
+            if strict:
+                acquire = getattr(self._registry, "try_acquire_ari_ownership_strict", None)
+                if not callable(acquire):
+                    raise RuntimeError("Redis registry lacks strict ownership support")
+            else:
+                acquire = self._registry.try_acquire_ari_ownership
+            try:
+                self._is_owner = await acquire(self._HEARTBEAT_TTL_S)
+            except Exception:
+                # A first strict claim Redis never answered is not ownership.
+                if strict and not self._ownership_decided:
+                    self._is_owner = False
+                raise
+            self._ownership_decided = True
+            if self._is_owner:
+                self._ownership_loss_drained = False
+            return self.is_telephony_owner()
 
     @property
     def strict_ownership_active(self) -> bool:
         return self._strict_ownership
 
     def is_telephony_owner(self) -> bool:
-        return self._is_owner
+        return self._is_owner and not self._shutting_down
 
     def telephony_ownership_decided(self) -> bool:
         return self._ownership_decided
