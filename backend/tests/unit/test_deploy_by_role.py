@@ -135,6 +135,46 @@ def test_approval_consumed_once_and_observation_is_independent(tmp_path):
             verify.validate_observation(observation, now, verify.when(doc["approved_at"]))
 
 
+@pytest.mark.parametrize("expired", [False, True])
+def test_move_verifies_time_after_reading_the_entire_observation(tmp_path, monkeypatch, expired):
+    # The shell starts the validator and the live count reader concurrently.
+    instant = datetime.now(timezone.utc)
+    finished = instant + timedelta(seconds=2)
+    doc = approval()
+    if expired:
+        doc["expires_at"] = (instant + timedelta(seconds=1)).isoformat()
+    path = tmp_path / "approval"
+    path.write_text(json.dumps(doc), encoding="utf-8")
+    used = tmp_path / "used"
+
+    class Clock(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return instant
+
+    class Pipe:
+        def read(self):
+            nonlocal instant
+            # A live reader can block before delivering its result. For the
+            # expiry case even a zero observation made before expiry is unsafe.
+            stamp = instant if expired else finished
+            dates = dict(started_at=instant.isoformat(), finished_at=stamp.isoformat())
+            instant = finished
+            return json.dumps(dict(kind="read_only_non_atomic_observation", **dates,
+                                   complete=True, all_zero_observed=True,
+                                   observations={name: dict(count=0, error=None, **dates)
+                                                 for name in verify.COUNTERS}))
+
+    monkeypatch.setattr(verify, "datetime", Clock)
+    monkeypatch.setattr(sys, "stdin", Pipe())
+    monkeypatch.setattr(sys, "argv", [
+        "verify_role_step.py", "--owner", "app1", "--peer", "app2",
+        "--candidate", CANDIDATE, "--approval", str(path), "--observe", "--consume", str(used),
+    ])
+    assert verify.main() == int(expired)
+    assert (used / doc["nonce"]).exists() is (not expired)
+
+
 def test_rejects_partial_identity_and_ambiguous_ownership():
     assert lease.holder("app1:1234abcd", 1) == "app1"
     for value, ttl in (("app1", 100), ("app1:1234abcd", -1), (None, 5)):

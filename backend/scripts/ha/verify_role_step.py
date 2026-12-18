@@ -71,11 +71,14 @@ def main():
     parser.add_argument("--consume", type=Path, help="store the single-use nonce after observation")
     args = parser.parse_args()
     try:
-        now = datetime.now(timezone.utc)
         doc = json.loads(args.approval.read_bytes())
+        # The observer is the other end of a pipe. Check freshness and
+        # approval expiry only after its final byte has arrived.
+        observation = json.load(sys.stdin) if args.observe else None
+        now = datetime.now(timezone.utc)
         validate_move(doc, args.candidate, args.owner, args.peer, now)
         if args.observe:
-            validate_observation(json.load(sys.stdin), now, when(doc["approved_at"]))
+            validate_observation(observation, now, when(doc["approved_at"]))
         if args.consume:
             require(args.observe)
             consume_move(doc, args.consume)
