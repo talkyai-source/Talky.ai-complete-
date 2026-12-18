@@ -66,10 +66,10 @@
       "reason": "Existing unresolved debt; tenant-scoping review required."
     },
     {
-      "id": "878e0e1e945fcdbe3542fd0be742076685f122bfafe682a2f37dfc80f583623b",
+      "id": "4fcfa4899261fbfd34dfdcd27247c4894615c13795b8ca12e05f35eb7f71d927",
       "file": "app/core/db.py",
       "function": "Database.insert_many",
-      "line": 475,
+      "line": 494,
       "method": "fetchrow",
       "tables": [],
       "sql": "INSERT INTO {table} ({Call(func=Attribute(value=Constant(value=', '), attr='join', ctx=Load()), args=[Name(id='columns', ctx=Load())], keywords=[])}) VALUES ({Call(func=Attribute(value=Constant(value=', '), attr='join', ctx=Load()), args=[GeneratorExp(elt=JoinedStr(values=[Constant(value='$'), FormattedValue(value=BinOp(left=Name(id='i', ctx=Load()), op=Add(), right=Constant(value=1)), conversion=-1)]), generators=[comprehension(target=Name(id='i', ctx=Store()), iter=Call(func=Name(id='range', ctx=Load()), args=[Call(func=Name(id='len', ctx=Load()), args=[Name(id='columns', ctx=Load())], keywords=[])], keywords=[]), ifs=[], is_async=0)])], keywords=[])}) RETURNING *",
@@ -303,7 +303,7 @@
       "reason": "Existing unresolved debt; tenant-scoping review required."
     },
     {
-      "id": "c79a1a4b1c6525c3f68b3b2226b83d9eab3a67c44c8fefb00300369229a62155",
+      "id": "f4b59798c0ad3a05bdd8d0c8ddeb0370b886e8d28c14c2ce255a3e5ffc97f2dc",
       "file": "app/core/postgres_adapter.py",
       "function": "QueryBuilder._execute_select_with_relations",
       "line": 630,
@@ -1002,7 +1002,7 @@
       "reason": "Existing unresolved debt; tenant-scoping review required."
     },
     {
-      "id": "be0c56aa00471fe542601160ab1e7c22f39a4e16b401d6c4657d4c1d4afb2794",
+      "id": "438088b8c003f60634a0ec146a6310e630bf6ad3090e506d3c09e97b58c4dc30",
       "file": "app/core/postgres_adapter.py",
       "function": "QueryBuilder._execute_select_with_relations",
       "line": 567,
@@ -2323,7 +2323,7 @@
       "reason": "Existing unresolved debt; tenant-scoping review required."
     },
     {
-      "id": "bb4abf6e521cd34bc87e14e8e346ae7f08ef6cb606155c5b69295139eaab2186",
+      "id": "37a155e511a1f7cf7bf8899b36f802f27d0e4304fe25676296c938b408ba6bbd",
       "file": "app/core/postgres_adapter.py",
       "function": "QueryBuilder._execute_insert",
       "line": 734,
@@ -2498,10 +2498,10 @@
       "reason": "Existing unresolved debt; tenant-scoping review required."
     },
     {
-      "id": "76ea03cd609eb5be05ec2a1ee11b2d310d09a0114efb1595ab6d6edfed38fa2b",
+      "id": "8d43a00fa9ef9c8745a54cbd0bf4b7826a8a843a4e18962914f586536c06465a",
       "file": "app/core/db.py",
       "function": "Database.fetch_one",
-      "line": 421,
+      "line": 440,
       "method": "fetchrow",
       "tables": [],
       "sql": "{query}",
@@ -2828,7 +2828,7 @@
       "reason": "Existing unresolved debt; tenant-scoping review required."
     },
     {
-      "id": "cd4d3e37e5e186ecbe29a0307861131f60f620c6ace3272b060734303ddfa112",
+      "id": "0e8af8c9b5e2d64fed342020234a42a305064658b60634c4cdbfd7ee928345b5",
       "file": "app/core/postgres_adapter.py",
       "function": "RpcBuilder._rpc_increment_quota_usage",
       "line": 963,
@@ -3712,10 +3712,10 @@
       "reason": "Existing unresolved debt; tenant-scoping review required."
     },
     {
-      "id": "b1108bdd11ba351d529dc0fa19a9966d81f3cd6fbf1bfab84acbd023e118f727",
+      "id": "2d3104a5e956828fd7b67207c99743a5d7640361bf389554ce66ace3721f8d52",
       "file": "app/core/db.py",
       "function": "Database.delete",
-      "line": 513,
+      "line": 532,
       "method": "execute",
       "tables": [],
       "sql": "DELETE FROM {table} WHERE {where}",
@@ -3854,10 +3854,10 @@
       "reason": "Existing unresolved debt; tenant-scoping review required."
     },
     {
-      "id": "afb563c69bc2317ed067b94c340731f7dfd60a27d1cb7d90c8cfec03b6abeef2",
+      "id": "edc7bae038f98d2ed821352c9dfe81532a060b4e9fd848b3a7aab41e0725f32d",
       "file": "app/core/db.py",
       "function": "Database.upsert",
-      "line": 530,
+      "line": 549,
       "method": "fetchrow",
       "tables": [],
       "sql": "INSERT INTO {table} ({Call(func=Attribute(value=Constant(value=', '), attr='join', ctx=Load()), args=[Name(id='columns', ctx=Load())], keywords=[])}) VALUES ({Call(func=Attribute(value=Constant(value=', '), attr='join', ctx=Load()), args=[GeneratorExp(elt=JoinedStr(values=[Constant(value='$'), FormattedValue(value=BinOp(left=Name(id='i', ctx=Load()), op=Add(), right=Constant(value=1)), conversion=-1)]), generators=[comprehension(target=Name(id='i', ctx=Store()), iter=Call(func=Name(id='range', ctx=Load()), args=[Call(func=Name(id='len', ctx=Load()), args=[Name(id='columns', ctx=Load())], keywords=[])], keywords=[]), ifs=[], is_async=0)])], keywords=[])}) ON CONFLICT ({Call(func=Attribute(value=Constant(value=', '), attr='join', ctx=Load()), args=[Name(id='conflict_columns', ctx=Load())], keywords=[])}) DO UPDATE SET {Call(func=Attribute(value=Constant(value=', '), attr='join', ctx=Load()), args=[GeneratorExp(elt=JoinedStr(values=[FormattedValue(value=Name(id='c', ctx=Load()), conversion=-1), Constant(value=' = EXCLUDED.'), FormattedValue(value=Name(id='c', ctx=Load()), conversion=-1)]), generators=[comprehension(target=Name(id='c', ctx=Store()), iter=Name(id='columns', ctx=Load()), ifs=[Compare(left=Name(id='c', ctx=Load()), ops=[NotIn()], comparators=[Name(id='conflict_columns', ctx=Load())])], is_async=0)])], keywords=[])} RETURNING {returning}",
@@ -3898,7 +3898,7 @@
       "reason": "Existing unresolved debt; tenant-scoping review required."
     },
     {
-      "id": "5963b46fb41d5aab092e9db982cbbfbca91d8d7e34c0cbadd2d09a2342113eeb",
+      "id": "417a755492eee31cfa10c63d5db26592e44fb0e2c00da5e79880cfe2575f5c26",
       "file": "app/core/postgres_adapter.py",
       "function": "QueryBuilder._execute_async",
       "line": 272,
@@ -4008,7 +4008,7 @@
       "reason": "Existing unresolved debt; tenant-scoping review required."
     },
     {
-      "id": "1de203d1acb84177bba4dda26bea095aea7f67c2b2ac38c20b3f45930094c4b9",
+      "id": "6ff31355abcbdd9101e15c9ab994271cbd7c33154c8caaaae58924c3747226e0",
       "file": "app/core/postgres_adapter.py",
       "function": "QueryBuilder._execute_update",
       "line": 761,
@@ -4154,10 +4154,10 @@
       "reason": "Existing unresolved debt; tenant-scoping review required."
     },
     {
-      "id": "94f187794cc97cf6805911c54c953ee96748ccd04512be923e01f6cd9eee47d0",
+      "id": "7517a12e436d219fd7b9a3a208c8cbb11a6d6ce0756bbf4f2189a1904af7599d",
       "file": "app/core/db.py",
       "function": "Database.fetch_val",
-      "line": 428,
+      "line": 447,
       "method": "fetchval",
       "tables": [],
       "sql": "{query}",
@@ -4329,7 +4329,7 @@
       "reason": "Existing unresolved debt; tenant-scoping review required."
     },
     {
-      "id": "2840ed91200b2a62eeff7481f7a21b78ee16c0e8256debf49ff640101f42f61e",
+      "id": "eff5214a155be8f070ea057e680be49b6a15d1af2f222f301ab6decd0a33c23f",
       "file": "app/core/postgres_adapter.py",
       "function": "QueryBuilder._execute_select",
       "line": 699,
@@ -4808,7 +4808,7 @@
       "reason": "Existing unresolved debt; tenant-scoping review required."
     },
     {
-      "id": "bcd0f69563021e425592a5a38fb29922e55e9f155fc1d6b7eb7757bb3dd988ad",
+      "id": "d09c5df51ca0702239c463f56dd7815cdf2696a2acd914f944f60f4f7b19d881",
       "file": "app/core/postgres_adapter.py",
       "function": "RpcBuilder._rpc_increment_quota_usage",
       "line": 965,
@@ -5011,7 +5011,7 @@
       "reason": "Existing unresolved debt; tenant-scoping review required."
     },
     {
-      "id": "c0a2fd447b7cdaa5248626dcf129ffa47e0d8af7049e1f59e02b4ee25ba51f19",
+      "id": "0eaccdc8cc73ffb1c57f9df9a5dc0aaaca70e6e49a80fc783dba68ebf77af06c",
       "file": "app/core/postgres_adapter.py",
       "function": "QueryBuilder._execute_select",
       "line": 696,
@@ -5263,7 +5263,7 @@
       "reason": "Existing unresolved debt; tenant-scoping review required."
     },
     {
-      "id": "211a14c5b20604a1c94df367612378e7f895d411d0e666547522514722b7575d",
+      "id": "d0ddc0b9dc003ff7de9ce0b9d3bf43560624836666860d03a9e6e14b92060afa",
       "file": "app/core/postgres_adapter.py",
       "function": "RpcBuilder._execute_async",
       "line": 885,
@@ -5783,10 +5783,10 @@
       "reason": "Existing unresolved debt; tenant-scoping review required. 20 Nov 2026: the bundle also reads the tenant's recording policy (mode, and whether one is saved); both sub-selects bind tenant_recording_policy.tenant_id to cfg.tenant_id."
     },
     {
-      "id": "5d9b1f5ed04dca9bdd6059ce1cce3365cb9e6a929c86207186cff7f36c8e680e",
+      "id": "bf63c67e197874354b0f2b36272b41cee0af24f0768f3c0da4217cd0c7d74815",
       "file": "app/core/db.py",
       "function": "Database.fetch_all",
-      "line": 417,
+      "line": 436,
       "method": "fetch",
       "tables": [],
       "sql": "{query}",
@@ -5960,7 +5960,7 @@
       "reason": "Existing unresolved debt; tenant-scoping review required."
     },
     {
-      "id": "5b86df5c7abf5b388cb67ede9707e376b33320b3c84b07891aa21b03431f6ba6",
+      "id": "ebc314227df6bab09f7a73603484d77c671b12d23b267492320e2651132fa556",
       "file": "app/core/postgres_adapter.py",
       "function": "QueryBuilder._execute_upsert",
       "line": 805,
@@ -5974,10 +5974,10 @@
       "reason": "Existing unresolved debt; tenant-scoping review required."
     },
     {
-      "id": "d90671722348541070c9881e02fedd6dce20432848cb67eb75d069d8a890a230",
+      "id": "056a4ea9b21fccfe4b142845ba031803497e8da09d6cf9b916ec85d5bdf1b014",
       "file": "app/core/db.py",
       "function": "Database.insert",
-      "line": 462,
+      "line": 481,
       "method": "fetchrow",
       "tables": [],
       "sql": "INSERT INTO {table} ({Call(func=Attribute(value=Constant(value=', '), attr='join', ctx=Load()), args=[Name(id='columns', ctx=Load())], keywords=[])}) VALUES ({Call(func=Attribute(value=Constant(value=', '), attr='join', ctx=Load()), args=[GeneratorExp(elt=JoinedStr(values=[Constant(value='$'), FormattedValue(value=BinOp(left=Name(id='i', ctx=Load()), op=Add(), right=Constant(value=1)), conversion=-1)]), generators=[comprehension(target=Name(id='i', ctx=Store()), iter=Call(func=Name(id='range', ctx=Load()), args=[Call(func=Name(id='len', ctx=Load()), args=[Name(id='columns', ctx=Load())], keywords=[])], keywords=[]), ifs=[], is_async=0)])], keywords=[])}) RETURNING {returning}",
@@ -6334,10 +6334,10 @@
       "reason": "Existing unresolved debt; tenant-scoping review required."
     },
     {
-      "id": "83360b0b28b34bfab5a62d2f9c45305cd6e7a0471fa4f46d22a358ebb1315a89",
+      "id": "78319f767cf6d9af9a8a32792847b390c41490c59141a67b15342eb450385c39",
       "file": "app/core/db.py",
       "function": "_apply_transaction_timeouts",
-      "line": 138,
+      "line": 157,
       "method": "execute",
       "tables": [],
       "sql": "SET LOCAL lock_timeout = '{unpacked}ms'",
@@ -6530,10 +6530,10 @@
       "reason": "Existing unresolved debt; tenant-scoping review required."
     },
     {
-      "id": "aad1dcdd0373628dd44f2c4f836478a92222e359d3f843bc14cbd8805f19f02b",
+      "id": "8b75bd84a7c218b9ef16a674922e9f3fce357f131e9e55cf876975183148195c",
       "file": "app/core/db.py",
       "function": "Database.execute",
-      "line": 425,
+      "line": 444,
       "method": "execute",
       "tables": [],
       "sql": "{query}",
@@ -6751,7 +6751,7 @@
       "reason": "Existing unresolved debt; tenant-scoping review required."
     },
     {
-      "id": "17160bfa24bab13ec0e76f43def940d371a3f97be52bc175ed1a06361774caf1",
+      "id": "3a0b1bf412c374f11b23cb444caba2ed8238ebc07ebfaf59f5532059cc52af15",
       "file": "app/core/postgres_adapter.py",
       "function": "RpcBuilder._rpc_increment_campaign_counter",
       "line": 944,
@@ -6811,10 +6811,10 @@
       "reason": "Existing unresolved debt; tenant-scoping review required."
     },
     {
-      "id": "590c4c0c124c6effd9eb96113b11e7d03fc245b38efd1f48e998e5b48f064f7c",
+      "id": "68acdca2d167afe8489a1462c11c2e7257dd3ae04c918154752c156c4efebf85",
       "file": "app/core/db.py",
       "function": "Database.update",
-      "line": 508,
+      "line": 527,
       "method": "fetch",
       "tables": [],
       "sql": "UPDATE {table} SET {Call(func=Attribute(value=Constant(value=', '), attr='join', ctx=Load()), args=[Name(id='set_parts', ctx=Load())], keywords=[])} WHERE {Call(func=Attribute(value=Name(id='re', ctx=Load()), attr='sub', ctx=Load()), args=[Constant(value='\\\\$(\\\\d+)'), Lambda(args=arguments(posonlyargs=[], args=[arg(arg='m')], kwonlyargs=[], kw_defaults=[], defaults=[]), body=JoinedStr(values=[Constant(value='$'), FormattedValue(value=BinOp(left=Call(func=Name(id='int', ctx=Load()), args=[Call(func=Attribute(value=Name(id='m', ctx=Load()), attr='group', ctx=Load()), args=[Constant(value=1)], keywords=[])], keywords=[]), op=Add(), right=Name(id='offset', ctx=Load())), conversion=-1)])), Name(id='where', ctx=Load())], keywords=[])} RETURNING {returning}",
@@ -6825,10 +6825,10 @@
       "reason": "Existing unresolved debt; tenant-scoping review required."
     },
     {
-      "id": "4ea486005fa715d61b7eed6734281f8c3a740c1e0fbaf60b7a12a2d28cf1bc80",
+      "id": "be2d6ecfa7510e22827ddfacd645239b87ccbe4601b81414bacff92768be6063",
       "file": "app/core/db.py",
       "function": "Database.select_one",
-      "line": 453,
+      "line": 472,
       "method": "fetchrow",
       "tables": [],
       "sql": "{branch} LIMIT 1",
@@ -7159,7 +7159,7 @@
       "reason": "Existing unresolved debt; tenant-scoping review required."
     },
     {
-      "id": "65d2b1786860a3cfbc4b85ac34bbd68cdce64dd7c4860bb7abc2dddde549b511",
+      "id": "65831174e46009fa27c16ba120addafa22397c90011f0789056bcdff2d6d4a49",
       "file": "app/core/postgres_adapter.py",
       "function": "QueryBuilder._execute_delete",
       "line": 818,
@@ -7173,10 +7173,10 @@
       "reason": "Existing unresolved debt; tenant-scoping review required."
     },
     {
-      "id": "df125a82f85955dedc811ea9555c2fddc586ae7975016ea1d07fc5fe3a9ed745",
+      "id": "ee46496272fbf5a29b21aa39676a1ba8d2cb522af5ecf4ae288c817985e61bc7",
       "file": "app/core/db.py",
       "function": "_apply_transaction_timeouts",
-      "line": 137,
+      "line": 156,
       "method": "execute",
       "tables": [],
       "sql": "SET LOCAL statement_timeout = '{unpacked}ms'",
@@ -7203,10 +7203,10 @@
       "reason": "Existing unresolved debt; tenant-scoping review required."
     },
     {
-      "id": "e045d27e9d9cb4166af55c33fccb66e91adfe9b10d2d186f3bb941c985bbd58c",
+      "id": "0b52f9bac8d9f8e9502cfe03963166f907eaa13976cbe313ac63b47634d42b37",
       "file": "app/core/db.py",
       "function": "Database.select",
-      "line": 444,
+      "line": 463,
       "method": "fetch",
       "tables": [],
       "sql": "{branch}",

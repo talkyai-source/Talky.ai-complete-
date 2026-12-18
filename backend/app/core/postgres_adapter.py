@@ -64,7 +64,7 @@ class _NoopAsyncContext:
 
 def _transaction_or_noop(conn):
     transaction = getattr(conn, "transaction", None)
-    return transaction() if transaction else _NoopAsyncContext()
+    return _core_db._preserve_transaction_failure(transaction()) if transaction else _NoopAsyncContext()
 
 
 class PostgrestResponse:

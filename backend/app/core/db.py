@@ -104,6 +104,25 @@ DATABASE_RETRYABLE_ERRORS = (
 )
 
 
+@asynccontextmanager
+async def _preserve_transaction_failure(transaction):
+    """Keep the original outage or cancellation if asyncpg cannot roll back."""
+    interrupted = None
+    try:
+        async with transaction as active:
+            try:
+                yield active
+            except (asyncio.CancelledError, *DATABASE_RETRYABLE_ERRORS) as exc:
+                interrupted = exc
+                raise
+    except asyncpg.InterfaceError:
+        # A dead connection can fail the driver's validity check on exit.
+        # Only restore a failure observed inside this particular transaction.
+        if interrupted is not None:
+            raise interrupted from None
+        raise
+
+
 _pool: Optional[asyncpg.Pool] = None
 # Phase 2.3 — optional read-replica pool. Populated when
 # READ_DATABASE_URL is set; falls back to the primary pool when unset
@@ -346,7 +365,7 @@ async def get_read_db():
         # superuser pool. Every current caller issues exactly one
         # statement, so committing on the way out is equivalent to the
         # previous un-transacted single-statement behavior.
-        async with conn.transaction(readonly=True):
+        async with _preserve_transaction_failure(conn.transaction(readonly=True)):
             await _apply_transaction_timeouts(conn, limits)
             await _apply_rls_context(conn, tenant_id, bypass_rls)
             yield conn
@@ -390,7 +409,7 @@ async def get_db():
         # equivalent to the previous un-transacted single-statement
         # behavior — no caller relies on a partial multi-statement write
         # surviving an error.
-        async with conn.transaction():
+        async with _preserve_transaction_failure(conn.transaction()):
             await _apply_transaction_timeouts(conn, limits)
             await _apply_rls_context(conn, tenant_id, bypass_rls)
             yield conn
