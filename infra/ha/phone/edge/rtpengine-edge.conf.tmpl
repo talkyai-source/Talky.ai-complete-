@@ -16,9 +16,8 @@ listen-ng = 127.0.0.1:2223
 port-min = ${EDGE_RTP_MIN_PORT}
 port-max = ${EDGE_RTP_MAX_PORT}
 
-# Media security (CVE-2025-53399): accept a stream only from the address the
-# call signalled, and learn endpoints heuristically. OpenSIPS passes
-# strict-source with every offer and answer.
+# Learn media endpoints heuristically. Strict source checks the learned
+# address and port after learning. OpenSIPS sets it on offers and answers.
 endpoint-learning = heuristic
 
 timeout = 60

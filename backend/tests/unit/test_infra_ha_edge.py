@@ -269,6 +269,33 @@ class StaticConfigTests(unittest.TestCase):
         main = _block(self.text, "route {")
         self.assertLess(main.index("check_source_address(1)"), main.index("has_totag()"), "admission comes first")
 
+    def test_a_listed_peer_cannot_relay_another_peers_dialog(self) -> None:
+        initial = _block(self.text, "route[EDGE_START_CALL]")
+        reply = _block(self.text, "onreply_route[EDGE_REPLY]")
+        main = _block(self.text, "route {")
+        follow = _block(self.text, "route[EDGE_IN_DIALOG]")
+        check = _block(self.text, "route[EDGE_CHECK_PEER]")
+        for field, value in (("caller_ip", "$si"), ("caller_tag", "$ft"), ("caller_side", "$var(side)")):
+            self.assertIn(f"$dlg_val(edge_{field}) = {value};", initial)
+        self.assertIn("$avp(edge_initial) = 1;", initial)
+        self.assertLess(reply.index("$avp(edge_initial) == 1"), reply.index('$dlg_val(edge_callee_ip) = $si;'))
+        self.assertLess(reply.index("$dlg_val(edge_callee_tag) = $tt;"), reply.index("has_body("))
+        self.assertIn('t_check_status("1[0-9][0-9]|2[0-9][0-9]")', reply)
+        self.assertIn('if (!load_dialog_ctx("$ci"))', check)
+        self.assertEqual(check.count("unload_dialog_ctx();"), 1)
+        self.assertNotRegex(check[check.index("$var(edge_leg) ="):check.index("unload_dialog_ctx();")],
+                            r"\b(?:return|exit)\b")
+        for peer, operator in (("caller", "=="), ("callee", "!=")):
+            self.assertIn(f"$si == $dlg_val(edge_{peer}_ip)", check)
+            self.assertIn(f"$ft == $dlg_val(edge_{peer}_tag)", check)
+            self.assertIn(f"$var(side) {operator} $dlg_val(edge_caller_side)", check)
+        self.assertIn('has_totag() || is_method("CANCEL")', main)
+        self.assertLess(main.index("!route(EDGE_CHECK_PEER)"), main.index("route(EDGE_IN_DIALOG)"))
+        self.assertLess(main.index("!route(EDGE_CHECK_PEER)"), main.index("t_check_trans()"))
+        self.assertIn('$DLG_dir == NULL || $DLG_dir != $var(edge_leg)', follow)
+        self.assertLess(follow.index("$DLG_dir == NULL"), follow.index("rtpengine_delete()"))
+        self.assertLess(follow.index("$DLG_dir == NULL"), follow.index("t_relay()"))
+
     def test_audio_is_plain_rtp_and_calls_use_topology_hiding(self) -> None:
         self.assertIsNone(re.search(r"RTP/SAVP|DTLS=(?:passive|active)|SDES", self.code))
         calls = re.findall(r"rtpengine_(?:offer|answer)\(\"([^\"]*)\"\)", self.code)

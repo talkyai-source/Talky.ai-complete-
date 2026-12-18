@@ -9,17 +9,22 @@ change**: it keeps taking and placing calls exactly as before.
 
 - **In.** A carrier sends to the public SIP address (UDP or TCP 5060). OpenSIPS
   admits it only if its address is a carrier row of the allow-list, removes any
-  `X-Talky-*` header it brought, and relays the INVITE over TCP, from the moving
+  routing hints for trunk, policy, original DID and agent, and relays the
+  INVITE over TCP, from the moving
   private address, to the one destination of dispatcher set 1: the active
   Asterisk's moving address. No Asterisk answering: 503.
 - **Out.** A SIP server sends through the moving private address (TCP 5060, its
   outbound proxy). OpenSIPS admits it only as a SIP-server row (TCP only) and
   relays calls and qualify OPTIONS to the carrier from the public SIP address,
   over the carrier's transport (TCP if the URI asks for it, else UDP).
-- **Inside a call.** Topology hiding keeps the edge in the path of every call:
-  each side sees the edge's own address in Via, Record-Route and Contact, never
-  a private one. ACK, BYE, PRACK, UPDATE, INFO and re-INVITE follow in both
-  directions.
+- **Inside a call.** Topology hiding removes the original Via and Record-Route
+  and rewrites Contact. The edge checks the signalling IP, side and From tag
+  before routing ACK, BYE, PRACK, UPDATE, INFO or re-INVITE. CANCEL also needs
+  a matching transaction. Each call assumes a single answering leg and stable
+  signalling addresses. Check early and confirmed dialogs on a spare line.
+  A provider that switches source during a call needs separate qualification.
+  Outbound qualify OPTIONS and forwarded REGISTER are outside the dialog.
+  Their Via may identify the private server to the carrier.
 - **Audio.** rtpengine bridges `pub` (this edge's own public address) and `priv`
   (its own private address), plain RTP on both sides; nothing forces SRTP or
   DTLS. Strict source and heuristic learning are on.
