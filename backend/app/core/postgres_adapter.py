@@ -265,9 +265,6 @@ class QueryBuilder:
             # AND the query in a single transaction keeps the GUCs alive for
             # the duration of the operation.
             async with _transaction_or_noop(conn):
-                await _core_db._apply_transaction_timeouts(
-                    conn, _core_db._transaction_timeout_settings()
-                )
                 if bypass_rls:
                     await conn.execute("SET LOCAL app.bypass_rls = 'true'")
                     await conn.execute(f"SET LOCAL app.current_tenant_id = '{_NIL_UUID}'")
@@ -280,6 +277,10 @@ class QueryBuilder:
                     await conn.execute(f"SET LOCAL app.current_tenant_id = '{_NIL_UUID}'")
                     await conn.execute("SET LOCAL app.bypass_rls = 'false'")
 
+                # Reject an invalid tenant before issuing any session settings.
+                await _core_db._apply_transaction_timeouts(
+                    conn, _core_db._transaction_timeout_settings()
+                )
                 response = await self._execute_with_conn(conn)
             failed = False
             return response
@@ -877,9 +878,6 @@ class RpcBuilder:
             # See _execute_async on the QueryBuilder above for why a transaction
             # is mandatory: SET LOCAL only persists inside an open transaction.
             async with _transaction_or_noop(conn):
-                await _core_db._apply_transaction_timeouts(
-                    conn, _core_db._transaction_timeout_settings()
-                )
                 if bypass_rls:
                     await conn.execute("SET LOCAL app.bypass_rls = 'true'")
                     await conn.execute(f"SET LOCAL app.current_tenant_id = '{_NIL_UUID}'")
@@ -892,6 +890,10 @@ class RpcBuilder:
                     await conn.execute(f"SET LOCAL app.current_tenant_id = '{_NIL_UUID}'")
                     await conn.execute("SET LOCAL app.bypass_rls = 'false'")
 
+                # Reject an invalid tenant before issuing any session settings.
+                await _core_db._apply_transaction_timeouts(
+                    conn, _core_db._transaction_timeout_settings()
+                )
                 response = await self._execute_with_conn(conn)
             failed = False
             return response
