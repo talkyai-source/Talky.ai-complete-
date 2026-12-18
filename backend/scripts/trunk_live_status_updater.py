@@ -368,7 +368,7 @@ async def main() -> None:
             await conn.execute(
                 "UPDATE tenant_sip_trunks "
                 "SET live_registration_status=$1, live_status_detail=$2, live_status_checked_at=NOW() "
-                "WHERE id=$3 AND tenant_id=$4",
+                "WHERE id=$3 AND tenant_id=$4 AND deleted_at IS NULL",
                 st, detail, r["id"], r["tenant_id"],
             )
     finally:
