@@ -48,6 +48,8 @@ def test_pair_needs_every_setting(pair, monkeypatch):
     ("TELEPHONY_STANDBY_RETRY_FOREVER", "false"),
     ("TELEPHONY_STANDBY_CALL_ROUTE_GATE", "0"),
     ("POD_ID", "   "),
+    ("PG_POOL_MAX_SIZE", "1"),
+    ("PG_POOL_MAX_SIZE", "bad"),
     ("S3_BUCKET_NAME", "local"),
     ("RATE_LIMIT_STORAGE_URI", "memory://"),
     ("RATE_LIMIT_STORAGE_URI", "redis://localhost/1"),

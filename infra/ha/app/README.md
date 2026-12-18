@@ -120,6 +120,33 @@ local call proxy in isolation and confirm the health listener fails while
 the dashboard stays up. A reachable proxy without a current phone owner
 still permits dashboard traffic. Track the owner probe separately.
 
+## One process controls the phones
+
+With `TALKY_MULTI_SERVER=true` both call processes must use the same
+writable PostgreSQL database through the primary listener. The phone
+owner reserves one session in its existing primary pool and holds an
+advisory lock on it. Set `PG_POOL_MAX_SIZE` to at least two and leave
+enough capacity for normal work. Use session-preserving connections.
+Transaction pooling cannot preserve this lock. Allow the role to set
+its own idle session timeout to 30 seconds. Verify that the connection
+is released when the process stops or its proof expires.
+
+The session is an additional check on the Redis lease. A new process
+waits 16 seconds after winning both, then proves both again before
+admitting traffic. The owner checks every four seconds. A closed session
+or an expired 12-second local proof stops admission even before a delayed
+heartbeat runs. The Redis lease lasts 60 seconds and the standby retries
+every 10–12 seconds. Allow for this interval, the handoff, ARI startup
+and health-check convergence during a switch.
+
+The design depends on a single writable PostgreSQL primary. Keep both
+applications on the same database and isolate any former writer before
+admitting traffic. An extended database outage can interrupt phone
+control even when Redis is available. A lost lease can also interrupt
+existing calls. Measure this with a spare line during the
+[Redis drill](../../../docs/ha/drill-redis-failover.md). On the original
+single-server configuration no session is reserved for call ownership.
+
 ## What only real servers and the real load balancer prove
 
 - That HAProxy accepts its file (`haproxy -c`).

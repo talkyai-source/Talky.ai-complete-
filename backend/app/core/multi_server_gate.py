@@ -46,7 +46,12 @@ def multi_server_violations() -> list[GateViolation]:
 
     from app.core.database_policy import restricted_role_required, tls_required
 
+    try:
+        pool_has_room = int(os.getenv("PG_POOL_MAX_SIZE", "20")) >= 2
+    except ValueError:
+        pool_has_room = False
     checks = [
+        (pool_has_room, "PG_POOL_MAX_SIZE of at least two for the phone control session"),
         (tls_required(), "DATABASE_TLS_REQUIRED=true"),
         (restricted_role_required(), "DATABASE_REQUIRE_RESTRICTED_ROLE=true"),
         (os.getenv("TELEPHONY_STATE_BACKEND", "").strip().lower() == "redis",

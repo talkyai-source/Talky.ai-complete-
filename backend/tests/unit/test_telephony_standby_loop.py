@@ -648,3 +648,218 @@ async def test_late_claim_cannot_reopen_a_stopping_owner(monkeypatch, strict):
     assert await _lock_holder(server) is None
     assert not await acquire()
     assert await _lock_holder(server) is None
+
+
+class _PrimarySessions:
+    """Two independent Redis paths must contend on the same writable database."""
+
+    def __init__(self):
+        self.holder = None
+        self.active = set()
+        self.attempts = 0
+        self.writable = True
+
+    def get_max_size(self):
+        return 4
+
+    async def acquire(self, **kwargs):
+        pool = self
+
+        class Connection:
+            closed = False
+
+            def is_closed(self):
+                return self.closed
+
+            async def execute(self, command, *args, **kwargs):
+                assert "idle_session_timeout" in command
+
+            async def fetchval(self, command, *args, **kwargs):
+                assert not self.closed
+                if "pg_advisory_unlock(" in command:
+                    if pool.holder is self:
+                        pool.holder = None
+                        return True
+                    return False
+                assert "pg_is_in_recovery()" in command
+                assert "transaction_read_only" in command
+                if not pool.writable:
+                    return False
+                if "pg_try_advisory_lock(" in command:
+                    pool.attempts += 1
+                    assert pool.holder is not self, "a session lock must not be stacked"
+                    if pool.holder is None:
+                        pool.holder = self
+                        return True
+                    return False
+                assert "pg_locks" in command and "pg_backend_pid()" in command
+                return pool.holder is self
+
+            def terminate(self):
+                self.closed = True
+                if pool.holder is self:
+                    pool.holder = None
+
+        connection = Connection()
+        self.active.add(connection)
+        return connection
+
+    async def release(self, connection, **kwargs):
+        connection.terminate()
+        self.active.remove(connection)
+
+
+@pytest.fixture
+def pair_sessions(monkeypatch):
+    from app.core import db, telephony_standby
+
+    _settings(monkeypatch, forever=True, strict=True)
+    monkeypatch.setenv("TALKY_MULTI_SERVER", "true")
+    primary = _PrimarySessions()
+    clock = [100.0]
+    monkeypatch.setattr(db, "get_pool", lambda: primary)
+    monkeypatch.setattr(telephony_standby, "_owner_clock", lambda: clock[0], raising=False)
+    monkeypatch.setattr(telephony_standby, "_wait_owner_grace", AsyncMock(), raising=False)
+    return primary, clock, telephony_standby
+
+
+@pytest.mark.asyncio
+async def test_isolated_writable_redis_instances_cannot_each_activate_calls(pair_sessions):
+    primary, _, standby = pair_sessions
+    left, _ = _backend(FakeServer(), "app1:first")
+    right_server = FakeServer()
+    right, _ = _backend(right_server, "app2:second")
+    assert not left.is_telephony_owner()
+    assert await left.acquire_telephony_ownership_strict()
+    assert await left.acquire_telephony_ownership_strict()
+    assert primary.attempts == 1
+    assert not await right.acquire_telephony_ownership_strict()
+    assert not right.is_telephony_owner()
+    assert await _lock_holder(right_server) is None
+    assert len(primary.active) == 1
+    standby._wait_owner_grace.assert_awaited_once()
+    await left.shutdown()
+    assert not primary.active
+    assert await right.acquire_telephony_ownership_strict()
+    await right.shutdown()
+    assert not primary.active
+
+
+@pytest.mark.asyncio
+async def test_paused_owner_cannot_admit_or_renew_after_its_local_deadline(pair_sessions):
+    primary, clock, _ = pair_sessions
+    owner, _ = _backend(FakeServer(), "app1:paused")
+    assert await owner.acquire_telephony_ownership_strict()
+    clock[0] += 65
+    assert not owner.is_telephony_owner()
+    assert await owner._heartbeat_tick() is not None
+    assert not await owner.acquire_telephony_ownership_strict()
+    await owner.shutdown()
+    assert not primary.active
+
+
+@pytest.mark.asyncio
+async def test_redis_can_never_replace_the_primary_check(pair_sessions):
+    primary, _, _ = pair_sessions
+    owner, _ = _backend(FakeServer(), "app1:blocked")
+    primary.writable = False
+    assert not await owner.acquire_telephony_ownership_strict()
+    assert not primary.active
+    primary.writable = True
+    assert await owner.acquire_telephony_ownership_strict()
+    primary.holder.terminate()
+    assert not owner.is_telephony_owner()
+    assert await owner._heartbeat_tick() is not None
+    await owner.shutdown()
+    assert not primary.active
+
+
+@pytest.mark.asyncio
+async def test_detached_pool_proxy_withdraws_proof_without_raising(pair_sessions, monkeypatch):
+    primary, _, _ = pair_sessions
+    owner, _ = _backend(FakeServer(), "app1:detached")
+    assert await owner.acquire_telephony_ownership_strict()
+
+    def detached():
+        raise RuntimeError("session no longer attached")
+
+    monkeypatch.setattr(primary.holder, "is_closed", detached)
+    assert not owner.is_telephony_owner()
+    assert await owner._heartbeat_tick() is not None
+    await owner.shutdown()
+    assert not primary.active
+
+
+@pytest.mark.asyncio
+async def test_no_ownership_if_redis_lease_vanishes_during_handoff(pair_sessions, monkeypatch):
+    primary, _, standby = pair_sessions
+    server = FakeServer()
+    owner, client = _backend(server, "app1:handoff")
+
+    async def lose_lease():
+        assert not owner.is_telephony_owner()
+        assert await _lock_holder(server)
+        await client.delete(OWNER_LOCK)
+
+    monkeypatch.setattr(standby, "_wait_owner_grace", lose_lease)
+    assert not await owner.acquire_telephony_ownership_strict()
+    assert not primary.active
+    assert not owner.is_telephony_owner()
+    assert await _lock_holder(server) is None
+    await owner.shutdown()
+
+
+@pytest.mark.asyncio
+async def test_cancelled_handoff_leaves_neither_guard_held(pair_sessions, monkeypatch):
+    primary, _, standby = pair_sessions
+    server = FakeServer()
+    owner, _ = _backend(server, "app1:cancel")
+    entered = asyncio.Event()
+
+    async def hold():
+        entered.set()
+        await asyncio.Event().wait()
+
+    monkeypatch.setattr(standby, "_wait_owner_grace", hold)
+    pending = asyncio.create_task(owner.acquire_telephony_ownership_strict())
+    await asyncio.wait_for(entered.wait(), timeout=1)
+    pending.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await pending
+    assert await _lock_holder(server) is None
+    assert not owner.is_telephony_owner()
+    assert not primary.active
+    await owner.shutdown()
+
+
+@pytest.mark.asyncio
+async def test_redis_timeout_does_not_keep_a_primary_pool_slot(pair_sessions):
+    primary, _, _ = pair_sessions
+    owner, client = _backend(FakeServer(), "app1:failed")
+    client.down = True
+    with pytest.raises(ConnectionError):
+        await owner.acquire_telephony_ownership()
+    assert not owner.is_telephony_owner()
+    assert not primary.active
+    client.down = False
+    await owner.shutdown()
+
+
+@pytest.mark.asyncio
+async def test_fresh_proof_must_complete_before_previous_proof_expires(pair_sessions, monkeypatch):
+    primary, clock, _ = pair_sessions
+    owner, _ = _backend(FakeServer(), "app1:slow")
+    assert await owner.acquire_telephony_ownership_strict()
+    original = owner._registry.renew_ari_ownership_strict
+
+    async def late(ttl):
+        result = await original(ttl)
+        clock[0] += 65
+        return result
+
+    monkeypatch.setattr(owner._registry, "renew_ari_ownership_strict", late)
+    reason = await owner._heartbeat_tick()
+    assert reason and not owner.is_telephony_owner()
+    await owner._handle_ownership_loss(reason)
+    assert not primary.active
+    await owner.shutdown()

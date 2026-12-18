@@ -837,6 +837,17 @@ class RedisBackedStateBackend:
         # loser of the startup race flips this False and 503s telephony.
         self._is_owner: bool = True
         self._ownership_decided: bool = False
+        self._primary_guard = None
+        if os.getenv("TALKY_MULTI_SERVER", "").strip().lower() in {"1", "true", "yes", "on"}:
+            from app.core.telephony_standby import PAIR_ATTEMPT_S, PAIR_PROOF_S, PrimaryOwnerGuard
+
+            self._primary_guard = PrimaryOwnerGuard()
+            self._strict_ownership = True
+            self._is_owner = False
+            self._HEARTBEAT_INTERVAL_S = 4
+            self._HEARTBEAT_RETRY_INTERVAL_S = 1.0
+            self._OWNERSHIP_ATTEMPT_TIMEOUT_S = PAIR_ATTEMPT_S
+            self._OWNERSHIP_FENCE_DEADLINE_S = PAIR_PROOF_S
         self._ownership_loss_drained: bool = False
         self._fencing = False
         # Called (no arguments) after each ownership loss has been handled;
@@ -1331,8 +1342,11 @@ class RedisBackedStateBackend:
         the loop can retry. The renew Lua returns 0 both when the key EXPIRED
         and when another process holds it, so a 0 is followed by a SET NX
         re-acquire: it wins when the key is merely absent, and loses (false)
-        only when another owner really holds it.
+        only when another owner really holds it. In a multi-server layout
+        either missing proof requires a fresh handoff instead.
         """
+        if self._primary_guard is not None and self._is_owner and not self._primary_guard.current():
+            return "phone ownership proof expired or the primary session closed"
         if self._strict_ownership:
             await self._registry.write_heartbeat_strict(self._HEARTBEAT_TTL_S)
         else:
@@ -1340,6 +1354,13 @@ class RedisBackedStateBackend:
         # Renew the owner lock on the same cadence so it never lapses under a
         # live owner. In-flight calls are left alone either way.
         if not self._is_owner:
+            return None
+        if self._primary_guard is not None:
+            async with self._claim_lock:
+                if not self._is_owner or self._shutting_down:
+                    return None
+                if not await self._primary_guard.confirm(self._registry, self._HEARTBEAT_TTL_S):
+                    return "phone control requires both the primary session and the Redis lease"
             return None
         if self._strict_ownership:
             still_ours = await self._registry.renew_ari_ownership_strict(
@@ -1388,7 +1409,12 @@ class RedisBackedStateBackend:
                 return
             except Exception as exc:  # never let the loop die silently
                 failing_for = time.monotonic() - last_ok
-                if self._strict_ownership and self._is_owner and failing_for >= self._OWNERSHIP_FENCE_DEADLINE_S:
+                expired = (
+                    not self._primary_guard.current()
+                    if self._primary_guard is not None
+                    else failing_for >= self._OWNERSHIP_FENCE_DEADLINE_S
+                )
+                if self._strict_ownership and self._is_owner and expired:
                     await self._handle_ownership_loss(
                         f"Redis ownership could not be verified for {failing_for:.0f}s: "
                         f"{exc!r}"
@@ -1561,6 +1587,8 @@ class RedisBackedStateBackend:
             retire = getattr(self._registry, "retire_ledger_incarnation", None)
             if callable(retire):
                 retire()
+        if self._primary_guard is not None:
+            await self._primary_guard.release()
         self._fencing = False
         self._notify_ownership_loss()
 
@@ -1588,14 +1616,17 @@ class RedisBackedStateBackend:
         pending = list(self._tasks)
         if pending:
             await asyncio.gather(*pending, return_exceptions=True)
-        await self._registry.clear_heartbeat()
-        # Release the owner lock (only if it's ours) so the successor
-        # process can serve telephony immediately instead of waiting out
-        # the TTL. Pairs with the heartbeat clear above.
-        async with self._claim_lock:
-            if self._is_owner:
-                self._is_owner = False
-                await self._registry.release_ari_ownership()
+        try:
+            await self._registry.clear_heartbeat()
+            # A concurrent final claim must finish before the release.
+            async with self._claim_lock:
+                if self._is_owner:
+                    self._is_owner = False
+                    await self._registry.release_ari_ownership()
+        finally:
+            if self._primary_guard is not None:
+                async with self._claim_lock:
+                    await self._primary_guard.release()
 
     # ── Single-owner telephony lock ─────────────────────────────────
 
@@ -1615,6 +1646,20 @@ class RedisBackedStateBackend:
         async with self._claim_lock:
             if self._fencing or self._shutting_down:
                 return False
+            if self._primary_guard is not None:
+                if self._is_owner:
+                    # Administrative rechecks cannot stack a session lock or
+                    # resurrect a paused owner. The heartbeat performs cleanup.
+                    return await self._primary_guard.confirm(
+                        self._registry, self._HEARTBEAT_TTL_S
+                    ) and self.is_telephony_owner()
+                self._is_owner = await self._primary_guard.claim(
+                    self._registry, self._HEARTBEAT_TTL_S
+                )
+                self._ownership_decided = True
+                if self._is_owner:
+                    self._ownership_loss_drained = False
+                return self.is_telephony_owner()
             if strict:
                 acquire = getattr(self._registry, "try_acquire_ari_ownership_strict", None)
                 if not callable(acquire):
@@ -1638,7 +1683,11 @@ class RedisBackedStateBackend:
         return self._strict_ownership
 
     def is_telephony_owner(self) -> bool:
-        return self._is_owner and not self._shutting_down
+        return (
+            self._is_owner
+            and not self._shutting_down
+            and (self._primary_guard is None or self._primary_guard.current())
+        )
 
     def telephony_ownership_decided(self) -> bool:
         return self._ownership_decided
