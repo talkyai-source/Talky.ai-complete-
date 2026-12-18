@@ -106,6 +106,12 @@ migrate() (
     systemctl start talky-migrate.service
     check_node migrated
 )
+job_stopped() {
+    local loaded state
+    loaded=$(systemctl show "$1" --property=LoadState --value) || return 1
+    state=$(systemctl show "$1" --property=ActiveState --value) || return 1
+    [[ "$loaded" == loaded && ( "$state" == inactive || "$state" == failed ) ]]
+}
 change_release() {
     local old="$1" peer="$2" release gateway previous
     sha "$old"
@@ -127,8 +133,8 @@ change_release() {
     # A process or timer must not import a mixture of two revisions.
     systemctl stop "${timers[@]}"
     for timer in "${timers[@]}"; do
-        if systemctl is-active --quiet "${timer%.timer}.service"; then
-            echo 'A scheduled job is still running' >&2
+        if ! job_stopped "${timer%.timer}.service"; then
+            echo 'A scheduled job could not be confirmed stopped' >&2
             exit 1
         fi
     done
@@ -169,12 +175,13 @@ run_step() {
         return)
             drained
             rm -- "$drain"
-            if [[ "$(lb_code)" != 200 ]]; then
-                (set -C; printf '%s\n' "$candidate" > "$drain")
-                exit 1
+            local code
+            if code=$(lb_code) && [[ "$code" == 200 ]] && sleep "$settle" &&
+                code=$(lb_code) && [[ "$code" == 200 ]]; then
+                return 0
             fi
-            sleep "$settle"
-            [[ "$(lb_code)" == 200 ]]
+            (set -C; printf '%s\n' "$candidate" > "$drain")
+            exit 1
             ;;
         move)
             [[ "$1" =~ ^[A-Za-z0-9][A-Za-z0-9._-]*$ && "$1" != "$node" ]]
