@@ -144,14 +144,23 @@ async def current_rows(pool):
     # deletion. Retain only rows whose tenant and line still match.
     if not rows:
         return []
-    visible = await pool.fetch(
-        """SELECT t.tenant_id, t.id FROM tenant_sip_trunks AS t
-           JOIN unnest($1::uuid[], $2::uuid[]) AS requested(tenant_id, id)
-             ON t.tenant_id = requested.tenant_id AND t.id = requested.id
-          WHERE t.deleted_at IS NULL AND t.is_active = TRUE""",
-        [r["tenant_id"] for r in rows], [r["id"] for r in rows],
-    )
-    allowed = {(r["tenant_id"], r["id"]) for r in visible}
+    # The reconciler's read transaction has ended. A bare pool read has
+    # no tenant context and a restricted runtime role would see zero rows.
+    grouped = {}
+    for row in rows:
+        grouped.setdefault(row["tenant_id"], set()).add(row["id"])
+    allowed = set()
+    for tenant, ids in grouped.items():
+        async with reconcile.acquire_with_tenant(pool, str(tenant)) as conn:
+            visible = await conn.fetch(
+                """SELECT t.tenant_id, t.id FROM tenant_sip_trunks AS t
+                   JOIN unnest($1::uuid[], $2::uuid[]) AS requested(tenant_id, id)
+                     ON t.tenant_id = requested.tenant_id AND t.id = requested.id
+                  WHERE t.deleted_at IS NULL AND t.is_active = TRUE""",
+                [tenant] * len(ids), list(ids),
+            )
+            allowed.update((r["tenant_id"], r["id"]) for r in visible
+                           if r["tenant_id"] == tenant and r["id"] in ids)
     return [r for r in rows if (r["tenant_id"], r["id"]) in allowed]
 
 

@@ -1,6 +1,7 @@
 """Only reviewed sources and reconciled assignments reach OpenSIPS."""
+from contextlib import asynccontextmanager
 from types import SimpleNamespace
-from uuid import uuid4
+from uuid import UUID, uuid4
 from unittest.mock import AsyncMock, Mock
 
 import pytest
@@ -25,10 +26,13 @@ def inventory(rows, decrypt, mode="edge"):
 
 
 def test_stable_inventory_ignores_deleted_and_inactive(tmp_path, capsys):
-    material = uuid4().hex + ":x"
+    # Keep inactive account digits out of unrelated random fields.
+    material = uuid4().hex.replace("1", "x") + ":x"
     decrypt = Mock(return_value=material)
     rows = [sample("1001"), sample("1002"), dict(sample("1003"), is_active=False),
             dict(sample("1004"), deleted_at="yesterday")]
+    for i, row in enumerate(rows, 1):
+        row["id"] = str(UUID(int=i))
     tables = inventory(rows, decrypt)
     assert decrypt.call_count == 2
     assert tables == inventory(list(reversed(rows)), decrypt)
@@ -66,11 +70,33 @@ async def test_soft_deletions_and_mismatched_tenants_are_excluded(monkeypatch):
     rows = [chosen, removed, changed]
     monkeypatch.setattr(inventory_source.reconcile, "fetch_reconciliation_rows", AsyncMock(return_value=rows))
     pool = Mock()
-    pool.fetch = AsyncMock(return_value=[chosen, dict(changed, tenant_id=chosen["tenant_id"])])
+    pool.fetch = AsyncMock(side_effect=AssertionError("unscoped row check"))
+    sessions = {}
+
+    @asynccontextmanager
+    async def scoped(source, tenant):
+        assert source is pool and tenant not in sessions
+        session = Mock()
+        session.fetch = AsyncMock(return_value=[
+            item for item in (chosen, dict(changed, tenant_id=chosen["tenant_id"]))
+            if item["tenant_id"] == tenant
+        ])
+        sessions[tenant] = session
+        yield session
+
+    monkeypatch.setattr(inventory_source.reconcile, "acquire_with_tenant", scoped)
     assert await inventory_source.current_rows(pool) == [chosen]
-    sql, tenants, ids = pool.fetch.await_args.args
-    assert "t.tenant_id = requested.tenant_id" in sql and "t.deleted_at IS NULL" in sql
-    assert list(zip(tenants, ids)) == [(r["tenant_id"], r["id"]) for r in rows]
+    assert set(sessions) == {item["tenant_id"] for item in rows}
+    requested = []
+    for tenant, session in sessions.items():
+        session.fetch.assert_awaited_once()
+        sql, tenants, ids = session.fetch.await_args.args
+        assert "t.tenant_id = requested.tenant_id" in sql and "t.deleted_at IS NULL" in sql
+        assert "t.id = requested.id" in sql and "t.is_active = TRUE" in sql
+        assert set(tenants) == {tenant}
+        requested.extend(zip(tenants, ids))
+    assert requested == [(r["tenant_id"], r["id"]) for r in rows]
+    pool.fetch.assert_not_called()
 
 
 def test_rejects_conflicting_or_malformed_lines():
