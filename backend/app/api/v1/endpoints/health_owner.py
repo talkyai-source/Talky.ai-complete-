@@ -10,9 +10,9 @@ authentication). It sits in the health namespace, which the per-address rate
 limit never applies to (``api_security_middleware.is_monitoring_path``), and
 the standby call-route gate never refuses it.
 
-The body names no server, address or lock holder. ``call_control_connected``
-is the call-control adapter's own ``connected`` flag, the one the originate
-path checks before it dials.
+The body names no server, address or lock holder. For Asterisk,
+``call_control_connected`` requires a live event stream as well as the
+adapter's connected flag. It does not decide lease ownership.
 """
 from __future__ import annotations
 
@@ -36,7 +36,11 @@ def _call_control_connected() -> bool:
         from app.domain.services.telephony.adapter_registry import get_adapter
 
         adapter = get_adapter()
-        return bool(adapter is not None and adapter.connected)
+        return bool(
+            adapter is not None
+            and adapter.connected
+            and getattr(adapter, "ari_events_connected", True)
+        )
     except Exception:  # noqa: BLE001 - the probe never fails on this field
         return False
 

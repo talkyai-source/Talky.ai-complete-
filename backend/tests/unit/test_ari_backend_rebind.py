@@ -71,3 +71,59 @@ def test_remote_media_never_defaults_to_loopback():
     with pytest.raises(RuntimeError):
         media_address("", "10.10.1.1")
     assert media_address("10.10.1.2", "10.10.1.1") == "10.10.1.2"
+
+
+@pytest.mark.asyncio
+async def test_owner_reports_event_stream_loss_without_relinquishing_the_lease(monkeypatch, caplog):
+    import asyncio
+    from contextlib import asynccontextmanager
+
+    import aiohttp
+    from fastapi import Response
+
+    from app.api.v1.endpoints import health_owner
+    from app.domain.services.telephony import adapter_registry
+    from app.infrastructure.telephony.asterisk_adapter import AsteriskAdapter
+
+    adapter = AsteriskAdapter()
+    adapter._connected_flag = True
+    monkeypatch.setattr(adapter_registry, "get_adapter", lambda: adapter)
+    monkeypatch.setattr(health_owner, "this_process_owns_the_phones", lambda: True)
+    monkeypatch.delenv("ASTERISK_ARI_REBIND_ON_RECONNECT", raising=False)
+    reports = []
+
+    async def sample():
+        response = Response()
+        result = await health_owner.owner_probe(response)
+        reports.append((response.status_code, result.owner, result.call_control_connected))
+
+    class Stream:
+        closed = False
+
+        def __aiter__(self):
+            return self
+
+        async def __anext__(self):
+            await sample()
+            raise ConnectionError("synthetic-private-websocket-detail")
+
+    @asynccontextmanager
+    async def connect(*args, **kwargs):
+        yield Stream()
+
+    @asynccontextmanager
+    async def session(**kwargs):
+        yield SimpleNamespace(ws_connect=connect)
+
+    async def backoff(delay):
+        await sample()
+        adapter._stop_event.set()
+
+    monkeypatch.setattr(aiohttp, "TCPConnector", lambda: None)
+    monkeypatch.setattr(aiohttp, "ClientSession", session)
+    monkeypatch.setattr(asyncio, "sleep", backoff)
+    await sample()
+    await asyncio.wait_for(adapter._ari_event_listener(), 2)
+    assert reports == [(200, True, False), (200, True, True), (200, True, False)]
+    assert adapter.connected
+    assert "synthetic-private-websocket-detail" not in caplog.text

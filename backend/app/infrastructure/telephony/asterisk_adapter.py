@@ -349,6 +349,7 @@ class AsteriskAdapter(CallControlAdapter):
         # Bearer token, so it needs a session with no default credentials.
         self._gateway_session: Optional[aiohttp.ClientSession] = None
         self._connected_flag: bool = False
+        self._ari_event_socket = None
         self._control_backend_operations = 0
         self._control_backend_reconfiguring = False
         self._control_backend_system: str | None = None
@@ -795,6 +796,12 @@ class AsteriskAdapter(CallControlAdapter):
     @property
     def connected(self) -> bool:
         return self._connected_flag
+
+    @property
+    def ari_events_connected(self) -> bool:
+        """Report the actual event stream separately from call admission."""
+        stream = self._ari_event_socket
+        return stream is not None and not stream.closed and not self._stop_event.is_set()
 
     @property
     def outbound_pstn_transfer_available(self) -> bool:
@@ -1846,8 +1853,7 @@ class AsteriskAdapter(CallControlAdapter):
             f"ws://{self._ari_host}:{self._ari_port}/ari/events"
             f"?app={self._app_name}&api_key={api_key}"
         )
-        safe_url = ws_url.replace(api_key, f"{self._ari_username}:***")
-        logger.info("AsteriskAdapter: connecting ARI WS %s", safe_url)
+        logger.info("AsteriskAdapter: connecting ARI WS")
 
         connector = aiohttp.TCPConnector()
         _reconnect_attempts = 0
@@ -1864,16 +1870,21 @@ class AsteriskAdapter(CallControlAdapter):
                         await rebind_on_connect(self)
                         _reconnect_attempts = 0
                         logger.info("AsteriskAdapter: ARI WS connected")
-                        async for msg in ws:
-                            if self._stop_event.is_set():
-                                break
-                            if msg.type == aiohttp.WSMsgType.TEXT:
-                                await self._dispatch_ari_text(msg.data)
-                            elif msg.type in (
-                                aiohttp.WSMsgType.ERROR,
-                                aiohttp.WSMsgType.CLOSED,
-                            ):
-                                break
+                        self._ari_event_socket = ws
+                        try:
+                            async for msg in ws:
+                                if self._stop_event.is_set():
+                                    break
+                                if msg.type == aiohttp.WSMsgType.TEXT:
+                                    await self._dispatch_ari_text(msg.data)
+                                elif msg.type in (
+                                    aiohttp.WSMsgType.ERROR,
+                                    aiohttp.WSMsgType.CLOSED,
+                                ):
+                                    break
+                        finally:
+                            if self._ari_event_socket is ws:
+                                self._ari_event_socket = None
                 except asyncio.CancelledError:
                     return
                 except Exception as exc:
@@ -1887,7 +1898,7 @@ class AsteriskAdapter(CallControlAdapter):
                         "AsteriskAdapter: ARI WS disconnected (attempt=%d, retry_in=%.1fs) — %s",
                         _reconnect_attempts,
                         delay,
-                        exc,
+                        type(exc).__name__,
                         extra={
                             "ari_reconnect_attempt": _reconnect_attempts,
                             "retry_delay_s": round(delay, 2),
