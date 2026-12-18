@@ -150,10 +150,27 @@ fi
 
 # 6. Redis and Sentinel: a throw-away start. A config error makes the program
 #    exit at once; still running after 3 seconds means the file was accepted.
+private_data_dir() {
+    # Redis changes directory when it parses the file, before applying --dir.
+    # Change only the disposable copy and fail if its expected directive changed.
+    "$py" - "$1" <<'PY'
+from pathlib import Path
+import sys
+
+path = Path(sys.argv[1])
+lines = path.read_text(encoding="utf-8").splitlines()
+locations = [i for i, line in enumerate(lines) if line.lower().split()[:1] == ["dir"]]
+if len(locations) != 1 or lines[locations[0]] != "dir /var/lib/redis":
+    sys.exit("Unexpected Redis data directory directive")
+lines[locations[0]] = "dir ."
+path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+PY
+}
+
 throwaway() { # throwaway <label> <command...>
     t_label=$1
     shift
-    "$@" >"$out/$t_label.log" 2>&1 &
+    (cd -- "$t" && exec "$@") >"$out/$t_label.log" 2>&1 &
     t_pid=$!
     sleep 3
     if kill -0 "$t_pid" 2>/dev/null; then
@@ -181,33 +198,35 @@ sentinel sentinel-pass syntax-check-only
 EOF
 
 if have redis-server; then
-    t=$out/throwaway
+    t=$(mktemp -d "$out/throwaway/run.XXXXXX") || exit 1
     # Same options for both: no TCP port, a unix socket in the temporary folder.
     local_only="--port 0 --supervised no --daemonize no"
-    if "$py" "$render_py" --inventory "$inventory" --template "$t/redis-secrets.conf.tmpl" \
+    if "$py" "$render_py" --inventory "$inventory" --template "$out/throwaway/redis-secrets.conf.tmpl" \
             --out "$t/redis-secrets.conf" >/dev/null &&
-        render redis/redis.conf.tmpl db1 "$t/redis.conf" --set "REDIS_SECRETS_FILE=$t/redis-secrets.conf"; then
+        render redis/redis.conf.tmpl db1 "$t/redis.conf" --set REDIS_SECRETS_FILE=redis-secrets.conf &&
+        private_data_dir "$t/redis.conf"; then
         # shellcheck disable=SC2086 # local_only is a list of options
-        throwaway redis-server redis-server "$t/redis.conf" $local_only \
-            --dir "$t" --unixsocket "$t/redis.sock" --pidfile "$t/redis.pid"
+        throwaway redis-server redis-server redis.conf $local_only \
+            --unixsocket redis.sock --pidfile redis.pid
     else
         fail "render the throw-away Redis files"
     fi
     # The master address moves to loopback so the 3-second Sentinel reaches
     # for nothing outside this machine.
-    if "$py" "$render_py" --inventory "$inventory" --template "$t/sentinel-secrets.conf.tmpl" \
+    if "$py" "$render_py" --inventory "$inventory" --template "$out/throwaway/sentinel-secrets.conf.tmpl" \
             --out "$t/sentinel-secrets.conf" >/dev/null &&
         render redis/sentinel.conf.tmpl db1 "$t/sentinel.conf" \
-            --set "SENTINEL_SECRETS_FILE=$t/sentinel-secrets.conf" --set DB1_PRIVATE_IP=127.0.0.1; then
+            --set SENTINEL_SECRETS_FILE=sentinel-secrets.conf --set DB1_PRIVATE_IP=127.0.0.1 &&
+        private_data_dir "$t/sentinel.conf"; then
         if have redis-sentinel; then
             # shellcheck disable=SC2086
-            throwaway redis-sentinel redis-sentinel "$t/sentinel.conf" $local_only \
-                --dir "$t" --unixsocket "$t/sentinel.sock" --pidfile "$t/sentinel.pid"
+            throwaway redis-sentinel redis-sentinel sentinel.conf $local_only \
+                --unixsocket sentinel.sock --pidfile sentinel.pid
         else
             # redis-sentinel is redis-server in Sentinel mode; the file must come first.
             # shellcheck disable=SC2086
-            throwaway redis-sentinel redis-server "$t/sentinel.conf" --sentinel $local_only \
-                --dir "$t" --unixsocket "$t/sentinel.sock" --pidfile "$t/sentinel.pid"
+            throwaway redis-sentinel redis-server sentinel.conf --sentinel $local_only \
+                --unixsocket sentinel.sock --pidfile sentinel.pid
         fi
     else
         fail "render the throw-away Sentinel files"

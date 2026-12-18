@@ -488,6 +488,32 @@ class PgbouncerTests(unittest.TestCase):
 
 
 class CheckSyntaxAndReadmeTests(unittest.TestCase):
+    @unittest.skipUnless(
+        os.name == "posix" and BASH and shutil.which("redis-server"),
+        "requires native Redis and a POSIX shell",
+    )
+    def test_redis_syntax_check_keeps_both_data_directories_private(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="data check ") as folder:
+            out = Path(folder)
+            env = dict(os.environ, PYTHON=sys.executable, RENDER_PY=RENDER_PY.as_posix(),
+                       INVENTORY=EXAMPLE.as_posix(), KEEP_DIR=folder)
+            run = subprocess.run([BASH, CHECK_SH.as_posix()], capture_output=True, text=True, env=env, timeout=240)
+            self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
+            self.assertIn("OK: redis-server accepted", run.stdout)
+            self.assertIn("OK: redis-sentinel accepted", run.stdout)
+            (private,) = (out / "throwaway").glob("run.*")
+            self.assertTrue(private.is_dir())
+            self.assertEqual(private.stat().st_mode & 0o077, 0)
+            for name in ("redis.conf", "sentinel.conf"):
+                with self.subTest(file=name):
+                    deployed = _lines((out / "db1" / name).read_text(encoding="utf-8"))
+                    self.assertIn("dir /var/lib/redis", deployed)
+                    trial = _lines((private / name).read_text(encoding="utf-8"))
+                    (directive,) = [line for line in trial if line.startswith("dir ")]
+                    # Sentinel can rewrite a relative directory as an absolute path.
+                    location = directive.removeprefix("dir ").strip('"')
+                    self.assertEqual((private / location).resolve(), private.resolve())
+
     def test_check_syntax_renders_the_same_servers_as_these_tests(self) -> None:
         match = re.search(r"^plan='\n(.*?)\n'$", CHECK_SH.read_text(encoding="utf-8"), re.S | re.M)
         self.assertIsNotNone(match, "plan block not found in check_syntax.sh")
