@@ -397,6 +397,17 @@ class HaproxyTests(unittest.TestCase):
         self.assertIn("timeout client 30m", self.pg)
         self.assertIn("timeout server 30m", self.pg)
 
+    def test_new_listeners_wait_for_live_role_checks_before_admitting_sessions(self) -> None:
+        for name, lines in self.sections.items():
+            with self.subTest(listener=name):
+                self.assertIn("load-server-state-from-file none", lines)
+                defaults = [line for line in lines if line.startswith("default-server ")]
+                self.assertEqual(len(defaults), 1)
+                self.assertIn("init-state fully-down", defaults[0])
+                self.assertLess(lines.index(defaults[0]), next(
+                    index for index, line in enumerate(lines) if line.startswith("server ")
+                ))
+
     def test_redis_check_logs_in_as_the_check_user_and_expects_the_master_role(self) -> None:
         self.assertIn("mode tcp", self.redis)
         self.assertIn("option tcp-check", self.redis)

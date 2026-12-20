@@ -533,6 +533,18 @@ class HaproxyTests(unittest.TestCase):
         self.assertTrue(sends[0].startswith(f"http-check send meth GET uri {OWNER_PROBE} "), sends[0])
         self.assertEqual([l for l in backend if l.startswith("http-check expect ")], ["http-check expect status 200"])
 
+    def test_no_call_backend_is_eligible_before_current_ownership_is_confirmed(self) -> None:
+        for node in NODES:
+            with self.subTest(node=node):
+                backend = self._sections(node)["backend talky_call_owner"]
+                self.assertIn("load-server-state-from-file none", backend)
+                defaults = [line for line in backend if line.startswith("default-server ")]
+                self.assertEqual(len(defaults), 1)
+                self.assertIn("init-state fully-down", defaults[0])
+                self.assertLess(backend.index(defaults[0]), next(
+                    index for index, line in enumerate(backend) if line.startswith("server ")
+                ))
+
     def test_no_redispatch_and_no_retry_of_a_sent_request(self) -> None:
         for node in NODES:
             with self.subTest(node=node):

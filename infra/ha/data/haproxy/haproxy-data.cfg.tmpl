@@ -5,6 +5,7 @@
 #   127.0.0.1:6379  the Redis master, chosen by a role check
 # This file holds only these two listeners. It is loaded beside the
 # distribution's haproxy.cfg (global and defaults) as an extra -f file.
+# Use HAProxy 3.2 or later. Wait for fresh role checks even after a reload.
 #
 # The Redis check logs in as the check-only user ${REDIS_CHECK_USER}. Its
 # password is not in this file: HAProxy expands the environment variable
@@ -27,7 +28,8 @@ listen talky_postgres_primary
     http-check expect status 200
     # A change of primary closes every session to the old one, so the
     # application's pools reconnect to the new primary at once.
-    default-server inter 3s fall 3 rise 2 on-marked-down shutdown-sessions
+    load-server-state-from-file none
+    default-server inter 3s fall 3 rise 2 init-state fully-down on-marked-down shutdown-sessions
     server db1 ${DB1_PRIVATE_IP}:5432 check port 8008
     server db2 ${DB2_PRIVATE_IP}:5432 check port 8008
 
@@ -54,6 +56,7 @@ listen talky_redis_master
     tcp-check expect string +OK
     tcp-check send "INFO replication\r\n"
     tcp-check expect string role:master
-    default-server inter 1s fall 2 rise 2 on-marked-down shutdown-sessions
+    load-server-state-from-file none
+    default-server inter 1s fall 2 rise 2 init-state fully-down on-marked-down shutdown-sessions
     server db1 ${DB1_PRIVATE_IP}:6379 check
     server db2 ${DB2_PRIVATE_IP}:6379 check

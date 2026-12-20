@@ -7,6 +7,12 @@ today's single server**; it keeps its own nginx site in
 
 ## Request paths
 
+Use **HAProxy 3.2 LTS or later** on both application servers. After a
+start or reload the [initial state](https://docs.haproxy.org/3.2/configuration.html#5.2-init-state)
+is fully down. Each target must pass two fresh owner checks before it
+can receive requests. Expect 503 responses during that interval. A
+healthy proxy process alone does not establish call ownership.
+
 1. A client reaches the load balancer, which passes the TCP connection with a
    PROXY protocol header to nginx on port 443 of either server. TLS ends at
    nginx. The client's address comes from the PROXY header, and nginx trusts it
@@ -112,7 +118,7 @@ either APP. These files are independent of public API certificate renewal.
 
 HAProxy checks the peer name and certificate on requests and health
 checks. nginx requires a verified client and enforces the peer IP rule.
-See [HAProxy server verification](https://docs.haproxy.org/2.8/configuration.html#5.2-verifyhost)
+See [HAProxy server verification](https://docs.haproxy.org/3.2/configuration.html#5.2-verifyhost)
 and [nginx client verification](https://nginx.org/en/docs/http/ngx_http_ssl_module.html#ssl_verify_client).
 In the lab, verify that an unrelated certificate and plaintext HTTP fail,
 and that the authorized peer receives the correct owner status. Stop the
@@ -149,7 +155,10 @@ single-server configuration no session is reserved for call ownership.
 
 ## What only real servers and the real load balancer prove
 
-- That HAProxy accepts its file (`haproxy -c`).
+- On each server, run `haproxy -c` with every configured fragment and
+  the deployed certificate bundle. Restart with no eligible owner and
+  confirm that no call reaches either handler before the first two
+  positive checks.
 - PROXY protocol from the real load balancer, and that the real client address
   reaches the app.
 - Whether the load balancer's health check sends a PROXY header. If it does,

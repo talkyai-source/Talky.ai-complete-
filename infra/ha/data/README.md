@@ -21,6 +21,13 @@ DB-1 and DB-2 files differ only in the server's own name and address.
 
 ## Render and check
 
+Use **HAProxy 3.2 LTS or later** on each database client. The listeners
+start each server [fully down](https://docs.haproxy.org/3.2/configuration.html#5.2-init-state)
+and ignore saved server state. They accept connections only after two
+successful role checks. A restart can briefly interrupt new connections.
+Do not remove these directives to satisfy an older parser. With the
+default initial state, the first write can go to the replica.
+
 ```sh
 python infra/ha/render.py --inventory infra/ha/inventory.example --node db1 \
     --template infra/ha/data/patroni/patroni.yml.tmpl --out /tmp/patroni.yml
@@ -106,13 +113,13 @@ on both nodes before enabling its timer.
 
 ## Install-time steps these files rely on
 
-- Redis: both start as masters; on DB-2 run `REPLICAOF <DB-1 private address> 6379` then `CONFIG REWRITE`, check `connected_slaves:1` on DB-1, then start the three Sentinels. Set `vm.overcommit_memory=1` (Redis warns without it).
+- Redis: keep clients disconnected during initial setup. Both servers start as masters. On a fresh DB-2 run `REPLICAOF <DB-1 private address> 6379` then `CONFIG REWRITE`, check `connected_slaves:1` on DB-1 and `master_link_status:up` on DB-2, then start the three Sentinels. Set `vm.overcommit_memory=1` (Redis warns without it).
 - HAProxy: add `-f` for this file to the unit and the `EnvironmentFile=` drop-in.
-- etcd: start with this file only (`ETCD_CONFIG_FILE`); create `PG_WAL_ARCHIVE_DIR` owned by postgres on both DB servers; remove the distribution's default PostgreSQL cluster before Patroni starts.
+- etcd: start with this file only (`ETCD_CONFIG_FILE`). Create `PG_WAL_ARCHIVE_DIR` owned by postgres on both DB servers. Provision fresh database hosts without a distribution-managed cluster. Stop if the data directory is populated or another PostgreSQL service owns the port.
 
 ## Not proven without real servers
 
-- HAProxy, Patroni, etcd and PgBouncer never read these files here (not installed on this laptop or its WSL). Redis and Sentinel 7.0.15 accepted them in WSL, and the check user answered the HAProxy check sequence there (`+OK`, `role:master`, every other command refused), but HAProxy's own `$TALKY_REDIS_CHECK_PASS` expansion was not run.
+- On each client validate the installed proxy with the full configuration. Test a cold start and a restart while one primary is absent. Use fresh connections to verify that the reachable database is writable and Redis reports `role:master`. Confirm that the check account can run the role probe and cannot write. Validate PgBouncer separately if enabled.
 - Failover time (Patroni `ttl` 30; Sentinel `down-after-milliseconds` 5000), split brain, the HAProxy stickiness while an old Redis master returns, MTU on the private network, and the pools reconnecting after `shutdown-sessions`.
 - etcd and the Patroni REST API speak plain HTTP on the private network; no Patroni watchdog is configured.
 - The WAL archive is local to each DB server, so after a failover it is split across the two.
