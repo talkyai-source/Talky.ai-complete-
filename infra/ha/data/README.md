@@ -34,6 +34,30 @@ temporary folder, then runs `haproxy -c`, `patroni --validate-config`, a
 dummy secrets), a YAML parse (if PyYAML is present) and an INI parse. A
 program that is not installed prints `SKIPPED: <program> not installed`.
 
+Start all three etcd members before validating Patroni. Its validator
+checks reachability. A healthy etcd HTTP endpoint alone does not establish
+that the [Patroni etcd3 driver](https://patroni.github.io/latest/yaml_configuration.html#etcdv3)
+can use the v3 gateway. Keep `enable-grpc-gateway: true` in the YAML file
+on every voter. With `--config-file`, etcd ignores other flags and settings
+from the environment. Keep client and peer ports on the isolated private
+network. Check each voter locally before creating the database pair.
+
+```sh
+curl --fail --silent --show-error --max-time 5 \
+  -H 'Content-Type: application/json' -d '{}' \
+  http://127.0.0.1:2379/v3/cluster/member/list |
+  python3 -c 'import json, sys
+members = json.load(sys.stdin)["members"]
+if (len(members) != 3 or {m.get("name") for m in members} != {"db1", "db2", "app1"}
+        or any(m.get("isLearner", False) for m in members)):
+    sys.exit("Expected all three named voters")
+print("All three voting members listed")'
+```
+
+An HTTP 404 on the membership request blocks startup even if `/health`
+returns 200. Also verify all members are healthy and the cluster can elect
+a leader. Keep this check separate from read-only YAML validation.
+
 ## Secrets: where each program gets them
 
 No rendered file holds a secret. The install step writes these files on the

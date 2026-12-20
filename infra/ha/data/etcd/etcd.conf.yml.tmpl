@@ -11,6 +11,9 @@ name: ${NODE_NAME}
 data-dir: /var/lib/etcd/talky
 listen-peer-urls: http://${NODE_PRIVATE_IP}:2380
 listen-client-urls: http://${NODE_PRIVATE_IP}:2379,http://127.0.0.1:2379
+# Patroni's etcd3 driver uses the HTTP gateway for membership and leases.
+# /health can return 200 even when these requests would return 404.
+enable-grpc-gateway: true
 initial-advertise-peer-urls: http://${NODE_PRIVATE_IP}:2380
 advertise-client-urls: http://${NODE_PRIVATE_IP}:2379
 initial-cluster: db1=http://${DB1_PRIVATE_IP}:2380,db2=http://${DB2_PRIVATE_IP}:2380,app1=http://${APP1_PRIVATE_IP}:2380

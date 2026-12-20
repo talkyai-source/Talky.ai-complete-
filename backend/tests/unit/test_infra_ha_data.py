@@ -342,6 +342,15 @@ class PatroniTests(unittest.TestCase):
 
 
 class EtcdTests(unittest.TestCase):
+    def test_patroni_can_reach_the_v3_gateway_on_every_member(self) -> None:
+        for node in USES[ETCD]:
+            with self.subTest(node=node):
+                text = _render(ETCD, node)
+                directives = [line for line in _lines(text) if line.startswith("enable-grpc-gateway:")]
+                self.assertEqual(directives, ["enable-grpc-gateway: true"])
+                if yaml is not None:
+                    self.assertIs(yaml.safe_load(text)["enable-grpc-gateway"], True)
+
     def test_three_members_and_each_node_is_one_of_them(self) -> None:
         cluster = (
             f"initial-cluster: db1=http://{INVENTORY['DB1_PRIVATE_IP']}:2380,"
