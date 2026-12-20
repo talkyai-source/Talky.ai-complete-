@@ -23,8 +23,13 @@ change**: it keeps taking and placing calls exactly as before.
   a matching transaction. Each call assumes a single answering leg and stable
   signalling addresses. Check early and confirmed dialogs on a spare line.
   A provider that switches source during a call needs separate qualification.
-  Outbound qualify OPTIONS and forwarded REGISTER are outside the dialog.
-  Their Via may identify the private server to the carrier.
+- **Outside calls.** Forwarded REGISTER and qualify OPTIONS use
+  [transaction-level topology hiding](https://docs.opensips.org/manual/3-6/modules/topology_hiding/).
+  The edge supplies the public registration Contact and removes the private
+  Contact on OPTIONS. Asterisk can add the same proxy Route twice when the
+  endpoint and AOR both specify it. New qualify requests discard those routes
+  and use the carrier in the Request-URI. Keep the edge as the only outbound
+  proxy for qualification.
 - **Audio.** rtpengine bridges `pub` (this edge's own public address) and `priv`
   (its own private address), plain RTP on both sides; nothing forces SRTP or
   DTLS. Strict source and heuristic learning are on.
@@ -170,5 +175,10 @@ and [string transformations](https://docs.opensips.org/manual/3-6/script-tran/).
   both interfaces showing no private address towards the carrier (the From host
   depends on the Asterisk endpoint's `from_domain`).
 - The carriers accepting audio from both edges' own public addresses.
+- Verify that a qualify request arrives at the intended provider, with a
+  single public Via and no private Route or Contact. A local error reply can
+  still make a contact appear available. In forwarded registration mode
+  verify the public Contact remains stable through a challenge, renewal and
+  withdrawal with zero expiry. Check the reply reaches the originating PBX.
 - A failover: calls in progress lose signalling and audio (dialog and rtpengine
   state live on one edge); new calls work once the addresses have moved.

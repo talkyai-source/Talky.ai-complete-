@@ -10,4 +10,10 @@
 python infra/ha/phone/lab/lab.py spare-line --confirm-spare --calls "$RUN/calls.json" --receipt "$RUN/edge.json"
 ```
 
+Confirm that the carrier actually sees the PBX's qualify OPTIONS on each
+edge. Verify one public Via and no private Route or Contact. Match the
+carrier reply to the original request. For a forwarded REGISTER check
+that the carrier sees one public Contact across renewal and removes it
+after the zero-expiry request. Keep the alternate registrar disabled.
+
 **Pass** — One address pair, one registration and two intelligible calls through the new route. Record lost in-progress sessions separately. Local dialog and relay state can be lost on failure. **Abort** on split address ownership, duplicate contacts, leaked topology or silence. Suppress registration, fence the failing node, restore both addresses together and verify the previous path before testing again.

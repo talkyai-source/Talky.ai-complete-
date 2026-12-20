@@ -245,6 +245,26 @@ class StaticConfigTests(unittest.TestCase):
         self.assertLess(sip_server.index("sl_send_reply(403", register), sip_server.index("t_relay"))
         self.assertIsNone(re.search(r'registrar\.so|\bsave\(', self.code))
 
+    def test_qualification_discards_both_local_proxy_routes(self) -> None:
+        private = _block(self.text, "route[EDGE_FROM_SIP_SERVER]")
+        first = private[:private.index('if (is_method("REGISTER"))')]
+        self.assertRegex(first, r'if \(is_method\("OPTIONS"\)\)\s*\{\s*remove_hf\("Route"\);\s*\}'
+                         r'\s*else\s*\{\s*loose_route\(\);\s*\}')
+        self.assertEqual(first.count("loose_route();"), 1)
+
+    def test_out_of_dialog_carrier_requests_hide_the_private_via(self) -> None:
+        private = _block(self.text, "route[EDGE_FROM_SIP_SERVER]")
+        register = private[private.index('if (is_method("REGISTER"))'):private.index("if (is_myself")]
+        qualify = private[private.index('if (is_method("OPTIONS"))', private.index("if (is_myself") + 1):]
+        self.assertIn("route(EDGE_REGISTER_THROUGH)", register)
+        self.assertIn('remove_hf("Contact");', qualify)
+        for method, section in (("REGISTER", register), ("OPTIONS", qualify)):
+            with self.subTest(method=method):
+                self.assertRegex(section, r'route\(EDGE_SEND_CARRIER\);\s*if \(!topology_hiding\(\)\)\s*\{'
+                                 r'\s*sl_send_reply\(500, "Topology Hiding Failed"\);\s*exit;\s*\}'
+                                 r'\s*if \(!t_relay\(\)\)')
+                self.assertNotIn("create_dialog()", section)
+
     def test_rate_limit_modules_load_with_the_canary_values(self) -> None:
         for line in (
             'loadmodule "pike.so"',
