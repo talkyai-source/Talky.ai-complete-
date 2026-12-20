@@ -50,6 +50,7 @@ from app.domain.services.telephony.transfer_recording import (
 from app.domain.services.telephony.control_backend_identity import (
     ControlBackendIdentityError, asterisk_control_backend, control_backend_error,
 )
+from app.infrastructure.telephony import ari_backend_rebind
 from app.infrastructure.telephony.browser_media_gateway import SessionGoneError
 
 # How long after an interrupt an ACCEPTED TTS chunk is still attributed to the
@@ -351,6 +352,7 @@ class AsteriskAdapter(CallControlAdapter):
         self._connected_flag: bool = False
         self._ari_event_socket = None
         self._control_backend_operations = 0
+        self._previous_ari_targets: dict[tuple[str, str], str | None] = {}
         self._control_backend_reconfiguring = False
         self._control_backend_system: str | None = None
         self._control_backend_startup: str | None = None
@@ -848,6 +850,8 @@ class AsteriskAdapter(CallControlAdapter):
             self._control_backend_reconfiguring = False
 
     async def _connect_control_backend(self, config: Optional[Dict[str, Any]] = None) -> None:
+        if ari_backend_rebind.rebind_enabled() and self.control_backend_identity:
+            ari_backend_rebind.retain_bindings(self, ari_backend_rebind.local_targets(self))
         self._connected_flag = False
         self._control_backend_system = None
         self._control_backend_startup = None
@@ -1295,6 +1299,9 @@ class AsteriskAdapter(CallControlAdapter):
     ) -> Any:
         if not self._session:
             raise RuntimeError("AsteriskAdapter not connected")
+        if (method != "GET" and self._previous_ari_targets
+                and ari_backend_rebind.foreign_mutation(self, path)):
+            raise ControlBackendIdentityError("control_backend_identity_mismatch")
         async with self._session.request(
             method,
             self._ari_url(path),
@@ -1865,9 +1872,7 @@ class AsteriskAdapter(CallControlAdapter):
                         heartbeat=20,
                         timeout=aiohttp.ClientWSTimeout(ws_close=5),
                     ) as ws:
-                        from app.infrastructure.telephony.ari_backend_rebind import rebind_on_connect
-
-                        await rebind_on_connect(self)
+                        await ari_backend_rebind.rebind_on_connect(self)
                         _reconnect_attempts = 0
                         logger.info("AsteriskAdapter: ARI WS connected")
                         self._ari_event_socket = ws
@@ -6193,13 +6198,29 @@ class AsteriskAdapter(CallControlAdapter):
         owned_channel_ids = tuple(dict.fromkeys(str(value) for value in call_ids if value))
         if not owned_channel_ids:
             return False
+        # Local cleanup can start before the event stream notices a move, or
+        # run later from a watchdog which still holds the old call ID. Refuse
+        # the entire operation before fencing or dispatching any linked leg.
+        expected = None
+        if self._previous_ari_targets or ari_backend_rebind.rebind_enabled():
+            expected = self.control_backend_identity
+            if not expected or any(
+                ari_backend_rebind.belongs_to_other_peer(self, "channels", channel)
+                for channel in owned_channel_ids
+            ):
+                return False
         if fence_root:
             self._termination_fenced_call_ids.add(owned_channel_ids[0])
         async with self._transfer_setup_lock:
-            confirmed = await self._hangup_many_confirmed_locked(
-                owned_channel_ids,
-                reason_code=reason_code,
-            )
+            if expected is None:
+                confirmed = await self._hangup_many_confirmed_locked(owned_channel_ids, reason_code=reason_code)
+            else:
+                try:
+                    async with asyncio.timeout(self._hangup_confirm_timeout_s), self.control_backend_guard(expected):
+                        confirmed = await self._hangup_many_confirmed_locked(owned_channel_ids, reason_code=reason_code)
+                except Exception as exc:
+                    logger.warning("ari_hangup_unconfirmed cause=%s", type(exc).__name__)
+                    return False
         if confirmed:
             root_id = owned_channel_ids[0]
             if self._is_inbound_parent_channel(root_id):

@@ -2,6 +2,7 @@
 import ipaddress
 import logging
 import os
+from urllib.parse import unquote
 
 logger = logging.getLogger(__name__)
 
@@ -31,10 +32,47 @@ async def _identity(adapter) -> tuple[str, str]:
     raise RuntimeError("ARI identity unavailable on reconnect")
 
 
-async def rebind_on_connect(adapter) -> None:
-    if os.getenv("ASTERISK_ARI_REBIND_ON_RECONNECT", "").strip().lower() not in {
+def rebind_enabled() -> bool:
+    return os.getenv("ASTERISK_ARI_REBIND_ON_RECONNECT", "").strip().lower() in {
         "1", "true", "yes", "on",
-    }:
+    }
+
+
+def local_targets(adapter) -> set[tuple[str, str]]:
+    """Record only outstanding local resources, including transfer and setup legs."""
+    targets = {("channels", channel) for channel in adapter.recovery_excluded_channel_ids()}
+    targets.update(("bridges", bridge) for bridge in adapter._bridges.values() if bridge)
+    for setup in (*adapter._pending_outbound.values(), *adapter._outbound_answer_setup_resources.values()):
+        if bridge := setup.get("bridge_id"):
+            targets.add(("bridges", str(bridge)))
+    return targets
+
+
+def retain_bindings(adapter, targets: set[tuple[str, str]]) -> None:
+    """A stale local watchdog can outlive the adapter's active-session maps."""
+    binding = adapter.control_backend_identity
+    for target in targets:
+        # An intermediate PBX must never take ownership of a previous peer's ID.
+        adapter._previous_ari_targets.setdefault(target, binding)
+    adapter._destroyed_channel_ids.clear()
+
+
+def belongs_to_other_peer(adapter, resource: str, identifier: str) -> bool:
+    prior = adapter._previous_ari_targets
+    target = (resource, identifier)
+    if target not in prior:
+        return False
+    expected = prior[target]
+    return not expected or expected != adapter.control_backend_identity
+
+
+def foreign_mutation(adapter, path: str) -> bool:
+    parts = path.split("?", 1)[0].strip("/").split("/", 2)
+    return len(parts) >= 2 and belongs_to_other_peer(adapter, parts[0], unquote(parts[1]))
+
+
+async def rebind_on_connect(adapter) -> None:
+    if not rebind_enabled():
         return
     before = adapter._control_backend_system, adapter._control_backend_startup
     observed = await _identity(adapter)
@@ -45,6 +83,7 @@ async def rebind_on_connect(adapter) -> None:
     adapter._control_backend_reconfiguring = True
     try:
         previous = dict(adapter._active_sessions)
+        targets = local_targets(adapter)
         channels = await adapter._ari("GET", "/channels")
         if not isinstance(channels, list) or not all(
             isinstance(item, dict) and isinstance(item.get("id"), str) and item["id"]
@@ -54,6 +93,7 @@ async def rebind_on_connect(adapter) -> None:
         if observed != await _identity(adapter):
             raise RuntimeError("ARI identity changed during inventory")
         live = {item["id"] for item in channels}
+        retain_bindings(adapter, targets | local_targets(adapter))
         adapter._control_backend_system, adapter._control_backend_startup = observed
         removed = 0
         for channel, session in previous.items():

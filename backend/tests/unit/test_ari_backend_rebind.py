@@ -19,10 +19,182 @@ def peer(monkeypatch):
     return SimpleNamespace(
         _ari=AsyncMock(), _control_backend_system="old", _control_backend_startup="now",
         _control_backend_operations=0, _control_backend_reconfiguring=False,
+        _previous_ari_targets={}, _destroyed_channel_ids=set(), control_backend_identity="previous",
+        _pending_outbound={}, _outbound_answer_setup_resources={},
+        recovery_excluded_channel_ids=lambda: {"gone", "live", "media"},
         _active_sessions={"gone": object(), "live": object()},
         _ext_channels={"gone": "media"}, _bridges={"gone": "bridge"},
         _gateway_sessions={"gone": "gateway"}, _channel_varset_cache={"gone": "old"},
     )
+
+
+@pytest.fixture
+def moving_control(monkeypatch):
+    from app.infrastructure.telephony.asterisk_adapter import AsteriskAdapter
+
+    monkeypatch.setenv("ASTERISK_ARI_REBIND_ON_RECONNECT", "true")
+    adapter = AsteriskAdapter(ari_host="pbx.example", ari_username="lab")
+    adapter._control_backend_system = "first"
+    adapter._control_backend_startup = "now"
+    adapter._active_sessions["old"] = {"direction": "outbound"}
+    adapter._ext_channels["old"] = "media"
+    adapter._bridges["old"] = "bridge"
+    seen = SimpleNamespace(node="second", inventory=[], requests=[], ended=AsyncMock(return_value=True))
+
+    async def ari(method, path, **kwargs):
+        seen.requests.append((method, path))
+        if method == "GET" and path == "/asterisk/info":
+            return info(seen.node)
+        if method == "GET" and path == "/channels":
+            return seen.inventory
+        if method == "DELETE" and path.startswith("/channels/"):
+            return 404, {}
+        raise AssertionError("unexpected ARI request")
+
+    monkeypatch.setattr(adapter, "_ari", ari)
+    monkeypatch.setattr(lifecycle, "recover_orphaned_calls", AsyncMock())
+    monkeypatch.setattr(lifecycle, "get_adapter", lambda: adapter)
+    monkeypatch.setattr(lifecycle, "_on_call_ended", seen.ended)
+    return adapter, seen
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("reused", [False, True])
+async def test_local_watchdog_cannot_finalize_a_call_on_the_replacement(moving_control, reused):
+    adapter, seen = moving_control
+    if reused:
+        seen.inventory.append({"id": "old"})
+    await rebind_on_connect(adapter)
+    seen.requests.clear()
+    assert not await lifecycle._force_end_and_hangup("old")
+    seen.ended.assert_not_awaited()
+    assert seen.requests == []
+    assert "old" not in adapter._termination_fenced_call_ids
+
+
+@pytest.mark.asyncio
+async def test_prior_media_and_transfer_legs_block_the_whole_hangup(moving_control):
+    adapter, seen = moving_control
+    adapter._transfers_by_target["target"] = SimpleNamespace(parent_id="old", target_id="target")
+    adapter._pending_outbound["ringing"] = {}
+    await rebind_on_connect(adapter)
+    seen.node = "third"
+    await rebind_on_connect(adapter)
+    seen.requests.clear()
+    for leg in ("media", "target", "ringing", "old"):
+        assert not await adapter.hangup_many_confirmed(["fresh", leg])
+    assert not seen.requests
+    assert "fresh" not in adapter._termination_fenced_call_ids
+
+
+@pytest.mark.asyncio
+async def test_new_backend_does_not_inherit_old_destroyed_channel_evidence(moving_control):
+    adapter, seen = moving_control
+    adapter._destroyed_channel_ids.add("fresh")
+    await rebind_on_connect(adapter)
+    seen.requests.clear()
+    assert await adapter.hangup_confirmed("fresh")
+    assert seen.requests == [
+        ("GET", "/asterisk/info"), ("DELETE", "/channels/fresh"), ("GET", "/asterisk/info"),
+    ]
+    assert adapter._control_backend_operations == 0
+
+
+@pytest.mark.asyncio
+async def test_changed_before_rebind_blocks_a_local_delete(moving_control):
+    adapter, seen = moving_control
+    assert not await adapter.hangup_confirmed("old")
+    assert seen.requests == [("GET", "/asterisk/info")]
+    assert adapter._control_backend_operations == 0
+
+
+@pytest.mark.asyncio
+async def test_move_during_close_cannot_confirm_absence(moving_control, monkeypatch):
+    adapter, seen = moving_control
+    seen.node = "first"
+    request = adapter._ari
+
+    async def switch(method, path, **kwargs):
+        result = await request(method, path, **kwargs)
+        if method == "DELETE":
+            seen.node = "second"
+        return result
+
+    monkeypatch.setattr(adapter, "_ari", switch)
+    assert not await lifecycle._force_end_and_hangup("old")
+    assert ("DELETE", "/channels/old") in seen.requests
+    assert adapter._control_backend_operations == 0
+    seen.ended.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_local_hangup_cannot_outlast_the_confirmation_budget(moving_control, monkeypatch):
+    import asyncio
+
+    adapter, seen = moving_control
+    adapter._hangup_confirm_timeout_s = 0.05
+
+    async def stall(method, path, **kwargs):
+        seen.requests.append((method, path))
+        await asyncio.sleep(20)
+
+    monkeypatch.setattr(adapter, "_ari", stall)
+    assert not await asyncio.wait_for(adapter.hangup_confirmed("old"), 1)
+    assert seen.requests == [("GET", "/asterisk/info")]
+    assert adapter._control_backend_operations == 0
+    assert not adapter._transfer_setup_lock.locked()
+
+
+@pytest.mark.asyncio
+async def test_previous_backend_requires_the_exact_original_identity(moving_control):
+    adapter, seen = moving_control
+    await rebind_on_connect(adapter)
+    seen.node = "first"
+    await rebind_on_connect(adapter)
+    seen.requests.clear()
+    assert await adapter.hangup_confirmed("old")
+    assert seen.requests == [
+        ("GET", "/asterisk/info"), ("DELETE", "/channels/old"), ("GET", "/asterisk/info"),
+    ]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("path", ["/channels/media", "/channels/old?reason=normal", "/bridges/bridge"])
+async def test_direct_cleanup_cannot_remove_previous_backend_resources(moving_control, path):
+    from unittest.mock import Mock
+
+    from app.domain.services.telephony.control_backend_identity import ControlBackendIdentityError
+
+    adapter, _ = moving_control
+    await rebind_on_connect(adapter)
+    adapter._session = SimpleNamespace(request=Mock())
+    with pytest.raises(ControlBackendIdentityError, match="control_backend_identity_mismatch"):
+        await type(adapter)._ari(adapter, "DELETE", path)
+    adapter._session.request.assert_not_called()
+
+
+@pytest.mark.asyncio
+async def test_local_hangup_waiting_for_transfer_does_not_follow_a_move(moving_control):
+    import asyncio
+
+    adapter, seen = moving_control
+    async with adapter._transfer_setup_lock:
+        job = asyncio.create_task(adapter.hangup_confirmed("old"))
+        await asyncio.sleep(0)
+        assert not job.done()
+        await rebind_on_connect(adapter)
+        seen.requests.clear()
+    assert not await asyncio.wait_for(job, 1)
+    assert not seen.requests
+    assert adapter._control_backend_operations == 0
+
+
+@pytest.mark.asyncio
+async def test_local_hangup_on_single_server_keeps_the_existing_request_count(moving_control, monkeypatch):
+    adapter, seen = moving_control
+    monkeypatch.delenv("ASTERISK_ARI_REBIND_ON_RECONNECT")
+    assert await adapter.hangup_confirmed("old")
+    assert seen.requests == [("DELETE", "/channels/old")]
 
 
 @pytest.mark.asyncio
