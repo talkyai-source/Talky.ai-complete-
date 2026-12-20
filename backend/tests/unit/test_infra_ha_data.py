@@ -277,6 +277,20 @@ class PatroniTests(unittest.TestCase):
         self.assertEqual(self.lines.count(f"listen: {ip}:5432"), 1)
         self.assertEqual(self.lines.count(f"connect_address: {ip}:5432"), 1)
 
+    def test_primary_lease_leaves_room_for_election_and_proxy_checks(self) -> None:
+        for node in USES[PATRONI]:
+            with self.subTest(node=node):
+                lines = _lines(_render(PATRONI, node))
+                timings = {
+                    name: int(value)
+                    for name, sep, value in (line.partition(": ") for line in lines)
+                    if sep and name in {"ttl", "loop_wait", "retry_timeout"}
+                }
+                self.assertEqual(timings, {"ttl": 20, "loop_wait": 5, "retry_timeout": 7})
+                self.assertLessEqual(
+                    timings["loop_wait"] + 2 * timings["retry_timeout"], timings["ttl"]
+                )
+
     def test_all_three_etcd_members_are_listed(self) -> None:
         for member in ("DB1_PRIVATE_IP", "DB2_PRIVATE_IP", "APP1_PRIVATE_IP"):
             with self.subTest(member=member):
@@ -396,6 +410,11 @@ class HaproxyTests(unittest.TestCase):
         self.assertTrue(any(l.startswith("default-server ") and "on-marked-down shutdown-sessions" in l for l in self.pg))
         self.assertIn("timeout client 30m", self.pg)
         self.assertIn("timeout server 30m", self.pg)
+
+    def test_database_proxy_checks_the_primary_each_second(self) -> None:
+        defaults = [line for line in self.pg if line.startswith("default-server ")]
+        self.assertEqual(len(defaults), 1)
+        self.assertIn("inter 1s fall 3 rise 2", defaults[0])
 
     def test_new_listeners_wait_for_live_role_checks_before_admitting_sessions(self) -> None:
         for name, lines in self.sections.items():

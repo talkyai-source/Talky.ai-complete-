@@ -29,7 +29,7 @@ listen talky_postgres_primary
     # A change of primary closes every session to the old one, so the
     # application's pools reconnect to the new primary at once.
     load-server-state-from-file none
-    default-server inter 3s fall 3 rise 2 init-state fully-down on-marked-down shutdown-sessions
+    default-server inter 1s fall 3 rise 2 init-state fully-down on-marked-down shutdown-sessions
     server db1 ${DB1_PRIVATE_IP}:5432 check port 8008
     server db2 ${DB2_PRIVATE_IP}:5432 check port 8008
 

@@ -117,9 +117,26 @@ on both nodes before enabling its timer.
 - HAProxy: add `-f` for this file to the unit and the `EnvironmentFile=` drop-in.
 - etcd: start with this file only (`ETCD_CONFIG_FILE`). Create `PG_WAL_ARCHIVE_DIR` owned by postgres on both DB servers. Provision fresh database hosts without a distribution-managed cluster. Stop if the data directory is populated or another PostgreSQL service owns the port.
 
+## Database recovery target
+
+Aim for a successful write through the unchanged application listener
+within about 30 seconds of losing the primary. A 30-second lease alone
+can consume this entire interval. New clusters use a 20-second lease,
+a 5-second loop and a 7-second retry timeout. These satisfy
+[Patroni's timing rule](https://patroni.github.io/latest/dynamic_configuration.html)
+(`5 + 2 * 7 <= 20`). HAProxy checks the primary every second and requires
+two positive checks. The shorter retry period makes a prolonged network
+stall more likely to trigger a demotion.
+
+Check the active values with `patronictl show-config`. Rerendering the
+bootstrap file does not change an existing cluster. Measure the full
+[promotion and rejoin](../../../docs/ha/drill-db-primary.md) under load,
+including a brief network interruption that should leave the leader in
+place. Record any missed target before accepting a site.
+
 ## Not proven without real servers
 
 - On each client validate the installed proxy with the full configuration. Test a cold start and a restart while one primary is absent. Use fresh connections to verify that the reachable database is writable and Redis reports `role:master`. Confirm that the check account can run the role probe and cannot write. Validate PgBouncer separately if enabled.
-- Failover time (Patroni `ttl` 30; Sentinel `down-after-milliseconds` 5000), split brain, the HAProxy stickiness while an old Redis master returns, MTU on the private network, and the pools reconnecting after `shutdown-sessions`.
+- Failover time under load, split brain, the HAProxy stickiness while an old Redis master returns, MTU on the private network, and the pools reconnecting after `shutdown-sessions`.
 - etcd and the Patroni REST API speak plain HTTP on the private network; no Patroni watchdog is configured.
 - The WAL archive is local to each DB server, so after a failover it is split across the two.

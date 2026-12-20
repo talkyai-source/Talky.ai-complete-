@@ -30,9 +30,11 @@ bootstrap:
   # Written to etcd once, when the cluster is created. Change them later with
   # patronictl edit-config, not by editing this file.
   dcs:
-    ttl: 30
-    loop_wait: 10
-    retry_timeout: 10
+    # Leave room for promotion and routing within the 30 second recovery target.
+    # Keep loop_wait + 2 * retry_timeout <= ttl.
+    ttl: 20
+    loop_wait: 5
+    retry_timeout: 7
     maximum_lag_on_failover: 1048576
     synchronous_mode: ${SYNC_REPLICATION}
     synchronous_mode_strict: false
