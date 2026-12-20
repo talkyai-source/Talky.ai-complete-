@@ -133,6 +133,27 @@ on both nodes before enabling its timer.
 - HAProxy: add `-f` for this file to the unit and the `EnvironmentFile=` drop-in.
 - etcd: start with this file only (`ETCD_CONFIG_FILE`). Create `PG_WAL_ARCHIVE_DIR` owned by postgres on both DB servers. Provision fresh database hosts without a distribution-managed cluster. Stop if the data directory is populated or another PostgreSQL service owns the port.
 
+## Redis role changes
+
+HAProxy refuses new Redis connections for the first five seconds of each
+worker's life, including a reload. This gives both servers time to respond
+to the staggered one-second checks before a new worker chooses a target.
+After that, exactly one server must pass the authenticated master check.
+A returning primary can still report itself as writable until Sentinel
+reconfigures it. If both pass, new clients must retry. A fresh worker has
+no previous selection to rely on.
+
+These checks only reflect roles reachable from that proxy. They cannot
+fence a partitioned primary or revoke a connection until its server fails
+health checks. Isolate the former primary from application traffic during
+recovery. Keep Sentinel and replication traffic available. Confirm that
+the voters agree, the returning member is a synchronized replica and both
+proxies reach the same writable member before restoring admission. If the
+voters report [TILT](https://redis.io/docs/latest/manual/sentinel/), check
+clock corrections and stalled processes before relying on election times.
+Repeat the [Redis drill](../../../docs/ha/drill-redis-failover.md) after
+any proxy or Redis configuration change.
+
 ## Database recovery target
 
 Aim for a successful write through the unchanged application listener

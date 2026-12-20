@@ -441,6 +441,16 @@ class HaproxyTests(unittest.TestCase):
         self.assertIn("stick on dst", self.redis)
         self.assertIn(INVENTORY["HAPROXY_DATA_ENV_FILE"], self.text)
 
+    def test_redis_refuses_connections_during_startup_and_conflicting_roles(self) -> None:
+        admission = [line for line in self.redis if line.startswith("tcp-request connection ")]
+        self.assertEqual(admission, [
+            "tcp-request connection reject if { uptime lt 5 }",
+            "tcp-request connection reject unless { nbsrv(talky_redis_master) eq 1 }",
+        ])
+        self.assertLess(self.redis.index(admission[-1]), self.redis.index("stick on dst"))
+        self.assertIn("default-server inter 1s fall 2 rise 2 init-state fully-down "
+                      "on-marked-down shutdown-sessions", self.redis)
+
     def test_redis_timeouts_outlast_idle_pub_sub(self) -> None:
         for kind in ("client", "server", "tunnel"):
             with self.subTest(timeout=kind):

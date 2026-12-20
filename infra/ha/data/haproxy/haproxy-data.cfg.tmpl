@@ -45,9 +45,10 @@ listen talky_redis_master
     timeout server 24h
     timeout tunnel 24h
     timeout check 3s
-    # An old master that comes back answers role:master for a few seconds
-    # before Sentinel demotes it. New connections stay on the master already
-    # in use until that one is marked down.
+    # A fresh worker has no previous choice. Allow time for both staggered
+    # checks, then refuse new sessions whenever the master role is ambiguous.
+    tcp-request connection reject if { uptime lt 5 }
+    tcp-request connection reject unless { nbsrv(talky_redis_master) eq 1 }
     balance first
     stick-table type ip size 1
     stick on dst
