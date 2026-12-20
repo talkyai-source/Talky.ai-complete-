@@ -143,9 +143,10 @@ class Lab:
                 await self.request("POST", "/v1/sessions/start", gateway=True, data=spec)
                 cleanup.push_async_callback(self.request, "POST", "/v1/sessions/stop", gateway=True,
                                             data=dict(session_id=identity, reason="lab_complete"), cleanup=True)
-                await self.request("POST", f"/channels/{original}/answer")
+                # The caller can send media as soon as the answer arrives.
                 await self.request("POST", f"/bridges/{bridge}/addChannel",
                                    params={"channel": f"{original},{channel}"})
+                await self.request("POST", f"/channels/{original}/answer")
                 while True:
                     await asyncio.sleep(1)
                     stats = await self.request("GET", f"/v1/sessions/{identity}/stats", gateway=True)

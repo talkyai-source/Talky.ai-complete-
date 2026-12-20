@@ -7,11 +7,43 @@ import shutil
 import subprocess
 import tempfile
 import unittest
+from unittest.mock import AsyncMock, MagicMock, patch
 
 ROOT = Path(__file__).resolve().parents[3]
 SPEC = importlib.util.spec_from_file_location("lab", ROOT / "infra/ha/phone/lab/lab.py")
 lab = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(lab)
+
+
+class EchoSetup(unittest.IsolatedAsyncioTestCase):
+    async def test_refused_bridge_leaves_call_unanswered_and_releases_media(self):
+        probe = lab.Lab.__new__(lab.Lab)
+        probe.base, probe.login = "http://example.test", None
+        probe.client = MagicMock()
+        stream = probe.client.ws_connect.return_value.__aenter__.return_value
+        stream.receive_json = AsyncMock(return_value={
+            "type": "StasisStart", "args": ["lab-echo"], "channel": {"id": "caller"},
+        })
+        requests = []
+
+        async def request(method, path, **kwargs):
+            requests.append((method, path))
+            if path == "/bridges/echo/addChannel":
+                self.assertEqual(kwargs["params"]["channel"], "caller,media")
+                raise OSError("bridge unavailable")
+            if path.endswith("/variable"):
+                variable = kwargs["params"]["variable"]
+                return {"value": "10.10.1.20" if variable.endswith("ADDRESS") else "12000"}
+            return {"id": "echo" if path == "/bridges" else "media"}
+
+        probe.request = request
+        settings = {"ASTERISK_GATEWAY_RTP_IP": "10.10.1.31", "TALKY_LAB_RTP_SOURCE_IP": "10.10.1.20"}
+        with patch.dict(os.environ, settings), self.assertRaisesRegex(OSError, "bridge unavailable"):
+            await probe.echo(32000)
+        self.assertNotIn(("POST", "/channels/caller/answer"), requests)
+        self.assertEqual(requests[-3:], [
+            ("POST", "/v1/sessions/stop"), ("DELETE", "/channels/media"), ("DELETE", "/bridges/echo"),
+        ])
 
 
 class Evidence(unittest.TestCase):
