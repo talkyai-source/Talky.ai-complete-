@@ -2,7 +2,9 @@
 
 Use isolated hosts, a spare carrier account with exclusive registration and a test destination. Remove access to live trunks and production data. Keep the gateway control API on loopback. Run each probe with a fresh receipt path in a protected directory. The installer, firewall and any address movement remain operator steps.
 
-1. On the future SIP host connect only the lab extension to `Stasis(talky_lab_echo,lab-echo)`. Start the matching voice gateway build on the other host with `TALKY_MULTI_SERVER=true` in its environment. Permit the configured UDP media ranges in both directions. Set the ARI host to the private test address, load its login from the protected environment, set the gateway's private RTP address and put the expected Asterisk source in `TALKY_LAB_RTP_SOURCE_IP`. Use the backend virtual environment. Start the probe before making a test call.
+1. On the future SIP host connect only the lab extension to `Stasis(talky_lab_echo,lab-echo)`. Start the matching voice gateway build on the other host with `TALKY_MULTI_SERVER=true` in its environment. Permit the configured UDP media ranges in both directions. Set the ARI host to the private test address, load its login from the protected environment and set `ASTERISK_GATEWAY_RTP_IP` to the gateway's private media address.
+
+On each SIP host use `ip -4 route get <gateway-private-IP>` to identify the proposed source. Check it against the approved private addresses. The external media leg can use the host's fixed address even when ARI and carrier-facing SIP use moving addresses. Set `TALKY_LAB_RTP_SOURCE_IP` to the expected source for the active host. Use the backend virtual environment and start the probe before dialing. It compares Asterisk's `UNICASTRTP_LOCAL_ADDRESS` with that expectation. Investigate any mismatch before continuing.
 
 ```bash
 python infra/ha/phone/lab/lab.py echo --confirm-spare --port 32000 --receipt "$RUN/echo.json"
@@ -16,7 +18,7 @@ The probe bridges that lab channel to external media and opens a gateway echo se
 python infra/ha/phone/lab/lab.py spare-line --confirm-spare --calls "$RUN/calls.json" --receipt "$RUN/registration.json"
 ```
 
-3. On the APP owner point `ASTERISK_ARI_HOST` at the moving private address and name the subscribed application in `ASTERISK_ARI_APP`. Enable reconnect rebinding. Start the probe, wait for the baseline and perform the approved address move. The second Asterisk must have a different entity ID. Confirm it serves the same app and the local call process reports connected twice. Repeat a call with two-way audio. Record the elapsed time, any lost calls and any old sessions still present.
+3. On the APP owner point `ASTERISK_ARI_HOST` at the moving private address and name the subscribed application in `ASTERISK_ARI_APP`. Enable reconnect rebinding. Start the probe, wait for the baseline and perform the approved address move. The second Asterisk must have a different entity ID. Confirm it serves the same app and the local call process reports connected twice. Repeat the echo probe with the second host's expected media source and a new receipt. Verify audio both ways. Record the elapsed time, any lost calls and any old sessions still present.
 
 ```bash
 python infra/ha/phone/lab/lab.py move --timeout 300 --receipt "$RUN/move.json"
