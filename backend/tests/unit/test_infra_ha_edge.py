@@ -282,6 +282,21 @@ class StaticConfigTests(unittest.TestCase):
             with self.subTest(line=line):
                 self.assertIn(line, self.code)
 
+    def test_edge_checks_registrations_before_the_shortest_supported_expiry(self) -> None:
+        intervals = re.findall(r'modparam\("uac_registrant", "timer_interval", (\d+)\)', self.code)
+        sizes = re.findall(r'modparam\("uac_registrant", "hash_size", (\d+)\)', self.code)
+        self.assertEqual(len(intervals), 1)
+        self.assertEqual(len(sizes), 1)
+        lead = int(intervals[0])
+        self.assertTrue(10 <= lead < 60)
+        self.assertTrue(1 <= int(sizes[0]) <= 5)
+        buckets = 1 << int(sizes[0])
+        tick = lead // buckets
+        self.assertGreaterEqual(tick, 1)
+        self.assertLessEqual(tick * buckets, 10)
+        self.assertGreaterEqual(lead - tick * buckets, 5, "leave time for the provider's reply")
+        self.assertIn('modparam("uac_registrant", "enable_clustering", 1)', self.code)
+
     def test_registration_and_mapping_are_guarded(self) -> None:
         self.assertIn("# EDGE-HOOK: line-registration\n", self.text)
         self.assertIn("# EDGE-HOOK: registration-through-the-edge\n", self.text)

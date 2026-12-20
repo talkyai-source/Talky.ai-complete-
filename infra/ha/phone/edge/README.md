@@ -102,6 +102,18 @@ agreement after every restart and before admitting traffic. A partition
 or a restart without a keepalived transition needs operator verification.
 Do not assume VRRP alone fences an isolated master.
 
+The edge [registration timer](https://docs.opensips.org/manual/3-6/modules/uac_registrant/)
+must be shorter than the minimum 60-second registration lifetime.
+OpenSIPS can omit a short-lived row with its default 100-second timer.
+The 3.6 module uses integer seconds. A 15-second renewal lead and eight
+buckets give a one-second tick and an eight-second sweep. This leaves
+time for the exchange even if a reply arrives just after a check.
+The carrier's granted expiry controls renewal. A timer check does not
+send a fresh REGISTER for every line. Measure the margin on the installed
+version and under load. Before admitting traffic, match the expected line count
+to `reg_list`, verify each active line reaches `REGISTERED_STATE` and
+observe the next renewal at the provider.
+
 In edge mode the private registrant table contains authentication material.
 Do not enable this mode on live hosts without approval. In asterisk mode
 the table contains only its schema. Render both the SIP and edge files
