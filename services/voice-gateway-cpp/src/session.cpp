@@ -7,6 +7,7 @@
 
 #include <algorithm>
 #include <cerrno>
+#include <cctype>
 #include <cmath>
 #include <cstdlib>
 #include <cstring>
@@ -28,6 +29,23 @@ sockaddr_in make_sockaddr(const std::string& ip, const uint16_t port, bool& ok) 
 
 std::string stop_reason_or_default(const std::string& reason) {
     return reason.empty() ? "stopped_by_request" : reason;
+}
+
+bool paired_media_enabled() {
+    const char* raw = std::getenv("TALKY_MULTI_SERVER");
+    if (raw == nullptr) {
+        return false;
+    }
+    std::string mode(raw);
+    constexpr auto spaces = " \t\r\n\v\f";
+    const auto first = mode.find_first_not_of(spaces);
+    if (first == std::string::npos) {
+        return false;
+    }
+    mode = mode.substr(first, mode.find_last_not_of(spaces) - first + 1);
+    std::transform(mode.begin(), mode.end(), mode.begin(),
+                   [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+    return mode == "1" || mode == "true" || mode == "yes" || mode == "on";
 }
 
 // Per-packet RTP TX logging is extremely high frequency (~50 lines/sec/call)
@@ -1080,6 +1098,10 @@ void RtpSession::transmitter_loop() {
         return;
     }
 
+    // The remote PBX expects media from the port advertised to externalMedia.
+    // A different source makes strict RTP discard the first frames while learning.
+    // Both descriptors remain open until this worker exits. RTCP stays separate.
+    const int media_fd = paired_media_enabled() ? rx_socket_.load() : tx_socket_.load();
     auto next_send_time = std::chrono::steady_clock::now();
 
     while (running_.load()) {
@@ -1219,7 +1241,7 @@ void RtpSession::transmitter_loop() {
         const std::size_t packet_size = kRtpHeaderSize + payload_size;
 
         const ssize_t sent = sendto(
-            tx_socket_.load(),
+            media_fd,
             packet_bytes.data(),
             packet_size,
             0,

@@ -17,6 +17,8 @@ Verify recordings, voice notes, support downloads and authenticated document dec
 
 Set `TALKY_MULTI_SERVER=true` and a unique `POD_ID` matching each node. Configure shared Redis, object storage, verified database sessions and the shared limiter. Set `TELEPHONY_STATE_BACKEND=redis`, `TELEPHONY_STANDBY_RETRY_FOREVER=true`, `TELEPHONY_OWNERSHIP_STRICT=true`, `TELEPHONY_STANDBY_CALL_ROUTE_GATE=true` and `TELEPHONY_PJSIP_APPLY_MODE=reconciler`. Enable machine-local recording spool recovery. Use one voice worker. Point ARI to the Asterisk moving address and the gateway media setting to this APP's private IP. Enable `ASTERISK_ARI_REBIND_ON_RECONNECT` after the lab test. Compare the required shared settings using [the release procedure](deploy-by-role.md).
 
+Deploy the matching gateway binary on each APP. Verify its service reads `TALKY_MULTI_SERVER=true` before starting any calls. In this mode the gateway sends RTP from the UDP socket it advertises to Asterisk. This preserves the beginning of playback while strict source checks remain enabled. RTCP uses a separate socket. Single-server installations retain the original transmit socket.
+
 ### Check each application setting before enabling traffic
 
 Use the private backend environment for application settings. Keep the node identity, roles, singleton assignment and `TALKY_DEPS_MODE=network` in the role file. Inspect effective settings without printing values. A successful production start checks only part of this list.

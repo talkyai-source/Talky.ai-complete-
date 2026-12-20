@@ -2,13 +2,13 @@
 
 Use isolated hosts, a spare carrier account with exclusive registration and a test destination. Remove access to live trunks and production data. Keep the gateway control API on loopback. Run each probe with a fresh receipt path in a protected directory. The installer, firewall and any address movement remain operator steps.
 
-1. On the future SIP host connect only the lab extension to `Stasis(talky_lab_echo,lab-echo)`. Start the voice gateway on the other host. Permit the configured UDP media ranges in both directions. Set the ARI host to the private test address, load its login from the protected environment, set the gateway's private RTP address and put the expected Asterisk source in `TALKY_LAB_RTP_SOURCE_IP`. Use the backend virtual environment. Start the probe before making a test call.
+1. On the future SIP host connect only the lab extension to `Stasis(talky_lab_echo,lab-echo)`. Start the matching voice gateway build on the other host with `TALKY_MULTI_SERVER=true` in its environment. Permit the configured UDP media ranges in both directions. Set the ARI host to the private test address, load its login from the protected environment, set the gateway's private RTP address and put the expected Asterisk source in `TALKY_LAB_RTP_SOURCE_IP`. Use the backend virtual environment. Start the probe before making a test call.
 
 ```bash
 python infra/ha/phone/lab/lab.py echo --confirm-spare --port 32000 --receipt "$RUN/echo.json"
 ```
 
-The probe bridges that lab channel to external media and opens a gateway echo session. It checks the reported source, session identity and at least 50 packets in each direction, then closes the resources it created. The caller must separately confirm audible, intelligible echo. Silence, mismatched addresses and discarded audio block the move. End the call before the next step.
+The probe bridges that lab channel to external media and opens a gateway echo session. It checks the reported source, session identity and at least 50 packets in each direction, then closes the resources it created. Keep strict RTP enabled. Confirm that the gateway sends from its advertised media address and port and that the caller hears the beginning of the first word. The caller must separately confirm audible, intelligible echo. Silence, mismatched addresses and discarded audio block the move. End the call before the next step.
 
 2. On the test edge use the [edge configuration](../../infra/ha/phone/edge/README.md) and verify one registration. Place one inbound and one outbound call through it. Record both parties' audio confirmation and the route observed in the carrier and application traces. Supply a private JSON object with `spare_line_only` set to true, `aor` matching `TALKY_LAB_AOR` and exactly two `calls`. Each entry contains `direction`, a distinct lowercase SHA-256 `call_digest`, `ended_utc` and true values for `answered`, `via_edge`, `heard_at_origin` and `heard_at_destination`. Use `inbound` and `outbound`. The check joins the operator's evidence to the current local registration and requires both calls within 30 minutes. It never dials.
 
