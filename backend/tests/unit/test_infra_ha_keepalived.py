@@ -744,8 +744,21 @@ class CheckEdgeTests(_ShellCase):
 
 @unittest.skipIf(BASH is None, "no POSIX bash on PATH (the System32 WSL launcher is not used)")
 class NotifyTests(_ShellCase):
-    def notify(self, script: str, *args: str, logger: str | None = None) -> subprocess.CompletedProcess:
+    def notify(
+        self, script: str, *args: str, logger: str | None = None, cli: str = RECORDING_STUB,
+    ) -> subprocess.CompletedProcess:
         env = {"KA_LOGGER": logger or _posix(self.stub("logger", RECORDING_STUB))}
+        if script == "notify_edge.sh":
+            # An installed host may have a real table and a working management
+            # client. Redirect both in the test copy before running any hook.
+            source = (KEEPALIVED / script).read_text(encoding="utf-8")
+            for original, local in (
+                ("/etc/opensips/dbtext/registrant", self.tmp / "registrant"),
+                ("opensips-cli", self.stub("opensips-cli", cli)),
+            ):
+                self.assertEqual(source.count(original), 1)
+                source = source.replace(original, shlex.quote(_posix(local)))
+            script = str(self.stub(script, source))
         result, _ = self.run_script(script, *args, env=env)
         return result
 
@@ -808,6 +821,27 @@ class NotifyTests(_ShellCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(self.read_state(state_file)["KEEPALIVED_STATE"], "BACKUP")
         self.assertEqual(len(result.stderr.strip().splitlines()), 1, result.stderr)
+
+    def test_only_master_activates_registration_with_a_table(self) -> None:
+        state_file = self.tmp / "edge.state"
+        (self.tmp / "registrant").touch()
+        for state in ("BACKUP", "FAULT", "STOP", "MASTER"):
+            with self.subTest(state=state):
+                self.log.unlink(missing_ok=True)
+                result = self.notify("notify_edge.sh", state, _posix(state_file))
+                self.assertEqual(result.returncode, 0, result.stderr)
+                calls = self.stub_calls()
+                self.assertIn(f"state={state}", calls[0])
+                expected = ["-x mi clusterer_shtag_set_active lines/1"] if state == "MASTER" else []
+                self.assertEqual(calls[1:], expected)
+
+    def test_registration_failure_is_logged_separately_from_the_address_state(self) -> None:
+        state_file = self.tmp / "edge.state"
+        (self.tmp / "registrant").touch()
+        result = self.notify("notify_edge.sh", "MASTER", _posix(state_file), cli=FAILING_STUB)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.read_state(state_file)["KEEPALIVED_STATE"], "MASTER")
+        self.assertIn("could not activate line registration", self.stub_calls()[-1])
 
     def test_edge_hook_has_the_marked_place_for_line_registration_on_the_master_only(self) -> None:
         lines = (KEEPALIVED / "notify_edge.sh").read_text(encoding="utf-8").splitlines()

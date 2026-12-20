@@ -1,4 +1,4 @@
-# keepalived: the two moving addresses
+# Phone failover with keepalived
 
 Nothing here is installed on today's single server. These files serve the two
 phone pairs of the HA layout.
@@ -54,8 +54,21 @@ FAULT, STOP). They atomically replace `EDGE_KEEPALIVED_STATE_FILE` or
 `KEEPALIVED_STATE_SINCE` (UTC) and `KEEPALIVED_STATE_EPOCH`, log one line
 (tag `talky-keepalived`), and always exit 0. The file records the last
 transition. A job that must know "do I hold the address now" checks the
-address itself (`ip -o addr`). `notify_edge.sh` has a marked, empty place in
-its MASTER branch where line registration will be switched on (master only).
+address itself (`ip -o addr`).
+
+On MASTER, `notify_edge.sh` asks OpenSIPS to activate the `lines/1` sharing
+tag when the registrant table exists. The hook logs any command failure
+and still exits successfully, so confirm activation separately. On each
+edge, inspect `opensips-cli -x mi clusterer_list_shtags`. Only the holder
+of both addresses should report the tag active. In edge registration mode,
+verify a single registration and a timely renewal at the carrier. In
+Asterisk registration mode the edge table has only its header.
+
+If the addresses and the tag disagree, keep traffic paused. Check the
+cluster link and the last notification on both hosts before continuing.
+An OpenSIPS restart can leave the tag in backup without another VRRP
+transition. Follow the [edge guide](../edge/README.md) and repeat the
+[edge drill](../../../../docs/ha/drill-sip-edge.md) after repair.
 
 ## Render and install
 
@@ -91,9 +104,11 @@ real tools. Tests: `python -I backend/tests/unit/test_infra_ha_keepalived.py`.
   ARP. The public address can move only if the provider routes its subnet to
   the vSwitch; a failover address routed to one server's main address does
   not move by ARP.
-- The real tools answer as the checks expect, within their limits:
-  `opensips-cli -x mi uptime` (reply carries "Up time"; client start-up fits
-  in 1 s), the rtpengine ng ping, `asterisk -rx 'core show uptime'` and
-  `pjsip show transports` (row `Transport: <name> tcp ...`).
+- The real tools answer within the configured limits. Test both a cold
+  start and repeated probes under load. Check
+  that `opensips-cli -x mi uptime` returns an "Up time" field within one
+  second, including client startup. Verify the rtpengine ng ping,
+  `asterisk -rx 'core show uptime'` and the expected TCP transport in
+  `pjsip show transports`.
 - Failover timing (about 4 to 6 s from a failure to the move), and that a
   returning server stays BACKUP while its peer holds the address.
