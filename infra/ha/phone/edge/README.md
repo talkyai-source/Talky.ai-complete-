@@ -56,11 +56,20 @@ and sets `net.ipv4.ip_nonlocal_bind=1`: OpenSIPS binds both moving addresses on
 both servers. Use [OpenSIPS 3.6 LTS](https://opensips.org/About/AvailableVersions)
 with the db_text, permissions, dispatcher, dialog, topology_hiding and
 rtpengine modules. Use rtpengine mr13.4.1.1 or later.
-MI for health checks: `opensips-cli -o fifo_file=/run/opensips/opensips_fifo -x mi uptime`.
-Run it under the keepalived script account before enabling failover.
+Configure the management client to use `/run/opensips/opensips_fifo`.
+Run `opensips-cli -x mi uptime` and `opensips-cli -x mi rtpengine_show`
+under the keepalived script account before enabling failover.
 The first invocation can spend over a second loading the Python modules.
-Repeat it and check that the unmodified `check_edge.sh` succeeds within
-its one-second management timeout on each host under load.
+Repeat both commands under load. Each must finish within one second and
+the complete `check_edge.sh` must fit its two-second polling interval.
+
+If OpenSIPS starts first, it can temporarily disable the relay. A direct
+ping can then succeed while SIP offers still fail. OpenSIPS waits two
+seconds before retrying the local relay and scans once a second for
+[disabled nodes](https://docs.opensips.org/manual/3-6/modules/rtpengine/).
+Test both startup orders. While the relay is disabled, the edge must fail
+its health check. After recovery verify an inbound and an outbound test
+call with audio in both directions before admitting carrier traffic.
 
 ## Render and check
 

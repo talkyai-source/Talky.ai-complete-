@@ -350,6 +350,11 @@ class StaticConfigTests(unittest.TestCase):
         self.assertLess(follow.index("$DLG_dir == NULL"), follow.index("rtpengine_delete()"))
         self.assertLess(follow.index("$DLG_dir == NULL"), follow.index("t_relay()"))
 
+    def test_local_relay_is_probed_again_after_a_late_start(self) -> None:
+        self.assertIn('modparam("rtpengine", "rtpengine_sock", "udp:127.0.0.1:2223")', self.code)
+        self.assertIn('modparam("rtpengine", "rtpengine_disable_tout", 2)', self.code)
+        self.assertIn('modparam("rtpengine", "rtpengine_timer_interval", 1)', self.code)
+
     def test_audio_is_plain_rtp_and_calls_use_topology_hiding(self) -> None:
         self.assertIsNone(re.search(r"RTP/SAVP|DTLS=(?:passive|active)|SDES", self.code))
         calls = re.findall(r"rtpengine_(?:offer|answer)\(\"([^\"]*)\"\)", self.code)

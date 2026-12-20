@@ -24,8 +24,8 @@ global_defs {
     enable_script_security
 }
 
-# Healthy: the private interface is up, OpenSIPS answers its management
-# interface within 1 s, and rtpengine answers an ng ping on its control socket.
+# Healthy: the private interface is up, OpenSIPS reports uptime and an enabled
+# local relay within 1 s per request, and rtpengine answers an ng ping.
 # Weight 0: a failed check puts the sync group in FAULT and both addresses
 # move to the peer. It never looks at Asterisk or at carrier registrations.
 vrrp_script chk_edge {

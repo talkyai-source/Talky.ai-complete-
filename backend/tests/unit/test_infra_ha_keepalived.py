@@ -12,6 +12,7 @@ POSIX bash and stub commands; they skip when no such bash is found.
 from __future__ import annotations
 
 import importlib.util
+import json
 import os
 import re
 import shlex
@@ -403,10 +404,19 @@ esac
 """
 
 OPENSIPS_CLI_STUB = r"""#!/usr/bin/env bash
-# Stub for the OpenSIPS management client: opensips-cli -x mi uptime
+# Stub for the two local OpenSIPS management requests.
 printf '%s\n' "$*" >> "$STUB_LOG"
+if [[ "$*" == "-x mi rtpengine_show" ]]; then
+    case "$STUB_MI" in
+        show-fail) exit 1 ;;
+        show-hang) sleep 10 ;;
+        *) printf '%s\n' "$STUB_RELAYS" ;;
+    esac
+    exit 0
+fi
+[[ "$*" == "-x mi uptime" ]] || exit 1
 case "${STUB_MI:-ok}" in
-    ok) printf '{\n    "Now": "Wed Dec 16 10:00:00 2026",\n    "Up since": "Wed Dec 16 09:00:00 2026",\n    "Up time": "3600 [sec]"\n}\n' ;;
+    ok|show-*) printf '{\n    "Now": "Wed Dec 16 10:00:00 2026",\n    "Up since": "Wed Dec 16 09:00:00 2026",\n    "Up time": "3600 [sec]"\n}\n' ;;
     fail) printf 'ERROR: cannot reach the management interface\n' >&2; exit 1 ;;
     no-uptime) printf '{"code": -32601, "message": "Method not found"}\n' ;;
     hang) sleep 10 ;;
@@ -652,6 +662,7 @@ class CheckEdgeTests(_ShellCase):
         python: str | None = None,
         mi_limit: str | None = "5",
         ng_limit: str | None = "5",
+        relay: str = "enabled",
     ) -> tuple[subprocess.CompletedProcess, float]:
         """Run the edge check. Limits default to 5 s so that a slow stub start on
         a loaded machine cannot fail a test about something else; ``None``
@@ -668,8 +679,24 @@ class CheckEdgeTests(_ShellCase):
             self.responder = _NgResponder(ng)
             port = self.responder.port
         self.stub("asterisk", RECORDING_STUB)
+        node = {"url": f"udp:127.0.0.1:{port}", "index": 0, "disabled": 0, "weight": 1, "recheck_ticks": 0}
+        nodes = [node]
+        if relay == "disabled":
+            node.update(disabled=1, recheck_ticks=60)
+        elif relay == "other":
+            node.update(url=f"udp:127.0.0.2:{port}")
+        elif relay == "missing":
+            del node["disabled"]
+        elif relay == "boolean":
+            node.update(disabled=False)
+        elif relay == "zero-weight":
+            node.update(weight=0)
+        elif relay == "extra":
+            nodes.append(dict(node, index=1, disabled=1))
+        report = [{"Set": 1 if relay == "wrong-set" else 0, "Nodes": nodes}]
         env = {
             "KA_OPENSIPS_CLI": _posix(self.stub("opensips-cli", OPENSIPS_CLI_STUB)),
+            "STUB_RELAYS": "bad reply" if relay == "malformed" else json.dumps(report, indent=4),
             "KA_PYTHON": python or _posix(Path(sys.executable)),
             "KA_SYSFS_NET": _posix(self.tmp / "net"),
             "STUB_MI": mi,
@@ -687,21 +714,32 @@ class CheckEdgeTests(_ShellCase):
         self.assertEqual(len(self.responder.received), 1)
         self.assertRegex(self.responder.received[0], rb"\A\S+ d7:command4:pinge\Z", "a well-formed ng ping")
 
-    def test_asks_only_for_the_management_uptime_and_never_runs_asterisk(self) -> None:
+    def test_asks_only_for_management_uptime_and_the_local_relay(self) -> None:
         self.check()
-        self.assertEqual(self.stub_calls(), ["-x mi uptime"], "no Asterisk call, no registration query")
+        self.assertEqual(self.stub_calls(), ["-x mi uptime", "-x mi rtpengine_show"], "no PBX or registration query")
+
+    def test_a_responsive_relay_must_also_be_usable_by_opensips(self) -> None:
+        for relay in ("disabled", "other", "missing", "boolean", "zero-weight", "extra", "wrong-set", "malformed"):
+            with self.subTest(relay=relay):
+                result, _ = self.check(relay=relay)
+                self.assertEqual(result.returncode, 2, result.stderr)
+                self.assertIn("rtpengine", result.stderr)
+                self.assertNotIn("127.0.0.2", result.stderr)
+                self.assertEqual(self.responder.received, [])
 
     def test_exits_1_when_the_management_interface_fails(self) -> None:
-        for mode in ("fail", "no-uptime"):
+        for mode in ("fail", "no-uptime", "show-fail"):
             with self.subTest(mode=mode):
                 result, _ = self.check(mi=mode)
                 self.assertEqual(result.returncode, 1, result.stderr)
 
     def test_exits_1_within_about_2_seconds_when_the_management_interface_hangs(self) -> None:
         _, healthy = self.check(mi_limit=None)
-        result, elapsed = self.check(mi="hang", mi_limit=None)
-        self.assertEqual(result.returncode, 1, result.stderr)
-        self.assert_bounded(elapsed, healthy, 1, "the 1 s limit on the management interface must hold")
+        for mode in ("hang", "show-hang"):
+            with self.subTest(mode=mode):
+                result, elapsed = self.check(mi=mode, mi_limit=None)
+                self.assertEqual(result.returncode, 1, result.stderr)
+                self.assert_bounded(elapsed, healthy, 1, "the 1 s management limit applies to each request")
 
     def test_exits_2_when_rtpengine_does_not_answer_the_ping(self) -> None:
         _, healthy = self.check(ng_limit=None)

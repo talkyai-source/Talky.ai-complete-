@@ -15,8 +15,8 @@
 # Exit codes, checked in this order (cheapest first):
 #   0   healthy
 #   3   the private interface is not up (operstate up or unknown, and carrier 1)
-#   1   OpenSIPS did not answer "mi uptime" on its management interface within 1 s
-#   2   rtpengine did not answer an ng "ping" on its control socket within 1 s
+#   1   OpenSIPS management request failed (1 s per request by default)
+#   2   OpenSIPS cannot use the local relay, or its ng ping failed
 #   64  usage error
 # Tracked with weight 0: any failure puts the sync group in FAULT and both
 # addresses move to the peer.
@@ -28,8 +28,8 @@
 # Every external command runs under timeout(1), so a check never hangs
 # keepalived. Overrides, for tests and unusual installs:
 #   KA_OPENSIPS_CLI  the OpenSIPS management client (default opensips-cli),
-#                    run as: <client> -x mi uptime
-#   KA_PYTHON        the Python that sends the ng ping (default python3),
+#                    run as: <client> -x mi uptime and -x mi rtpengine_show
+#   KA_PYTHON        checks the relay report on stdin and sends the ng ping (default python3),
 #                    run as: <python> -I -c <code> <host> <port> <seconds>
 #   KA_SYSFS_NET     where interface state is read (default /sys/class/net)
 
@@ -47,8 +47,28 @@ NAME=${0##*/}
 # rtpengine's ng protocol over UDP: "<cookie> <bencoded dictionary>". The ping
 # is d7:command4:pinge and rtpengine answers d6:result4:ponge.
 NG_PING_CODE='
-import os, socket, sys
+import json, os, socket, sys
 host, port, wait = sys.argv[1], int(sys.argv[2]), float(sys.argv[3])
+# A direct pong can arrive while OpenSIPS still refuses all media offers.
+# This installation uses exactly one relay in the default set.
+try:
+    report = json.load(sys.stdin)
+    if type(report) is not list or len(report) != 1:
+        sys.exit(3)
+    group = report[0]
+    if type(group["Set"]) is not int or group["Set"] != 0:
+        sys.exit(3)
+    nodes = group["Nodes"]
+    if type(nodes) is not list or len(nodes) != 1:
+        sys.exit(3)
+    node = nodes[0]
+    expected = f"udp6:[{host}]:{port}" if ":" in host else f"udp:{host}:{port}"
+    if (node["url"] != expected
+            or type(node["disabled"]) is not int or node["disabled"] != 0
+            or type(node["weight"]) is not int or node["weight"] <= 0):
+        sys.exit(3)
+except (ValueError, KeyError, TypeError, RecursionError):
+    sys.exit(3)
 cookie = ("talky%d" % os.getpid()).encode()
 family = socket.AF_INET6 if ":" in host else socket.AF_INET
 sock = socket.socket(family, socket.SOCK_DGRAM)
@@ -116,8 +136,14 @@ shopt -s nocasematch
 [[ $answer =~ $uptime_field ]] || fail 1 "OpenSIPS answered 'mi uptime' without an uptime"
 shopt -u nocasematch
 
-# 3. rtpengine answers an ng ping on its control socket.
-if ! timeout -k "$KILL_AFTER" "$((NG_TIMEOUT + 1))" "$PYTHON" -I -c "$NG_PING_CODE" "$ng_host" "$ng_port" "$NG_TIMEOUT" >/dev/null 2>&1; then
-    fail 2 "rtpengine did not answer an ng ping on $ng within ${NG_TIMEOUT} s"
+# 3. OpenSIPS has enabled the same relay that answers the direct ng ping.
+if ! relays=$(timeout -k "$KILL_AFTER" "$MI_TIMEOUT" "$OPENSIPS_CLI" -x mi rtpengine_show 2>/dev/null); then
+    fail 1 "OpenSIPS did not answer 'mi rtpengine_show' within ${MI_TIMEOUT} s"
 fi
-exit 0
+timeout -k "$KILL_AFTER" "$((NG_TIMEOUT + 1))" "$PYTHON" -I -c "$NG_PING_CODE" \
+    "$ng_host" "$ng_port" "$NG_TIMEOUT" <<< "$relays" >/dev/null 2>&1
+case $? in
+    0) exit 0 ;;
+    3) fail 2 "OpenSIPS did not report one enabled local rtpengine relay" ;;
+    *) fail 2 "rtpengine did not answer an ng ping on $ng within ${NG_TIMEOUT} s" ;;
+esac

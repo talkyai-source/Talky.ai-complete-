@@ -32,7 +32,7 @@ phone pairs of the HA layout.
 
 | Check | Looks at (each under `timeout`) | Ignores, on purpose |
 |---|---|---|
-| `check_edge.sh` (weight 0: failure = FAULT) | private interface up (sysfs `operstate` up or unknown, `carrier` 1); OpenSIPS answers `opensips-cli -x mi uptime` with an uptime within 1 s; rtpengine answers an ng `ping` on `127.0.0.1:2223` within 1 s | Asterisk health and carrier registrations: both edges share them, so they would fail both edges at once and leave no holder |
+| `check_edge.sh` (weight 0, failure causes FAULT) | Private interface up (sysfs `operstate` up or unknown, `carrier` 1). OpenSIPS returns uptime and shows one enabled local relay (1 s per request). That relay answers an ng `ping` on `127.0.0.1:2223` within 1 s. | Both edges share Asterisk and the carrier registrations. Checking either could make both edges give up the addresses together. |
 | `check_asterisk.sh health` (weight 0) | `asterisk -rx 'core show uptime'` answers with a system uptime within 2 s; `pjsip show transports` lists `ASTERISK_EDGE_TRANSPORT` as `tcp` | the live-call count, registrations, `ari show apps` (the standby has no application connected) |
 | `check_asterisk.sh stamp` (weight -20) | the reconciler stamp `SIP_RECONCILE_STAMP_FILE` is at most 600 s old | Asterisk itself. An old or missing stamp only **lowers** the priority (100 → 80). It never faults, and with `nopreempt` it never moves the address away from its holder |
 
@@ -107,7 +107,12 @@ real tools. Tests: `python -I backend/tests/unit/test_infra_ha_keepalived.py`.
 - The real tools answer within the configured limits. Test both a cold
   start and repeated probes under load. Check
   that `opensips-cli -x mi uptime` returns an "Up time" field within one
-  second, including client startup. Verify the rtpengine ng ping,
+  second, including client startup. Within the same limit, a separate
+  `opensips-cli -x mi rtpengine_show` must return set 0 with only
+  `udp:127.0.0.1:2223`, a positive weight and `disabled` equal to 0.
+  An unavailable or malformed report fails the check even if a direct ping
+  would succeed. Verify the complete edge check takes less than two seconds
+  on a healthy server. Verify the rtpengine ng ping,
   `asterisk -rx 'core show uptime'` and the expected TCP transport in
   `pjsip show transports`.
 - Failover timing (about 4 to 6 s from a failure to the move), and that a
