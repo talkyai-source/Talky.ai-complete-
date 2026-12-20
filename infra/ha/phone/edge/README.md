@@ -52,6 +52,10 @@ both servers. Use [OpenSIPS 3.6 LTS](https://opensips.org/About/AvailableVersion
 with the db_text, permissions, dispatcher, dialog, topology_hiding and
 rtpengine modules. Use rtpengine mr13.4.1.1 or later.
 MI for health checks: `opensips-cli -o fifo_file=/run/opensips/opensips_fifo -x mi uptime`.
+Run it under the keepalived script account before enabling failover.
+The first invocation can spend over a second loading the Python modules.
+Repeat it and check that the unmodified `check_edge.sh` succeeds within
+its one-second management timeout on each host under load.
 
 ## Render and check
 
@@ -84,8 +88,10 @@ outside is refused (the start-up check warns).
 Use the OpenSIPS 3.6 db_text schema (address 5, dispatcher 9, registrant 3).
 Install proto_bin, clusterer, uac_auth and uac_registrant. On Ubuntu the
 project's `opensips-auth-modules` package supplies uac_auth. Keep its
-version identical to the core package. Restrict UDP 5566 to the
-other peer on the private interface. Both nodes start with the lines/1 tag
+version identical to the core package. The [binary interface](https://docs.opensips.org/manual/3-6/modules/proto_bin/)
+uses TCP. Restrict port 5566 to the other peer on the private interface.
+Check `ss -lnt 'sport = :5566'` and confirm both peers report a live
+cluster link. Both nodes start with the lines/1 tag
 in backup. The keepalived MASTER notification activates it. Confirm tag
 agreement after every restart and before admitting traffic. A partition
 or a restart without a keepalived transition needs operator verification.

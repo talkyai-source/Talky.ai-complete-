@@ -16,7 +16,7 @@ reaches a SIP, application or database server.
 
 | Role | Allowed in |
 |---|---|
-| edge | Public signalling on UDP and TCP 5060 from listed carriers. Public audio on UDP 30000-34999 from their listed audio networks. Private TCP 5060 and UDP 30000-34999 from both SIP nodes and the active address. Private TCP 8888 from the two SIP nodes for restricted SSH commands. VRRP and UDP 5566 only from the other edge. UDP 5060 keeps the per-source cap of 100 packets/s with burst 200. |
+| edge | Public signalling on UDP and TCP 5060 from listed carriers. Public audio on UDP 30000-34999 from their listed audio networks. Private TCP 5060 and UDP 30000-34999 from both SIP nodes and the active address. Private TCP 8888 from the two SIP nodes for restricted SSH commands. VRRP and TCP 5566 only from the other edge. UDP 5060 keeps the per-source cap of 100 packets/s with burst 200. |
 | sip | Private, from edge-1, edge-2 and the edge's private moving address: TCP 5060 and UDP 10000-20000. Private, from APP-1 and APP-2 only: TCP 8088 (ARI) and UDP 10000-20000 (gateway audio to Asterisk). VRRP from the other SIP server only. |
 | app | Private: TCP 443 and the load balancer health port from `LB_SOURCE_CIDR` only; the private call port from the other APP only; UDP 32000-32999 (Asterisk audio to the gateway) from SIP-1, SIP-2 and the active-Asterisk address. On app1 only (the third etcd and Sentinel vote): TCP 2379, 2380 and 26379 from DB-1 and DB-2. |
 | db | Private: PostgreSQL 5432 and Patroni 8008 from APP-1, APP-2, SIP-1, SIP-2 and the other DB; Redis 6379 from APP-1, APP-2, SIP-1, SIP-2 and the other DB; Sentinel 26379 and etcd 2380 from the other DB and app1; etcd 2379 from the other DB. |

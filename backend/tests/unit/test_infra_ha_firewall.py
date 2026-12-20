@@ -146,7 +146,7 @@ def expected_tables(node: str) -> tuple[set, set, set]:
         add(priv, "tcp", SIP, sip_side)
         add(priv, "udp", EDGE_RTP, sip_side)
         add(priv, "tcp", v["FIREWALL_EDGE_MI_PORT"], sips)
-        add(priv, "udp", "5566", [peer])
+        add(priv, "tcp", "5566", [peer])
         for proto in ("udp", "tcp"):
             accepts.update((pub, proto, c, None, SIP) for c in CARRIERS)
             drops.add((pub, proto, None, None, SIP))
@@ -381,6 +381,20 @@ class DryRunTableTests(FirewallScriptTestBase):
                         self.assertEqual(iface, v["PRIVATE_INTERFACE"], "private sources only on the private network")
                         continue
                     self.assertIn((role, iface, proto, src, port), internet_ok)
+
+    def test_binary_cluster_port_accepts_tcp_only_from_the_other_edge(self) -> None:
+        for node in NODES:
+            with self.subTest(node=node):
+                rules = [
+                    (iface, proto, src)
+                    for _, iface, proto, src, port in self.parsed(node).every_accept()
+                    if port == "5566"
+                ]
+                if node in ("edge1", "edge2"):
+                    peer = _ip("EDGE2_PRIVATE_IP" if node == "edge1" else "EDGE1_PRIVATE_IP")
+                    self.assertEqual(rules, [(INVENTORY["PRIVATE_INTERFACE"], "tcp", peer)])
+                else:
+                    self.assertEqual(rules, [])
 
     def test_edge_takes_sip_only_from_carriers_and_the_sip_servers(self) -> None:
         v = INVENTORY

@@ -260,7 +260,8 @@ build_rules() {
       allow_in "$pub" udp "$FW_EDGE_RTP_PORTS" talky-edge-rtp-from-carrier "${CARRIER_MEDIA[@]}"
       allow_in "$priv" tcp "$FW_SIP_PORT" talky-edge-sip-from-sip "${sip_side[@]}"
       allow_in "$priv" udp "$FW_EDGE_RTP_PORTS" talky-edge-rtp-from-sip "${sip_side[@]}"
-      allow_in "$priv" udp 5566 talky-edge-cluster "$FW_PEER_PRIVATE_IP"
+      # OpenSIPS proto_bin uses a TCP connection between the private peers.
+      allow_in "$priv" tcp 5566 talky-edge-cluster "$FW_PEER_PRIVATE_IP"
       allow_in "$priv" tcp "$FW_EDGE_MI_PORT" talky-edge-mi-from-sip "${sips[@]}"
       ;;
     sip)
