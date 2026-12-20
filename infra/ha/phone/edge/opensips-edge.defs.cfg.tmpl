@@ -25,7 +25,9 @@ modparam("clusterer", "my_node_info", "cluster_id=1,url=bin:${NODE_PRIVATE_IP}:5
 modparam("clusterer", "neighbor_node_info", "cluster_id=1,node_id=${EDGE_PEER_ID},url=bin:${PEER_PRIVATE_IP}:5566")
 
 route[EDGE_REGISTER_THROUGH] {
-    if ("${TELEPHONY_SIP_EDGE_REGISTRATION}" != "asterisk") {
+    # The OpenSIPS expression parser needs a variable on the left.
+    $$var(registration_mode) = "${TELEPHONY_SIP_EDGE_REGISTRATION}";
+    if ($$var(registration_mode) != "asterisk") {
         return(-1);
     }
     remove_hf("Contact");

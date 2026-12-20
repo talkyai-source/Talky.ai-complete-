@@ -48,8 +48,9 @@ change**: it keeps taking and placing calls exactly as before.
 The install step also copies `version` from the installed OpenSIPS
 (`/usr/share/opensips/dbtext/opensips/version`) into `/etc/opensips/dbtext/`,
 and sets `net.ipv4.ip_nonlocal_bind=1`: OpenSIPS binds both moving addresses on
-both servers. Needed: OpenSIPS 3.4 with the db_text, permissions, dispatcher,
-dialog, topology_hiding and rtpengine modules; rtpengine mr13.4.1.1 or later.
+both servers. Use [OpenSIPS 3.6 LTS](https://opensips.org/About/AvailableVersions)
+with the db_text, permissions, dispatcher, dialog, topology_hiding and
+rtpengine modules. Use rtpengine mr13.4.1.1 or later.
 MI for health checks: `opensips-cli -o fifo_file=/run/opensips/opensips_fifo -x mi uptime`.
 
 ## Render and check
@@ -80,8 +81,10 @@ outside is refused (the start-up check warns).
 
 ## Line inventory and registration
 
-Use the OpenSIPS 3.4 db_text schema (address 5 and dispatcher 9). Install
-proto_bin, clusterer, uac_auth and uac_registrant. Restrict UDP 5566 to the
+Use the OpenSIPS 3.6 db_text schema (address 5, dispatcher 9, registrant 3).
+Install proto_bin, clusterer, uac_auth and uac_registrant. On Ubuntu the
+project's `opensips-auth-modules` package supplies uac_auth. Keep its
+version identical to the core package. Restrict UDP 5566 to the
 other peer on the private interface. Both nodes start with the lines/1 tag
 in backup. The keepalived MASTER notification activates it. Confirm tag
 agreement after every restart and before admitting traffic. A partition
@@ -95,17 +98,17 @@ with the same TELEPHONY_SIP_EDGE_REGISTRATION. Validate registration and
 deregistration on a spare line before use. The carrier source and exact
 assigned number select the trunk. Unknown or conflicting routes fail closed.
 
-See [transaction AVPs](https://docs.opensips.org/manual/3-4/modules/tm/),
-[media directions](https://docs.opensips.org/manual/3-4/modules/rtpengine/),
-[registration](https://docs.opensips.org/manual/3-4/modules/uac_registrant/)
-and [sharing tags](https://docs.opensips.org/manual/3-4/modules/clusterer/).
+See [transaction AVPs](https://docs.opensips.org/manual/3-6/modules/tm/),
+[media directions](https://docs.opensips.org/manual/3-6/modules/rtpengine/),
+[registration](https://docs.opensips.org/manual/3-6/modules/uac_registrant/)
+and [sharing tags](https://docs.opensips.org/manual/3-6/modules/clusterer/).
 Set the media source check on every offer and answer.
 
 ## Provision the restricted inventory channel
 
 1. On both edges, seed `/etc/opensips/dbtext/` with the installed `version`
    file, the rendered `dispatcher` and `address` files, and only the header
-   from the installed `registrant` table. Verify the 3.4 schema files are
+   from the installed `registrant` table. Verify the 3.6 schema files are
    available under `/usr/share/opensips/dbtext/opensips`. Give a dedicated
    `talky-sync` account write access to the two replaceable tables and the
    receipt. Use a root-owned, sticky, setgid directory with a private group
@@ -146,14 +149,17 @@ Set the media source check on every offer and answer.
 The permissions table maps a source IP and an exact carrier account or
 verified DID to a trunk and the dialplan account. Internal extensions use
 their account digits. The edge discards an outside trunk header and derives
-both fields from that mapping. See the [permissions pattern rules](https://docs.opensips.org/manual/3-4/modules/permissions/)
-and [string transformations](https://docs.opensips.org/manual/3-4/script-tran/).
+both fields from that mapping. See the [permissions pattern rules](https://docs.opensips.org/manual/3-6/modules/permissions/)
+and [string transformations](https://docs.opensips.org/manual/3-6/script-tran/).
 
 ## Only provable with real servers and a spare line
 
-- `opensips -C -f /etc/opensips/opensips.cfg` and
+- On each host run `assert_edge_config.sh` with the vendor schema available
+  and `opensips -C -f /etc/opensips/opensips.cfg`. Confirm the management
+  FIFO is reachable and a private TCP OPTIONS request receives 200.
+  In an isolated lab start a single media daemon with
   `rtpengine --config-file=/etc/rtpengine/rtpengine.conf --foreground --log-stderr`
-  on the installed files: nothing here has been run by OpenSIPS or rtpengine.
+  and check the local control socket before admitting calls.
 - One real call in and one out; audio both ways with strict source; a capture on
   both interfaces showing no private address towards the carrier (the From host
   depends on the Asterisk endpoint's `from_domain`).

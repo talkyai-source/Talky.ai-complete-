@@ -148,8 +148,27 @@ class RenderTests(unittest.TestCase):
                 self.assertNotIn(f"socket = udp:{inventory['EDGE_PRIVATE_VIP']}:5060", code, "private side is TCP only")
                 self.assertIn(f'modparam("dispatcher", "ds_probing_sock", "tcp:{values["NODE_PRIVATE_IP"]}:5060")', code)
                 self.assertIn(f"    force_send_socket(\"tcp:{inventory['EDGE_PRIVATE_VIP']}:5060\");", code)
-                self.assertEqual([line.strip() for line in code if "$" in line],
-                                 [f'append_hf("Contact: <sip:$tU@{inventory["PUBLIC_SIP_IP"]}:5060>\\r\\n");'])
+                self.assertIn(
+                    f'append_hf("Contact: <sip:$tU@{inventory["PUBLIC_SIP_IP"]}:5060>\\r\\n");',
+                    [line.strip() for line in code],
+                )
+
+    def test_registration_guard_uses_a_script_variable_for_both_modes(self) -> None:
+        template = "opensips-edge.defs.cfg.tmpl"
+        text = (EDGE / template).read_text(encoding="utf-8")
+        for node in EDGES:
+            for mode in ("edge", "asterisk"):
+                with self.subTest(node=node, mode=mode):
+                    values = render.node_values(_inventory(), node)
+                    values["TELEPHONY_SIP_EDGE_REGISTRATION"] = mode
+                    output = render.render_text(text, values, template_name=template)
+                    code = [line.strip() for line in _code_lines(output) if "$" in line]
+                    self.assertEqual(code, [
+                        f'$var(registration_mode) = "{mode}";',
+                        'if ($var(registration_mode) != "asterisk") {',
+                        f'append_hf("Contact: <sip:$tU@{values["PUBLIC_SIP_IP"]}:5060>\\r\\n");',
+                    ])
+                    self.assertLess(output.index("return(-1);"), output.index('remove_hf("Contact");'))
 
     def test_dispatcher_has_one_destination_the_active_asterisk_over_tcp(self) -> None:
         inventory = _inventory()
@@ -422,8 +441,18 @@ class StartupCheckTests(unittest.TestCase):
         self._append(server / "dbtext" / "address", "100:2:192.0.2.50:32:0:any::carrier-example\n")
         schema = self.tmp / "schema"
         schema.mkdir()
-        for table in ("dispatcher", "address"):
-            header = (server / "dbtext" / table).read_text(encoding="utf-8").splitlines()[0]
+        # Compare with the packaged OpenSIPS 3.6 definitions independently of the render.
+        headers = {
+            "dispatcher": (
+                "id(int,auto) setid(int) destination(string) socket(string,null) state(int) "
+                "probe_mode(int) weight(string) priority(int) attrs(string,null) description(string,null)"
+            ),
+            "address": (
+                "id(int,auto) grp(int) ip(string) mask(int) port(int) proto(string) "
+                "pattern(string,null) context_info(string,null)"
+            ),
+        }
+        for table, header in headers.items():
             (schema / table).write_text(header + " \n", encoding="utf-8", newline="\n")
         result = self._run(server, schema)
         self.assertEqual(result.returncode, 0, result.stderr)
