@@ -4,9 +4,9 @@
 # (REPLICAOF <DB-1 private address> 6379, then CONFIG REWRITE); after that
 # Sentinel moves the master and rewrites this file itself.
 #
-# The passwords are not in this file: the last line includes
-# ${REDIS_SECRETS_FILE}, which the install step writes on the server
-# (requirepass, masterauth and the check-only user's ACL line).
+# Install the replication password in the include and both accounts in
+# its companion ACL file. CONFIG REWRITE would copy an included user
+# into this file and leave two declarations on the next start.
 
 bind ${NODE_PRIVATE_IP} 127.0.0.1
 port 6379
@@ -32,4 +32,5 @@ notify-keyspace-events Ex
 replica-read-only yes
 replica-priority 100
 
+aclfile ${REDIS_SECRETS_FILE}.acl
 include ${REDIS_SECRETS_FILE}

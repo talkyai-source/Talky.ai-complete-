@@ -74,13 +74,29 @@ server; the inventory names only their paths.
 |---|---|---|---|
 | Patroni | `PG_PATRONI_ENV_FILE` | systemd `EnvironmentFile=` | `PATRONI_SUPERUSER_PASSWORD`, `PATRONI_REPLICATION_PASSWORD`, `PATRONI_REWIND_PASSWORD`, `PATRONI_RESTAPI_USERNAME`, `PATRONI_RESTAPI_PASSWORD` |
 | PostgreSQL TLS | `PG_TLS_CERT_FILE`, `PG_TLS_KEY_FILE` | `ssl_cert_file`, `ssl_key_file` | certificate and key (key mode 0600, owner postgres) |
-| Redis | `REDIS_SECRETS_FILE` | `include`, last line | `requirepass <app>`, `masterauth <app>`, `user <REDIS_CHECK_USER> on ><check> -@all +ping +info` |
+| Redis replication | `REDIS_SECRETS_FILE` | `include`, last line | `masterauth <app>` |
+| Redis accounts | `REDIS_SECRETS_FILE` with `.acl` appended | `aclfile` | `user default reset on ><app> ~* &* +@all` and `user <REDIS_CHECK_USER> reset on ><check> -@all +ping +info` on separate lines |
 | Sentinel | `SENTINEL_SECRETS_FILE` | `include`, last line | `sentinel auth-pass <REDIS_MASTER_NAME> <app>`, `requirepass <sentinel>`, `sentinel sentinel-pass <sentinel>` |
 | HAProxy | `HAPROXY_DATA_ENV_FILE` | systemd `EnvironmentFile=` drop-in; HAProxy expands `$TALKY_REDIS_CHECK_PASS` | `TALKY_REDIS_CHECK_PASS=<check>` (letters and digits only) |
 | PgBouncer (off) | `PGBOUNCER_AUTH_FILE` | `auth_file` | `"user" "SCRAM-SHA-256..."` lines |
 
-Every program reads its secret from a separate file, so no helper script is
-needed. **Sentinel rewrites its own live file at start and after every
+On both DB hosts create the two Redis files together, owned by redis with
+mode 0600. Use the same application password for the default user,
+replication and Sentinel's connection to Redis. Choose separate passwords
+for the health check and Sentinel itself. Keep the literal `>` before
+each ACL password. Replace the placeholders including their angle brackets.
+The check user must have a different name from `default`.
+
+Redis 7 ignores `requirepass` with an [external ACL file](https://redis.io/docs/latest/operate/oss_and_stack/management/security/acl/).
+Keep both users exclusively in that file. A user in an include can be
+copied into the main file during `CONFIG REWRITE` and then prevent startup
+as a duplicate. For an existing lab installation, stop one replica at a
+time, preserve the current replication target and data, and remove any
+old inline user and `requirepass` lines from both configuration files.
+Verify authenticated access and replication after a rewrite and restart
+before proceeding to the other member.
+
+**Sentinel rewrites its own live file at start and after every
 failover, and Redis rewrites its file when Sentinel sends `CONFIG REWRITE`:**
 from then on the live files on the server hold the passwords (Redis 7.0.15
 showed this in the throw-away start). Keep both owned by redis, mode 0640 or
@@ -93,7 +109,7 @@ From `backend/deploy/infra/compose.prod.yml`:
 
 - PostgreSQL flags into Patroni's parameters: `shared_buffers` (`PG_SHARED_BUFFERS`), `effective_cache_size` (`PG_EFFECTIVE_CACHE_SIZE`), `work_mem` (`PG_WORK_MEM`), `maintenance_work_mem` (`PG_MAINTENANCE_WORK_MEM`); fixed: `random_page_cost` 1.1, `wal_compression` on, `idle_in_transaction_session_timeout` 300s, `log_min_duration_statement` 500, `log_lock_waits` on. The example values equal today's; raise the memory ones to the DB servers' real memory.
 - `POSTGRES_INITDB_ARGS --data-checksums` into Patroni `initdb`; `stop_grace_period` 60 s into `pg_ctl_timeout: 60`.
-- Redis flags into `redis.conf`: `appendonly` yes, `appendfsync` everysec, `maxmemory` (`REDIS_MAXMEMORY`), `maxmemory-policy` noeviction; `requirepass` into the secrets include.
+- Redis flags into `redis.conf` include `appendonly` yes, `appendfsync` everysec, `maxmemory` (`REDIS_MAXMEMORY`) and `maxmemory-policy` noeviction. The default ACL user provides the application password previously set by `requirepass`.
 - Not carried (Docker only): `shm_size`, `mem_limit`, `oom_score_adj` (set `OOMScoreAdjust=` in the unit if wanted), the json-file logging, the 127.0.0.1-only port publishing (replaced by the private address plus TLS).
 
 New on the pair: `max_connections` 300, the WAL archive lines of

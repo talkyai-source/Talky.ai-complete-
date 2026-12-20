@@ -17,9 +17,11 @@ import ipaddress
 import os
 import re
 import shutil
+import socket
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 from pathlib import Path
 
@@ -452,6 +454,14 @@ class HaproxyTests(unittest.TestCase):
 
 
 class RedisTests(unittest.TestCase):
+    def test_redis_keeps_accounts_out_of_rewritten_configuration(self) -> None:
+        for node in USES[REDIS]:
+            with self.subTest(node=node):
+                lines = _lines(_render(REDIS, node))
+                self.assertEqual([line for line in lines if line.startswith("aclfile ")],
+                                 [f"aclfile {INVENTORY['REDIS_SECRETS_FILE']}.acl"])
+                self.assertFalse([line for line in lines if line.startswith(("user ", "requirepass "))])
+
     def test_redis_binds_private_and_loopback_and_keeps_todays_settings(self) -> None:
         lines = _lines(_render(REDIS, "db1"))
         self.assertIn(f"bind {INVENTORY['DB1_PRIVATE_IP']} 127.0.0.1", lines)
@@ -527,6 +537,51 @@ class PgbouncerTests(unittest.TestCase):
 
 
 class CheckSyntaxAndReadmeTests(unittest.TestCase):
+    def _restart_redis(self, directory: Path) -> None:
+        # Same throwaway files on both starts. Sentinel also asks Redis to
+        # rewrite the file when the primary changes.
+        path = directory / "redis.sock"
+        for attempt in range(2):
+            with self.subTest(start=attempt + 1):
+                with subprocess.Popen(
+                    ["redis-server", "redis.conf", "--port", "0", "--unixsocket", path.name,
+                     "--pidfile", "redis.pid", "--supervised", "no", "--daemonize", "no"],
+                    cwd=directory, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                ) as server:
+                    try:
+                        with socket.socket(socket.AF_UNIX) as client:
+                            client.settimeout(3)
+                            deadline = time.monotonic() + 6
+                            while True:
+                                self.assertIsNone(server.poll(), "Redis rejected the configuration")
+                                try:
+                                    client.connect(str(path))
+                                    break
+                                except (FileNotFoundError, ConnectionRefusedError):
+                                    if time.monotonic() >= deadline:
+                                        raise
+                                    time.sleep(0.05)
+                            with client.makefile("rb") as stream:
+                                def request(command: str) -> bytes:
+                                    client.sendall(command.encode("ascii") + b"\r\n")
+                                    return stream.readline(512)
+
+                                self.assertTrue(request("PING").startswith(b"-NOAUTH "))
+                                login = f"AUTH {INVENTORY['REDIS_CHECK_USER']} syntax-check-only"
+                                self.assertEqual(request(login), b"+OK\r\n")
+                                self.assertEqual(request("PING"), b"+PONG\r\n")
+                                self.assertTrue(request("SET blocked x").startswith(b"-NOPERM "))
+                                self.assertEqual(request("AUTH syntax-check-only"), b"+OK\r\n")
+                                self.assertEqual(request("CONFIG REWRITE"), b"+OK\r\n")
+                    finally:
+                        if server.poll() is None:
+                            server.terminate()
+                            try:
+                                server.wait(timeout=5)
+                            except subprocess.TimeoutExpired:
+                                server.kill()
+                                raise
+
     @unittest.skipUnless(
         os.name == "posix" and BASH and shutil.which("redis-server"),
         "requires native Redis and a POSIX shell",
@@ -552,6 +607,7 @@ class CheckSyntaxAndReadmeTests(unittest.TestCase):
                     # Sentinel can rewrite a relative directory as an absolute path.
                     location = directive.removeprefix("dir ").strip('"')
                     self.assertEqual((private / location).resolve(), private.resolve())
+            self._restart_redis(private)
 
     def test_check_syntax_renders_the_same_servers_as_these_tests(self) -> None:
         match = re.search(r"^plan='\n(.*?)\n'$", CHECK_SH.read_text(encoding="utf-8"), re.S | re.M)

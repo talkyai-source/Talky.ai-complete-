@@ -10,7 +10,7 @@
 #   patroni --validate-config  each rendered Patroni file (it also checks the
 #                          data and program folders, so run it on a DB server)
 #   redis-server           a 3-second throw-away start of the db1 file, with a
-#                          dummy secrets include, on a private unix socket
+#                          dummy include and ACL file, on a private unix socket
 #   redis-sentinel         the same for the db1 Sentinel file (or
 #                          redis-server --sentinel), master moved to loopback
 #   PyYAML                 a YAML parse of the Patroni and etcd files
@@ -186,10 +186,9 @@ throwaway() { # throwaway <label> <command...>
 
 # The dummy secrets files use the same lines the install step writes.
 mkdir -p "$out/throwaway"
-cat >"$out/throwaway/redis-secrets.conf.tmpl" <<'EOF'
-requirepass syntax-check-only
-masterauth syntax-check-only
-user ${REDIS_CHECK_USER} on >syntax-check-only -@all +ping +info
+cat >"$out/throwaway/redis-accounts.acl.tmpl" <<'EOF'
+user default reset on >syntax-check-only ~* &* +@all
+user ${REDIS_CHECK_USER} reset on >syntax-check-only -@all +ping +info
 EOF
 cat >"$out/throwaway/sentinel-secrets.conf.tmpl" <<'EOF'
 sentinel auth-pass ${REDIS_MASTER_NAME} syntax-check-only
@@ -201,8 +200,9 @@ if have redis-server; then
     t=$(mktemp -d "$out/throwaway/run.XXXXXX") || exit 1
     # Same options for both: no TCP port, a unix socket in the temporary folder.
     local_only="--port 0 --supervised no --daemonize no"
-    if "$py" "$render_py" --inventory "$inventory" --template "$out/throwaway/redis-secrets.conf.tmpl" \
-            --out "$t/redis-secrets.conf" >/dev/null &&
+    if printf '%s\n' 'masterauth syntax-check-only' >"$t/redis-secrets.conf" &&
+        "$py" "$render_py" --inventory "$inventory" --template "$out/throwaway/redis-accounts.acl.tmpl" \
+            --out "$t/redis-secrets.conf.acl" >/dev/null &&
         render redis/redis.conf.tmpl db1 "$t/redis.conf" --set REDIS_SECRETS_FILE=redis-secrets.conf &&
         private_data_dir "$t/redis.conf"; then
         # shellcheck disable=SC2086 # local_only is a list of options
