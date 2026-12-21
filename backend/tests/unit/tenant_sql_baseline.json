@@ -7730,10 +7730,10 @@
       "category": "platform_admin"
     },
     {
-      "id": "b1497fe4af71088ce4a00cd4b79481ad841dd393ea91814efeae688c5e00a324",
+      "id": "14e9ccfc003a99c50679dc4107c0c87b969617a5e90d4c70d7516a8a1df72561",
       "file": "app/infrastructure/telephony/asterisk_adapter.py",
       "function": "AsteriskAdapter._attempt_bound_inbound_setup_cleanup",
-      "line": 4435,
+      "line": 4440,
       "method": "_ari",
       "tables": [],
       "sql": "DELETE",
@@ -7745,10 +7745,10 @@
       "category": "not_database_sql"
     },
     {
-      "id": "51af94b49f5a5b83cef9e1dd51b4b0347334387970b4d82e2ef0b08ce0499e38",
+      "id": "8f555e3f60bf077143cd89ef4032ddad851cef50f086d4366273c89aa60c64cb",
       "file": "app/infrastructure/telephony/asterisk_adapter.py",
       "function": "AsteriskAdapter._cleanup_pending_outbound",
-      "line": 5345,
+      "line": 5350,
       "method": "_ari",
       "tables": [],
       "sql": "DELETE",
@@ -7760,10 +7760,10 @@
       "category": "not_database_sql"
     },
     {
-      "id": "ccd8b775e1ed0196d0fba1eb3555ab51ca8bc71522f0d9c95d41050e643f4bbc",
+      "id": "80d928682f2d197db9c7d2a90fa7f4e1c41b0a3d92331bc37d5bfd8e63851505",
       "file": "app/infrastructure/telephony/asterisk_adapter.py",
       "function": "AsteriskAdapter._on_outbound_stasis_start",
-      "line": 3426,
+      "line": 3431,
       "method": "_ari",
       "tables": [],
       "sql": "DELETE",
@@ -7775,10 +7775,10 @@
       "category": "not_database_sql"
     },
     {
-      "id": "c467f6212dd848aab4a11af2f3c80c172c607ea54a0d3e0d7293e95a782b8539",
+      "id": "5dc47a42cb756e6e4c124bd38ae2d84406d8c066ca32a66a6ea02daaf0c3d2f4",
       "file": "app/infrastructure/telephony/asterisk_adapter.py",
       "function": "AsteriskAdapter._on_stasis_end",
-      "line": 5538,
+      "line": 5543,
       "method": "_ari",
       "tables": [],
       "sql": "DELETE",
@@ -7790,10 +7790,10 @@
       "category": "not_database_sql"
     },
     {
-      "id": "94d30dac166fb527320129f38e420f44ae208c353783431037af022b1b15fca6",
+      "id": "dd5ce24738ae9b28454455f8ee280cec03e6de9436f9e3611433c627da4689db",
       "file": "app/infrastructure/telephony/asterisk_adapter.py",
       "function": "AsteriskAdapter._cleanup_failed_outbound_setup",
-      "line": 3790,
+      "line": 3795,
       "method": "_ari",
       "tables": [],
       "sql": "DELETE",
@@ -7805,10 +7805,10 @@
       "category": "not_database_sql"
     },
     {
-      "id": "e6b7bb4ca536b022afb417ab40ef31ee99a65def9bec0e51556d44738178458e",
+      "id": "2043714645a676236706a479a83a8c40b4a8ba70ab061af134f3e76f0d4004ca",
       "file": "app/infrastructure/telephony/asterisk_adapter.py",
       "function": "AsteriskAdapter._delete_channel_with_reason_fallback",
-      "line": 6269,
+      "line": 6290,
       "method": "_ari",
       "tables": [],
       "sql": "DELETE",
@@ -12608,10 +12608,10 @@
       "category": "system_discovery"
     },
     {
-      "id": "dd7dbbbca8090fd3fc2f9dde6289323f053a37b85102e1c5132a35ccc6155ac6",
+      "id": "5d857a4e75424b376151e53a56e5470db7943d308d0940a2cfd864ba36d01f43",
       "file": "app/infrastructure/telephony/asterisk_adapter.py",
       "function": "AsteriskAdapter.delete_stored_recording",
-      "line": 2732,
+      "line": 2737,
       "method": "_ari",
       "tables": [],
       "sql": "DELETE",
