@@ -806,6 +806,17 @@ class AsteriskAdapter(CallControlAdapter):
         return stream is not None and not stream.closed and not self._stop_event.is_set()
 
     @property
+    def event_stream_ready_for_dial(self) -> bool:
+        """A paired PBX can accept HTTP requests before we can receive answers."""
+        if os.getenv("TALKY_MULTI_SERVER", "").strip().lower() not in {"1", "true", "yes", "on"}:
+            return True
+        return self.connected and self.ari_events_connected
+
+    def _require_dial_stream(self) -> None:
+        if not self.event_stream_ready_for_dial:
+            raise RuntimeError("asterisk_event_stream_unavailable")
+
+    @property
     def outbound_pstn_transfer_available(self) -> bool:
         """Whether an outbound call can be handed to a phone number with answer proof.
 
@@ -6053,6 +6064,7 @@ class AsteriskAdapter(CallControlAdapter):
           2. Real PBX extensions → Direct PJSIP dial (so audio goes through our
              mixing bridge, not a separate Dial()-created media path)
         """
+        self._require_dial_stream()
         if destination == "750":
             # Test extension: route through dialplan
             endpoint = f"Local/{destination}@from-opensips"
@@ -6679,6 +6691,7 @@ class AsteriskAdapter(CallControlAdapter):
                 existing_target = self._transfers_by_target.get(target_id)
                 if existing_target is not None and existing_target is not leg:
                     raise RuntimeError("provider_leg_id_in_use")
+                self._require_dial_stream()
                 self._transfers_by_parent[call_id] = leg
                 self._transfers_by_target[target_id] = leg
                 self._record_transfer_attempt_once(leg)
@@ -6772,6 +6785,7 @@ class AsteriskAdapter(CallControlAdapter):
                 if leg.pending_failure is not None or leg.future.done():
                     raise RuntimeError("transfer_target_terminated_during_identity_persistence")
 
+                self._require_dial_stream()
                 await self._ari(
                     "POST",
                     f"/channels/{leg.target_id}/dial",
