@@ -127,8 +127,20 @@ def main() -> int:
         principal = principal_id(os.environ.get("TALKY_BACKUP_PRINCIPAL_ID", ""))
         # Container-side deadlines also bound clients if the host CLI disappears.
         options = f"-c app.bypass_rls=true -c app.current_user_id={principal}"
-        prefix = ["docker", "exec", "-i", "-e", "PGOPTIONS=" + options, args.container]
-        connection = ["-h", "/var/run/postgresql", "-U", args.user, "-d", args.database]
+        mode = os.environ.get("TALKY_PG_MODE") or "docker"
+        host = "/var/run/postgresql"
+        if mode == "docker":
+            prefix = ["docker", "exec", "-i", "-e", "PGOPTIONS=" + options, args.container]
+        elif mode == "host":
+            prefix = []
+            host = os.environ.get("TALKY_PG_SOCKET_DIR") or host
+            if not os.path.isabs(host) or "," in host or not re.fullmatch(r"[\w.-]+", args.database):
+                raise BackupError("host backups require a local socket and a database name")
+        else:
+            raise BackupError("unsupported database mode")
+        connection = ["-h", host, "-U", args.user, "-d", args.database]
+        if mode == "host":
+            connection.append("--no-password")
         snapshot_dump(
             [*prefix, "timeout", "-k", "5", "3700", "psql", *connection],
             [*prefix, "timeout", "-k", "5", "3600", "pg_dump", *connection],

@@ -24,6 +24,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from app.api.v1.endpoints.health import _WORKER_HEARTBEAT_KEYS, read_worker_heartbeats
 from app.core.db_utils import acquire_with_tenant
+from app.core.operational_alerts import host_suffix
 from app.domain.services import recording_spool
 from app.domain.services.billing_mode import get_billing_mode
 from app.domain.services.telephony.trunk_runtime import evaluate_trunk_runtime
@@ -553,7 +554,7 @@ async def _record_run(redis, now):
     GET /healthz/watch, so a watch that has stopped is not mistaken for a
     healthy server. Ten minutes covers several missed one-minute runs."""
     try:
-        await asyncio.wait_for(redis.set(LAST_RUN_KEY, str(now.timestamp()), ex=600), IO_TIMEOUT_SECONDS)
+        await asyncio.wait_for(redis.set(LAST_RUN_KEY + host_suffix(), str(now.timestamp()), ex=600), IO_TIMEOUT_SECONDS)
     except Exception:
         pass
 
@@ -615,9 +616,9 @@ async def _record_failing_checks(redis, result):
                      if key != "provider_error_rate" and value["status"] in FAILING_STATUSES)
     try:
         if failing:
-            await asyncio.wait_for(redis.set(FAILING_KEY, ",".join(failing), ex=600), IO_TIMEOUT_SECONDS)
+            await asyncio.wait_for(redis.set(FAILING_KEY + host_suffix(), ",".join(failing), ex=600), IO_TIMEOUT_SECONDS)
         else:
-            await asyncio.wait_for(redis.delete(FAILING_KEY), IO_TIMEOUT_SECONDS)
+            await asyncio.wait_for(redis.delete(FAILING_KEY + host_suffix()), IO_TIMEOUT_SECONDS)
     except Exception:
         pass
 
@@ -632,7 +633,11 @@ async def run():
             result["ntp"] = await asyncio.to_thread(check_ntp)
             result["units"] = await asyncio.to_thread(check_failed_units)
             paths = [Path(value.strip()) for value in os.getenv("TALKY_MONITOR_CERTIFICATE_PATHS", "").split(",") if value.strip()]
-            if not paths or len(paths) > 8:
+            role = os.getenv("TALKY_SERVER_ROLES", "all")
+            roles = role.replace(",", " ").split()
+            if not paths and "app" not in roles and role != "all":
+                pass  # TLS is terminated only by the application hosts.
+            elif not paths or len(paths) > 8:
                 result["certificates"] = check_certificates(paths, now=now)
             else:
                 certificates = []
@@ -645,26 +650,40 @@ async def run():
                 else:
                     minimum = min(item["minimum_days_remaining"] for item in certificates)
                     result["certificates"] = {"status": "alert" if minimum < 14 else "ok", "minimum_days_remaining": minimum}
-            try:
-                async with asyncio.timeout(2):
-                    redis = await _redis_client()
-            except Exception:
-                pass
-            result["redis"] = await check_redis_capacity(redis)
-            result["workers"] = await check_workers(redis, now=now)
-            result.update(await check_provider_observations(redis))
-            result["email"] = await check_email(redis, now=now)
-            try:
-                dsn = os.environ.get("DATABASE_URL")
-                if dsn:
-                    pool = await asyncpg.create_pool(dsn.replace("postgresql+asyncpg://", "postgresql://", 1),
-                        min_size=1, max_size=1, timeout=2, command_timeout=2, statement_cache_size=0)
-            except Exception:
-                pass
-            result.update(await check_database(pool, redis, now=now))
-            result["card_payments"] = await check_card_payments(pool)
-            await _record_failing_checks(redis, result)
-            await _record_run(redis, now)
+            if roles == ["edge"]:
+                from scripts.healthwatch_layout import write_edge_report
+
+                try:
+                    await asyncio.to_thread(write_edge_report, result, now.timestamp())
+                except Exception:
+                    result["address_publish"] = dict(_UNAVAILABLE)
+            else:
+                try:
+                    async with asyncio.timeout(2):
+                        redis = await _redis_client()
+                except Exception:
+                    pass
+                result["redis"] = await check_redis_capacity(redis)
+                if role != "all":
+                    from scripts.healthwatch_layout import observe
+
+                    result.update(await observe(redis))
+            if role == "all" or ("app" in roles and os.getenv("TALKY_SINGLETON") == "yes"):
+                result["workers"] = await check_workers(redis, now=now)
+                result.update(await check_provider_observations(redis))
+                result["email"] = await check_email(redis, now=now)
+                try:
+                    dsn = os.environ.get("DATABASE_URL")
+                    if dsn:
+                        pool = await asyncpg.create_pool(dsn.replace("postgresql+asyncpg://", "postgresql://", 1),
+                            min_size=1, max_size=1, timeout=2, command_timeout=2, statement_cache_size=0)
+                except Exception:
+                    pass
+                result.update(await check_database(pool, redis, now=now))
+                result["card_payments"] = await check_card_payments(pool)
+            if roles != ["edge"]:
+                await _record_failing_checks(redis, result)
+                await _record_run(redis, now)
     except TimeoutError:
         result["monitor"] = {"status": "unavailable", "reason": "monitor_deadline_exceeded"}
     finally:

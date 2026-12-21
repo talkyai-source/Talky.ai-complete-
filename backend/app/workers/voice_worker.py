@@ -89,8 +89,11 @@ class VoicePipelineWorker:
         logger.info("Initializing Voice Pipeline Worker...")
         
         # Initialize Redis for pub/sub
-        redis_url = os.getenv("REDIS_URL", "redis://localhost:6379")
-        self._redis = await redis.from_url(redis_url, decode_responses=True)
+        from app.core.container import redis_connection_url
+        redis_url = redis_connection_url()
+        self._redis = await redis.from_url(
+            redis_url, decode_responses=True, socket_connect_timeout=3, socket_keepalive=True,
+        )
         
         # Get session manager instance
         self._session_manager = await SessionManager.get_instance()
@@ -161,12 +164,6 @@ class VoicePipelineWorker:
 
         self.running = True
 
-        # Subscribe to call events channel
-        pubsub = self._redis.pubsub()
-        await pubsub.subscribe(self.CALL_CHANNEL)
-
-        logger.info(f"Voice Pipeline Worker started - listening on {self.CALL_CHANNEL}")
-
         # Liveness layer — mirrors DialerWorker.run(): a concurrent heartbeat
         # task that (a) writes a Redis heartbeat timestamp the health API
         # watches, and (b) sends the systemd READY=1 handshake once and pets
@@ -176,18 +173,37 @@ class VoicePipelineWorker:
         heartbeat_task = asyncio.create_task(self._heartbeat())
 
         try:
-            async for message in pubsub.listen():
-                if not self.running:
-                    break
+            while self.running:
+                pubsub = None
+                try:
+                    pubsub = self._redis.pubsub()
+                    await pubsub.subscribe(self.CALL_CHANNEL)
+                    logger.info("Voice Pipeline Worker subscribed to %s", self.CALL_CHANNEL)
+                    async for message in pubsub.listen():
+                        if not self.running:
+                            break
 
-                if message["type"] == "message":
-                    try:
-                        event = json.loads(message["data"])
-                        await self._handle_event(event)
-                    except json.JSONDecodeError as e:
-                        logger.error(f"Invalid JSON in message: {e}")
-                    except Exception as e:
-                        logger.error(f"Error handling event: {e}", exc_info=True)
+                        if message["type"] == "message":
+                            try:
+                                event = json.loads(message["data"])
+                                await self._handle_event(event)
+                            except json.JSONDecodeError as e:
+                                logger.error(f"Invalid JSON in message: {e}")
+                            except Exception as e:
+                                logger.error(f"Error handling event: {e}", exc_info=True)
+
+                except asyncio.CancelledError:
+                    raise
+                except Exception as exc:
+                    logger.warning("Voice event subscription lost: %s", type(exc).__name__)
+                finally:
+                    if pubsub is not None:
+                        try:
+                            await pubsub.aclose()
+                        except Exception:
+                            pass
+                if self.running:
+                    await asyncio.sleep(2)
 
         except asyncio.CancelledError:
             logger.info("Worker received cancellation signal")
@@ -196,10 +212,6 @@ class VoicePipelineWorker:
             try:
                 await heartbeat_task
             except (asyncio.CancelledError, Exception):
-                pass
-            try:
-                await pubsub.unsubscribe(self.CALL_CHANNEL)
-            except Exception:
                 pass
             await self.shutdown()
     
@@ -399,6 +411,13 @@ class VoicePipelineWorker:
                         self.HEARTBEAT_TTL,
                         str(time.time()),
                     )
+                    from app.core.operational_alerts import host_suffix
+
+                    suffix = host_suffix()
+                    if suffix:
+                        await self._redis.setex(
+                            self.HEARTBEAT_REDIS_KEY + suffix, self.HEARTBEAT_TTL, str(time.time())
+                        )
             except Exception as exc:  # noqa: BLE001
                 logger.warning("heartbeat: redis write failed: %s", exc)
 

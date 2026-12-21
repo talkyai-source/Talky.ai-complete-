@@ -1,0 +1,10 @@
+# Rendered for ${NODE_NAME}; included by talky-call-private.conf.
+# Only ${PEER_NAME} may use this listener.
+listen ${NODE_PRIVATE_IP}:${APP_CALL_PRIVATE_PORT} ssl;
+ssl_protocols TLSv1.2 TLSv1.3;
+ssl_certificate /etc/talky/peer-tls/node.crt;
+ssl_certificate_key /etc/talky/peer-tls/node.key;
+ssl_client_certificate /etc/talky/peer-tls/ca.crt;
+ssl_verify_client on;
+allow ${PEER_PRIVATE_IP};
+deny all;

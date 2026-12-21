@@ -196,3 +196,12 @@ def require_clean_scan() -> bool:
 def documents_root() -> str:
     raw = _env("NUMBER_REQUEST_DOCUMENTS_DIR") or "./number_request_documents"
     return os.path.abspath(raw)
+
+
+def object_storage_enabled() -> bool:
+    import os
+
+    mode = os.getenv("NUMBER_REQUEST_DOCUMENTS_BACKEND", "local").strip().lower()
+    if mode not in {"local", "s3"}:
+        raise ValueError("Invalid document storage backend")
+    return mode == "s3"

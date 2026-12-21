@@ -1,0 +1,8 @@
+[Unit]
+Description=Application processes common to both servers
+Requires=talky-api.service talky-api-web.service talky-voice-gateway.service talky-dialer-worker.service talky-reminder-worker.service
+After=talky-api.service talky-api-web.service
+OnFailure=talky-notify@%n.service
+
+[Install]
+WantedBy=multi-user.target

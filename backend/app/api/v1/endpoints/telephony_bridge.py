@@ -1854,6 +1854,23 @@ def _provider_capacity_refusal(failure_reason: Optional[str]) -> Optional[dict]:
     return None
 
 
+def _require_dial_adapter(adapter: CallControlAdapter | None) -> None:
+    # The dialer retries this code while the adapter connects or resubscribes.
+    if (
+        not adapter
+        or not adapter.connected
+        or not getattr(adapter, "event_stream_ready_for_dial", True)
+    ):
+        raise HTTPException(
+            status_code=503,
+            headers={"Retry-After": "2"},
+            detail={
+                "error": "telephony_adapter_unavailable",
+                "message": "The telephony adapter is not connected yet.",
+            },
+        )
+
+
 @router.post("/call")
 async def make_call(request: Request, body: MakeCallRequest):
     """
@@ -1956,19 +1973,7 @@ async def make_call(request: Request, body: MakeCallRequest):
             detail={"error": "telephony_not_active_on_node", "owner": owner},
         )
 
-    if not origin_adapter or not origin_adapter.connected:
-        # A coded, retryable 503 (same shape as telephony_not_active_on_node):
-        # the bare 400 carried no code, so the dialer classified it INTERNAL
-        # and failed the lead after one retry for what is a transient outage
-        # (ARI still connecting, or reconnecting after a drop).
-        raise HTTPException(
-            status_code=503,
-            headers={"Retry-After": "2"},
-            detail={
-                "error": "telephony_adapter_unavailable",
-                "message": "The telephony adapter is not connected yet.",
-            },
-        )
+    _require_dial_adapter(origin_adapter)
 
     # Phase 1.4 — refuse new calls EARLY when the pod is full or draining.
     # 503 + Retry-After is the contract the LB / dialer worker reads to
@@ -2670,6 +2675,16 @@ async def make_call(request: Request, body: MakeCallRequest):
                 await _require_call_authority(
                     str(effective_tenant_id), pool=getattr(container, "db_pool", None),
                 )
+                # Ownership and the listener can change while the call warms up.
+                # Refuse before recording a possible provider side effect.
+                if os.getenv("TALKY_MULTI_SERVER", "").strip().lower() in {"1", "true", "yes", "on"}:
+                    if not _sb.is_telephony_owner():
+                        raise HTTPException(
+                            status_code=503,
+                            headers={"Retry-After": "2"},
+                            detail={"error": "telephony_not_active_on_node"},
+                        )
+                    _require_dial_adapter(origin_adapter)
                 if planned_call_id is not None:
                     originate_attempted = True
                     call_id = await origin_adapter.originate_call(

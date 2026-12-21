@@ -1,0 +1,36 @@
+# Redis on the database pair (db1 and db2). Rendered per server with
+# --node db1 or --node db2; the two files differ only in the bind line.
+# Both start as masters. DB-2 joins as a replica once, at install time
+# (REPLICAOF <DB-1 private address> 6379, then CONFIG REWRITE); after that
+# Sentinel moves the master and rewrites this file itself.
+#
+# Install the replication password in the include and both accounts in
+# its companion ACL file. CONFIG REWRITE would copy an included user
+# into this file and leave two declarations on the next start.
+
+bind ${NODE_PRIVATE_IP} 127.0.0.1
+port 6379
+protected-mode yes
+daemonize no
+supervised systemd
+pidfile /run/redis/redis-server.pid
+logfile ""
+dir /var/lib/redis
+
+# Carried from today's server (compose.prod.yml command flags).
+appendonly yes
+appendfsync everysec
+maxmemory ${REDIS_MAXMEMORY}
+# The dialer queue, sessions and call coordination live here: a full Redis
+# refuses writes instead of dropping keys.
+maxmemory-policy noeviction
+
+# Expired-key events: the application's lease reaper listens for them. Set
+# here so that a new master after a failover has them too.
+notify-keyspace-events Ex
+
+replica-read-only yes
+replica-priority 100
+
+aclfile ${REDIS_SECRETS_FILE}.acl
+include ${REDIS_SECRETS_FILE}

@@ -1,0 +1,47 @@
+# Local HAProxy call listener of ${NODE_NAME} (the other application server is ${PEER_NAME}).
+#
+# nginx sends every call route here (upstream talky_call), and the dialer
+# worker originates here (API_BASE_URL). Each request goes to the server whose
+# call process answers 200 on the owner probe GET /api/v1/healthz/owner:
+#   local  this server's call process, 127.0.0.1:8000
+#   peer   the other server's private call listener, which passes the request
+#          to that server's call process and never forwards again
+# While both answer 200 (only during a hand-over) this server is preferred.
+# When neither answers 200 the request gets 503 at once.
+#
+# A request is never retried and never redispatched to the other server once
+# it was sent: an originate or a hang-up must not run twice, and the owner's
+# own 503 answers (capacity hold, unconfirmed hang-up) must reach the caller
+# unchanged.
+#
+# No global section: this file is loaded after the server's main haproxy.cfg
+# (see infra/ha/app/README.md). Its own defaults section keeps settings of
+# files loaded before it out of these two proxies.
+
+defaults
+    mode http
+    log global
+    option httplog
+    timeout connect 2s
+    timeout check 2s
+    timeout client 3600s
+    timeout server 3600s
+    timeout tunnel 3600s
+
+frontend talky_call_owner_in
+    bind 127.0.0.1:${APP_CALL_OWNER_PORT}
+    # A loopback-only liveness check, independent of the phone lock.
+    http-request return status 204 if { path /_talky_proxy_ready }
+    default_backend talky_call_owner
+
+backend talky_call_owner
+    retries 0
+    no option redispatch
+    option httpchk
+    http-check send meth GET uri /api/v1/healthz/owner ver HTTP/1.1 hdr Host localhost
+    http-check expect status 200
+    # Wait for fresh ownership checks before the first call, including on reload.
+    load-server-state-from-file none
+    default-server inter 2s fall 2 rise 2 init-state fully-down
+    server local 127.0.0.1:8000 check
+    server peer ${PEER_PRIVATE_IP}:${APP_CALL_PRIVATE_PORT} check backup ssl verify required verifyhost ${PEER_NAME}.internal ca-file /etc/talky/peer-tls/ca.crt crt /etc/talky/peer-tls/node.pem

@@ -110,14 +110,17 @@ async def keyspace_expiry_listener(
         logger.info("keyspace_expiry_listener: Redis unavailable — skipping")
         return
 
-    enabled = await _ensure_keyspace_events(redis_client)
-    if not enabled:
-        return
-
     # Pattern covers any database the client is on; '*' is conservative
     # but cheap (we filter messages by prefix).
     pattern = "__keyevent@*__:expired"
     while not stop_event.is_set():
+        # A promoted replica may have different notification settings.
+        if not await _ensure_keyspace_events(redis_client):
+            try:
+                await asyncio.wait_for(stop_event.wait(), timeout=30)
+            except asyncio.TimeoutError:
+                pass
+            continue
         pubsub = redis_client.pubsub()
         try:
             await pubsub.psubscribe(pattern)
@@ -125,6 +128,10 @@ async def keyspace_expiry_listener(
             async for msg in pubsub.listen():
                 if stop_event.is_set():
                     break
+                if msg.get("type") == "psubscribe":
+                    # redis-py can re-subscribe without leaving listen().
+                    if not await _ensure_keyspace_events(redis_client):
+                        break
                 if msg.get("type") != "pmessage":
                     continue
                 data = msg.get("data")

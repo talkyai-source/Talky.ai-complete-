@@ -293,7 +293,9 @@ def render_trunk_conf(inp: TrunkConfigInput) -> str:
     lines.append(f"match={source_host}")
     lines.append("")
 
-    return "\n".join(lines)
+    from app.infrastructure.telephony.pjsip_edge_mode import project_edge
+
+    return "\n".join(project_edge(lines, tid))
 
 
 # ---------------------------------------------------------------------------

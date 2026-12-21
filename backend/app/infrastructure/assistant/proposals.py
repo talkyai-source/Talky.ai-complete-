@@ -11,7 +11,8 @@ Storing the tool + args server-side (not trusting the client to echo them) is
 what guarantees the applied change equals the previewed one — the client only
 sends back a ``proposal_id``.
 
-Storage is an in-process dict. The assistant WebSocket is served by the
+By default storage is an in-process dict. The optional Redis backend stores
+pending actions for thirty minutes across WebSocket processes. The assistant WebSocket is served by the
 ``talky-api`` process, which runs ``uvicorn --workers 1`` (see the telephony
 single-worker invariant), so this dict is process-global and survives the WS
 reconnect churn (idle drop / token rotation) within a process lifetime. A
@@ -64,7 +65,7 @@ def is_preview_result(result: Any) -> bool:
     )
 
 
-def store_proposal(
+def _prepare_proposal(
     *,
     tool: str,
     args: Optional[Dict[str, Any]],
@@ -99,7 +100,13 @@ def store_proposal(
         "actor_user_id": actor,
         "conversation_id": conversation_id,
     }
-    _PENDING[proposal_id] = proposal
+    return proposal
+
+
+def store_proposal(**fields):
+    """The original synchronous, in-process interface."""
+    proposal = _prepare_proposal(**fields)
+    _PENDING[proposal["proposal_id"]] = proposal
     return proposal
 
 
@@ -163,3 +170,63 @@ def clear_proposal(proposal_id: str, tenant_id: str, actor_user_id: str) -> bool
     """Reject only a proposal owned by this authenticated tenant principal."""
 
     return pop_proposal(proposal_id, tenant_id, actor_user_id) is not None
+
+
+def _shared_store():
+    import os
+
+    mode = os.getenv("ASSISTANT_PROPOSALS_BACKEND", "memory").strip().lower()
+    if mode == "memory":
+        return None
+    if mode != "redis":
+        raise ValueError("Unsupported proposals backend")
+    from app.core.container import get_container
+
+    client = get_container().redis
+    if client is None:
+        raise RuntimeError("Shared proposals unavailable")
+    return client
+
+
+def _location(proposal_id, tenant_id, actor_user_id):
+    import hashlib
+    import json
+
+    principal = json.dumps([str(tenant_id), str(actor_user_id or "").strip(), proposal_id])
+    return "assistant:proposal:" + hashlib.sha256(principal.encode()).hexdigest()
+
+
+async def async_store_proposal(**fields):
+    import json
+
+    client = _shared_store()
+    if client is None:
+        return store_proposal(**fields)
+    proposal = _prepare_proposal(**fields)
+    location = _location(proposal["proposal_id"], proposal["tenant_id"], proposal["actor_user_id"])
+    if not await client.set(location, json.dumps(proposal, allow_nan=False), ex=1800, nx=True):
+        raise RuntimeError("Could not reserve a proposal")
+    return proposal
+
+
+async def async_pop_proposal(proposal_id, tenant_id, actor_user_id):
+    import json
+
+    client = _shared_store()
+    if client is None:
+        return pop_proposal(proposal_id, tenant_id, actor_user_id)
+    # The principal is part of the lookup. A wrong user cannot consume
+    # another user's preview, even for an instant.
+    raw = await client.getdel(_location(proposal_id, tenant_id, actor_user_id))
+    if raw is None:
+        return None
+    proposal = json.loads(raw)
+    if (proposal.get("tenant_id") != tenant_id
+            or proposal.get("actor_user_id") != str(actor_user_id or "").strip()
+            or proposal.get("proposal_id") != proposal_id):
+        return None
+    return proposal
+
+
+async def async_clear_proposal(proposal_id, tenant_id, actor_user_id):
+    return await async_pop_proposal(proposal_id, tenant_id, actor_user_id) is not None

@@ -95,8 +95,11 @@ class ReminderWorker:
         # so it's best-effort: the heartbeat's Redis write simply no-ops
         # (self._redis stays None) if this fails.
         try:
-            redis_url = os.getenv("REDIS_URL", "redis://localhost:6379")
-            self._redis = await redis.from_url(redis_url, decode_responses=True)
+            from app.core.container import redis_connection_url
+            redis_url = redis_connection_url()
+            self._redis = await redis.from_url(
+                redis_url, decode_responses=True, socket_connect_timeout=3, socket_keepalive=True,
+            )
             await self._redis.ping()
         except Exception as exc:  # noqa: BLE001
             logger.warning("Reminder Worker could not connect to Redis for heartbeat: %s", exc)
@@ -884,6 +887,13 @@ class ReminderWorker:
                         self.HEARTBEAT_TTL,
                         str(time.time()),
                     )
+                    from app.core.operational_alerts import host_suffix
+
+                    suffix = host_suffix()
+                    if suffix:
+                        await self._redis.setex(
+                            self.HEARTBEAT_REDIS_KEY + suffix, self.HEARTBEAT_TTL, str(time.time())
+                        )
             except Exception as exc:  # noqa: BLE001
                 logger.warning("heartbeat: redis write failed: %s", exc)
 

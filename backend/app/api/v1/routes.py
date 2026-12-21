@@ -54,6 +54,7 @@ from app.api.v1.endpoints.support import admin_router as support_admin_router
 from app.api.v1.endpoints.support import router as support_router
 from app.api.v1.endpoints.dashboard import router as dashboard_router
 from app.api.v1.endpoints.health import router as health_router
+from app.api.v1.endpoints.health_owner import router as health_owner_router
 from app.api.v1.endpoints.meetings import router as meetings_router
 
 # --- MFA endpoints ---
@@ -119,6 +120,7 @@ api_router.include_router(conversation_reviews_admin_router)
 api_router.include_router(recordings_router)
 api_router.include_router(recording_notice_placement_router)
 api_router.include_router(health_router)
+api_router.include_router(health_owner_router)
 api_router.include_router(dashboard_router)
 api_router.include_router(analytics_router)
 # Registered BEFORE billing_router so /billing/topups/* is matched by its own

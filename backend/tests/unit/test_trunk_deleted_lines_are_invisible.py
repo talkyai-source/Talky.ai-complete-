@@ -210,10 +210,11 @@ def load_updater():
 async def test_the_status_updater_writes_nothing_for_a_deleted_line(monkeypatch):
     updater = load_updater()
     live_id, gone_id = uuid4(), uuid4()
+    live_tenant, gone_tenant = uuid4(), uuid4()
     rows = [
-        {"id": live_id, "trunk_name": "live-line", "is_active": True, "metadata": {"register": True},
+        {"id": live_id, "tenant_id": live_tenant, "trunk_name": "live-line", "is_active": True, "metadata": {"register": True},
          "auth_username": "150001", "deleted_at": None},
-        {"id": gone_id, "trunk_name": "gone-line", "is_active": False, "metadata": {},
+        {"id": gone_id, "tenant_id": gone_tenant, "trunk_name": "gone-line", "is_active": False, "metadata": {},
          "auth_username": "150002", "deleted_at": "2026-10-14T00:00:00+00:00"},
     ]
     executed, cleaned = [], []
@@ -224,6 +225,7 @@ async def test_the_status_updater_writes_nothing_for_a_deleted_line(monkeypatch)
 
         async def fetch(self, sql, *args):
             assert "deleted_at" in sql, "the updater must read deleted_at to know which rows to skip"
+            assert "tenant_id" in sql
             return rows
 
         async def close(self):
@@ -240,7 +242,10 @@ async def test_the_status_updater_writes_nothing_for_a_deleted_line(monkeypatch)
     monkeypatch.setattr(updater, "read_reg_failures", lambda: {})
     monkeypatch.setattr(updater, "reconcile_inactive_config_files", lambda r, e: cleaned.append([x["id"] for x in r]) or 0)
     await updater.main()
-    stamped = [args[-1] for sql, args in executed if sql.startswith("UPDATE tenant_sip_trunks")]
-    assert stamped == [live_id], "only the live line gets a status heartbeat"
+    writes = [(sql, args) for sql, args in executed if sql.startswith("UPDATE tenant_sip_trunks")]
+    assert [args[2] for _, args in writes] == [live_id], "only the live line gets a status heartbeat"
+    assert writes[0][1][3] == live_tenant
+    # A line can be deleted between the roster read and the status write.
+    assert "WHERE id=$3 AND tenant_id=$4 AND deleted_at IS NULL" in writes[0][0]
     # A stale config file of a deleted (inactive) line is still cleaned up.
     assert cleaned == [[live_id, gone_id]]

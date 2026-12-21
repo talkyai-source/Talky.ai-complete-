@@ -1,0 +1,53 @@
+#!/usr/bin/env python3
+"""Wait for both protocols to work through the configured network endpoints."""
+import asyncio
+import os
+import sys
+
+import asyncpg
+from redis.asyncio import Redis
+
+
+async def postgres_ready(url):
+    conn = await asyncpg.connect(url, timeout=3)
+    try:
+        return await conn.fetchval("SELECT 1", timeout=3) == 1
+    finally:
+        await conn.close(timeout=1)
+
+
+async def redis_ready(url):
+    async with Redis.from_url(url, socket_connect_timeout=3, socket_timeout=3) as client:
+        return bool(await client.ping())
+
+
+async def probe(check, url):
+    try:
+        return await check(url)
+    except Exception:
+        return False
+
+
+async def main():
+    pg, rd = os.getenv("DATABASE_URL"), os.getenv("REDIS_URL")
+    if not pg or not rd:
+        print("Network mode requires DATABASE_URL and REDIS_URL", file=sys.stderr)
+        return 1
+    wait = os.getenv("WAIT_SECONDS", "180")
+    if not wait.isascii() or not wait.isdecimal() or len(wait) > 6 or int(wait) < 1:
+        print("WAIT_SECONDS must be a positive integer", file=sys.stderr)
+        return 1
+    try:
+        async with asyncio.timeout(int(wait)):
+            while True:
+                ready = await asyncio.gather(probe(postgres_ready, pg), probe(redis_ready, rd))
+                if all(ready):
+                    return 0
+                await asyncio.sleep(2)
+    except TimeoutError:
+        print("Database and Redis readiness not confirmed within the deadline", file=sys.stderr)
+        return 1
+
+
+if __name__ == "__main__":
+    sys.exit(asyncio.run(main()))

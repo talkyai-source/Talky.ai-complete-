@@ -1,0 +1,23 @@
+# Redis Sentinel: three votes, on db1, db2 and app1, quorum 2. Rendered per
+# server with --node db1, db2 or app1. All three start watching DB-1 as the
+# master; Sentinel rewrites this file itself as the master moves, so install
+# the rendered file once, with Sentinel stopped.
+#
+# The passwords are not in this file: the last line includes
+# ${SENTINEL_SECRETS_FILE}, which the install step writes on the server
+# (sentinel auth-pass, and Sentinel's own requirepass and sentinel-pass).
+
+port 26379
+bind ${NODE_PRIVATE_IP} 127.0.0.1
+daemonize no
+supervised systemd
+pidfile /run/sentinel/redis-sentinel.pid
+logfile ""
+dir /var/lib/redis
+
+sentinel monitor ${REDIS_MASTER_NAME} ${DB1_PRIVATE_IP} 6379 2
+sentinel down-after-milliseconds ${REDIS_MASTER_NAME} 5000
+sentinel failover-timeout ${REDIS_MASTER_NAME} 60000
+sentinel parallel-syncs ${REDIS_MASTER_NAME} 1
+
+include ${SENTINEL_SECRETS_FILE}

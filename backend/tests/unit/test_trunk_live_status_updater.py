@@ -133,3 +133,27 @@ def test_ip_auth_without_options_preserves_inbound_but_blocks_outbound():
         projection = {**row, "live_registration_status": status, "live_status_checked_at": datetime.now(timezone.utc)}
         assert evaluate_trunk_runtime(projection, require_inbound=True).ready is present
         assert evaluate_trunk_runtime(projection, require_inbound=False).ready is False
+
+
+def test_only_current_ip_holder_writes(monkeypatch):
+    from scripts import edge_registration_source as source
+
+    monkeypatch.delenv("TALKY_TRUNK_STATUS_WRITE_IF_LOCAL_IP", raising=False)
+    assert source.local_writer()
+    monkeypatch.setenv("TALKY_TRUNK_STATUS_WRITE_IF_LOCAL_IP", "10.10.1.20")
+    lines = ["1: eth0 inet 10.10.1.201/32"]
+    monkeypatch.setattr(source.subprocess, "check_output", lambda *a, **kw: lines[0])
+    assert not source.local_writer()
+    lines[0] = "1: eth0 inet 10.10.1.20/32"
+    assert source.local_writer()
+
+
+def test_edge_registration_requires_correct_domain_and_enabled_record():
+    from scripts.edge_registration_source import registration_status
+
+    trunk = _trunk(auth_username="101", sip_domain="sip.example.com", deleted_at=None)
+    name = f"trunk-{trunk['id']}-reg"
+    record = {"AOR": "sip:101@sip.example.com", "state": "REGISTERED_STATE", "enabled": "yes"}
+    assert registration_status([trunk], [record]) == {name: "registered"}
+    assert registration_status([trunk], [dict(record, enabled="no")]) == {name: "unregistered"}
+    assert registration_status([trunk], [dict(record, AOR="sip:101@other.example.com")]) == {}

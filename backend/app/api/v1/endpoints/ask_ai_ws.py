@@ -282,7 +282,8 @@ async def ask_ai_websocket(websocket: WebSocket, session_id: str):
         await websocket.close(code=1013)
         return
 
-    refused = _admit_start(client_ip, time.monotonic())
+    shared = os.getenv("ASK_AI_SHARED_BUDGETS", "").strip().lower() in {"1", "true", "yes", "on"}
+    refused = None if shared else _admit_start(client_ip, time.monotonic())
     if refused:
         logger.warning("Ask AI start budget reached budget=%s ip=%s, rejecting %s", refused, client_ip, session_id)
         await websocket.send_json({"type": "error", "message": "The assistant is busy right now. Please try again later."})
@@ -305,6 +306,23 @@ async def ask_ai_websocket(websocket: WebSocket, session_id: str):
         # the only way out and always gives the slot back.
         _sessions_by_ip[client_ip] = _sessions_by_ip.get(client_ip, 0) + 1
         try:
+            # Reserve local capacity before awaiting Redis, otherwise another
+            # session can pass the same visitor check while we wait.
+            if shared:
+                from app.domain.services.shared_start_budget import reserve_start
+
+                refused = await reserve_start(
+                    container.redis, client_ip, _STARTS_PER_DAY,
+                    _STARTS_PER_IP_PER_DAY, _STARTS_PER_IP_PER_HOUR,
+                )
+                if refused:
+                    logger.warning("Ask AI start refused budget=%s", refused)
+                    await websocket.send_json({
+                        "type": "error",
+                        "message": "The assistant is busy right now. Please try again later.",
+                    })
+                    await websocket.close(code=1013)
+                    return
             orchestrator = container.voice_orchestrator
 
             # 1. Create session via orchestrator

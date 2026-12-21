@@ -197,6 +197,8 @@ async def test_get_db_context_with_a_tenant_or_bypass_logs_nothing(caplog):
 
 
 def _use_fake_connection(monkeypatch) -> _FakeConn:
+    monkeypatch.setenv("PG_STATEMENT_TIMEOUT_MS", "15000")
+    monkeypatch.setenv("PG_LOCK_TIMEOUT_MS", "4000")
     conn = _FakeConn()
 
     async def fake_connect(_dsn, **_kwargs):
@@ -220,6 +222,8 @@ async def test_old_client_query_with_nothing_set_is_logged_and_unchanged(monkeyp
     assert _set_calls(conn) == [
         f"SET LOCAL app.current_tenant_id = '{NIL}'",
         "SET LOCAL app.bypass_rls = 'false'",
+        "SET LOCAL statement_timeout = '15000ms'",
+        "SET LOCAL lock_timeout = '4000ms'",
     ]
     lines = _lines(caplog)
     assert len(lines) == 1
@@ -233,7 +237,12 @@ async def test_old_client_query_with_tenant_or_bypass_logs_nothing(monkeypatch, 
     tenant = str(uuid.uuid4())
     ti.set_current_tenant_id(tenant)
     await QueryBuilder(None, "calls").select("id")._execute_async()
-    assert _set_calls(conn)[0] == f"SET LOCAL app.current_tenant_id = '{tenant}'"
+    assert _set_calls(conn) == [
+        f"SET LOCAL app.current_tenant_id = '{tenant}'",
+        "SET LOCAL app.bypass_rls = 'false'",
+        "SET LOCAL statement_timeout = '15000ms'",
+        "SET LOCAL lock_timeout = '4000ms'",
+    ]
     ti.clear_tenant_context()
     ti.set_bypass_rls(True)
     await QueryBuilder(None, "calls").select("id")._execute_async()
@@ -254,6 +263,8 @@ async def test_old_client_rpc_with_nothing_set_is_logged_and_unchanged(monkeypat
     assert _set_calls(conn) == [
         f"SET LOCAL app.current_tenant_id = '{NIL}'",
         "SET LOCAL app.bypass_rls = 'false'",
+        "SET LOCAL statement_timeout = '15000ms'",
+        "SET LOCAL lock_timeout = '4000ms'",
     ]
     lines = _lines(caplog)
     assert len(lines) == 1

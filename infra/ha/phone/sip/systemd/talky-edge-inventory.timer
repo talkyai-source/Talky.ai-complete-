@@ -1,0 +1,10 @@
+[Unit]
+Description=Refresh SIP carrier tables
+
+[Timer]
+OnBootSec=30s
+OnUnitInactiveSec=60s
+AccuracySec=5s
+
+[Install]
+WantedBy=timers.target

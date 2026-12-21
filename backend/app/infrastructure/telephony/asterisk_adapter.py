@@ -50,6 +50,7 @@ from app.domain.services.telephony.transfer_recording import (
 from app.domain.services.telephony.control_backend_identity import (
     ControlBackendIdentityError, asterisk_control_backend, control_backend_error,
 )
+from app.infrastructure.telephony import ari_backend_rebind
 from app.infrastructure.telephony.browser_media_gateway import SessionGoneError
 
 # How long after an interrupt an ACCEPTED TTS chunk is still attributed to the
@@ -349,7 +350,9 @@ class AsteriskAdapter(CallControlAdapter):
         # Bearer token, so it needs a session with no default credentials.
         self._gateway_session: Optional[aiohttp.ClientSession] = None
         self._connected_flag: bool = False
+        self._ari_event_socket = None
         self._control_backend_operations = 0
+        self._previous_ari_targets: dict[tuple[str, str], str | None] = {}
         self._control_backend_reconfiguring = False
         self._control_backend_system: str | None = None
         self._control_backend_startup: str | None = None
@@ -797,6 +800,23 @@ class AsteriskAdapter(CallControlAdapter):
         return self._connected_flag
 
     @property
+    def ari_events_connected(self) -> bool:
+        """Report the actual event stream separately from call admission."""
+        stream = self._ari_event_socket
+        return stream is not None and not stream.closed and not self._stop_event.is_set()
+
+    @property
+    def event_stream_ready_for_dial(self) -> bool:
+        """A paired PBX can accept HTTP requests before we can receive answers."""
+        if os.getenv("TALKY_MULTI_SERVER", "").strip().lower() not in {"1", "true", "yes", "on"}:
+            return True
+        return self.connected and self.ari_events_connected
+
+    def _require_dial_stream(self) -> None:
+        if not self.event_stream_ready_for_dial:
+            raise RuntimeError("asterisk_event_stream_unavailable")
+
+    @property
     def outbound_pstn_transfer_available(self) -> bool:
         """Whether an outbound call can be handed to a phone number with answer proof.
 
@@ -841,6 +861,8 @@ class AsteriskAdapter(CallControlAdapter):
             self._control_backend_reconfiguring = False
 
     async def _connect_control_backend(self, config: Optional[Dict[str, Any]] = None) -> None:
+        if ari_backend_rebind.rebind_enabled() and self.control_backend_identity:
+            ari_backend_rebind.retain_bindings(self, ari_backend_rebind.local_targets(self))
         self._connected_flag = False
         self._control_backend_system = None
         self._control_backend_startup = None
@@ -1288,6 +1310,9 @@ class AsteriskAdapter(CallControlAdapter):
     ) -> Any:
         if not self._session:
             raise RuntimeError("AsteriskAdapter not connected")
+        if (method != "GET" and self._previous_ari_targets
+                and ari_backend_rebind.foreign_mutation(self, path)):
+            raise ControlBackendIdentityError("control_backend_identity_mismatch")
         async with self._session.request(
             method,
             self._ari_url(path),
@@ -1715,7 +1740,9 @@ class AsteriskAdapter(CallControlAdapter):
 
         entry.cached_at = now
         if variable == "UNICASTRTP_LOCAL_ADDRESS":
-            entry.remote_ip = str(value or "127.0.0.1")
+            from app.infrastructure.telephony.ari_backend_rebind import media_address
+
+            entry.remote_ip = media_address(value, self._gateway_rtp_ip, required=False)
         elif variable == "UNICASTRTP_LOCAL_PORT":
             try:
                 entry.remote_port = int(value)
@@ -1791,7 +1818,9 @@ class AsteriskAdapter(CallControlAdapter):
             f"/channels/{channel_id}/variable",
             params={"variable": "UNICASTRTP_LOCAL_ADDRESS"},
         )
-        remote_ip = str(addr_var.get("value", "") or "127.0.0.1")
+        from app.infrastructure.telephony.ari_backend_rebind import media_address
+
+        remote_ip = media_address(addr_var.get("value"), self._gateway_rtp_ip)
 
         remote_port = 0
         for attempt in range(6):
@@ -1842,8 +1871,7 @@ class AsteriskAdapter(CallControlAdapter):
             f"ws://{self._ari_host}:{self._ari_port}/ari/events"
             f"?app={self._app_name}&api_key={api_key}"
         )
-        safe_url = ws_url.replace(api_key, f"{self._ari_username}:***")
-        logger.info("AsteriskAdapter: connecting ARI WS %s", safe_url)
+        logger.info("AsteriskAdapter: connecting ARI WS")
 
         connector = aiohttp.TCPConnector()
         _reconnect_attempts = 0
@@ -1855,18 +1883,24 @@ class AsteriskAdapter(CallControlAdapter):
                         heartbeat=20,
                         timeout=aiohttp.ClientWSTimeout(ws_close=5),
                     ) as ws:
+                        await ari_backend_rebind.rebind_on_connect(self)
                         _reconnect_attempts = 0
                         logger.info("AsteriskAdapter: ARI WS connected")
-                        async for msg in ws:
-                            if self._stop_event.is_set():
-                                break
-                            if msg.type == aiohttp.WSMsgType.TEXT:
-                                await self._dispatch_ari_text(msg.data)
-                            elif msg.type in (
-                                aiohttp.WSMsgType.ERROR,
-                                aiohttp.WSMsgType.CLOSED,
-                            ):
-                                break
+                        self._ari_event_socket = ws
+                        try:
+                            async for msg in ws:
+                                if self._stop_event.is_set():
+                                    break
+                                if msg.type == aiohttp.WSMsgType.TEXT:
+                                    await self._dispatch_ari_text(msg.data)
+                                elif msg.type in (
+                                    aiohttp.WSMsgType.ERROR,
+                                    aiohttp.WSMsgType.CLOSED,
+                                ):
+                                    break
+                        finally:
+                            if self._ari_event_socket is ws:
+                                self._ari_event_socket = None
                 except asyncio.CancelledError:
                     return
                 except Exception as exc:
@@ -1880,7 +1914,7 @@ class AsteriskAdapter(CallControlAdapter):
                         "AsteriskAdapter: ARI WS disconnected (attempt=%d, retry_in=%.1fs) — %s",
                         _reconnect_attempts,
                         delay,
-                        exc,
+                        type(exc).__name__,
                         extra={
                             "ari_reconnect_attempt": _reconnect_attempts,
                             "retry_delay_s": round(delay, 2),
@@ -6030,6 +6064,7 @@ class AsteriskAdapter(CallControlAdapter):
           2. Real PBX extensions → Direct PJSIP dial (so audio goes through our
              mixing bridge, not a separate Dial()-created media path)
         """
+        self._require_dial_stream()
         if destination == "750":
             # Test extension: route through dialplan
             endpoint = f"Local/{destination}@from-opensips"
@@ -6175,13 +6210,29 @@ class AsteriskAdapter(CallControlAdapter):
         owned_channel_ids = tuple(dict.fromkeys(str(value) for value in call_ids if value))
         if not owned_channel_ids:
             return False
+        # Local cleanup can start before the event stream notices a move, or
+        # run later from a watchdog which still holds the old call ID. Refuse
+        # the entire operation before fencing or dispatching any linked leg.
+        expected = None
+        if self._previous_ari_targets or ari_backend_rebind.rebind_enabled():
+            expected = self.control_backend_identity
+            if not expected or any(
+                ari_backend_rebind.belongs_to_other_peer(self, "channels", channel)
+                for channel in owned_channel_ids
+            ):
+                return False
         if fence_root:
             self._termination_fenced_call_ids.add(owned_channel_ids[0])
         async with self._transfer_setup_lock:
-            confirmed = await self._hangup_many_confirmed_locked(
-                owned_channel_ids,
-                reason_code=reason_code,
-            )
+            if expected is None:
+                confirmed = await self._hangup_many_confirmed_locked(owned_channel_ids, reason_code=reason_code)
+            else:
+                try:
+                    async with asyncio.timeout(self._hangup_confirm_timeout_s), self.control_backend_guard(expected):
+                        confirmed = await self._hangup_many_confirmed_locked(owned_channel_ids, reason_code=reason_code)
+                except Exception as exc:
+                    logger.warning("ari_hangup_unconfirmed cause=%s", type(exc).__name__)
+                    return False
         if confirmed:
             root_id = owned_channel_ids[0]
             if self._is_inbound_parent_channel(root_id):
@@ -6640,6 +6691,7 @@ class AsteriskAdapter(CallControlAdapter):
                 existing_target = self._transfers_by_target.get(target_id)
                 if existing_target is not None and existing_target is not leg:
                     raise RuntimeError("provider_leg_id_in_use")
+                self._require_dial_stream()
                 self._transfers_by_parent[call_id] = leg
                 self._transfers_by_target[target_id] = leg
                 self._record_transfer_attempt_once(leg)
@@ -6733,6 +6785,7 @@ class AsteriskAdapter(CallControlAdapter):
                 if leg.pending_failure is not None or leg.future.done():
                     raise RuntimeError("transfer_target_terminated_during_identity_persistence")
 
+                self._require_dial_stream()
                 await self._ari(
                     "POST",
                     f"/channels/{leg.target_id}/dial",

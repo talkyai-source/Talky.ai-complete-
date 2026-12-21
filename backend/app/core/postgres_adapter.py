@@ -29,6 +29,7 @@ import asyncpg
 import jwt
 
 from app.core.config import get_settings
+from app.core import adapter_connections
 from app.core import db as _core_db
 from app.core.db import DATABASE_RETRYABLE_ERRORS
 
@@ -63,7 +64,7 @@ class _NoopAsyncContext:
 
 def _transaction_or_noop(conn):
     transaction = getattr(conn, "transaction", None)
-    return transaction() if transaction else _NoopAsyncContext()
+    return _core_db._preserve_transaction_failure(transaction()) if transaction else _NoopAsyncContext()
 
 
 class PostgrestResponse:
@@ -216,11 +217,17 @@ class QueryBuilder:
         return _ExecutionResult(response)
 
     def _run_sync(self) -> PostgrestResponse:
+        if adapter_connections.enabled():
+            return adapter_connections.run_on_worker(_SYNC_EXECUTOR, self._execute_async)
+
         def _runner() -> PostgrestResponse:
             return asyncio.run(self._execute_async())
 
         try:
             asyncio.get_running_loop()
+        except RuntimeError:
+            return _runner()
+        else:
             # Copy the current context so contextvars set by middleware /
             # dependencies (most importantly _tenant_context) propagate into
             # the worker thread. Without this, ThreadPoolExecutor workers
@@ -228,28 +235,12 @@ class QueryBuilder:
             # which makes RLS deny every tenant-scoped INSERT/UPDATE.
             ctx = contextvars.copy_context()
             return _SYNC_EXECUTOR.submit(ctx.run, _runner).result()
-        except RuntimeError:
-            return _runner()
 
     async def _execute_async(self) -> PostgrestResponse:
         conn = None
+        failed = True
         try:
-            try:
-                conn = await asyncpg.connect(_DATABASE_URL, timeout=_core_db._ACQUIRE_TIMEOUT_S)
-            except asyncio.TimeoutError as exc:
-                # No connection within the limit means "try again later", exactly
-                # like a refused connection: raise it as a retryable error (503).
-                # Returned as an error result, callers that read only ``.data``
-                # would take it for "no row".
-                raise _core_db.DatabasePoolTimeoutError("database connect timed out") from exc
-            # Register the jsonb/json codec on this ad-hoc connection. The pool
-            # registers it via init=, but these direct connections otherwise
-            # wouldn't — and _coerce_bind_value passes dict/list values bound to
-            # jsonb columns through UN-serialized, trusting this codec to encode
-            # them. Without it, inserting e.g. a dict custom_fields raised
-            # "invalid input for query argument: expected str, got dict".
-            from app.core.db import _register_jsonb_codecs
-            await _register_jsonb_codecs(conn)
+            conn = await adapter_connections.acquire(_DATABASE_URL)
 
             # Set RLS context for the session
             from app.core.security.tenant_isolation import get_current_tenant_id, get_bypass_rls
@@ -286,15 +277,21 @@ class QueryBuilder:
                     await conn.execute(f"SET LOCAL app.current_tenant_id = '{_NIL_UUID}'")
                     await conn.execute("SET LOCAL app.bypass_rls = 'false'")
 
-                return await self._execute_with_conn(conn)
+                # Reject an invalid tenant before issuing any session settings.
+                await _core_db._apply_transaction_timeouts(
+                    conn, _core_db._transaction_timeout_settings()
+                )
+                response = await self._execute_with_conn(conn)
+            failed = False
+            return response
         except Exception as e:
             logger.error("PostgresAdapter query error: %s", e, exc_info=True)
             if isinstance(e, DATABASE_RETRYABLE_ERRORS):
                 raise
             return PostgrestResponse(error=str(e) or type(e).__name__)
         finally:
-            if conn:
-                await conn.close()
+            if conn is not None:
+                await adapter_connections.release(conn, failed)
 
     async def _execute_with_conn(self, conn) -> PostgrestResponse:
         if self.query_type == "select":
@@ -840,11 +837,17 @@ class RpcBuilder:
         return _ExecutionResult(response)
 
     def _run_sync(self) -> PostgrestResponse:
+        if adapter_connections.enabled():
+            return adapter_connections.run_on_worker(_SYNC_EXECUTOR, self._execute_async)
+
         def _runner() -> PostgrestResponse:
             return asyncio.run(self._execute_async())
 
         try:
             asyncio.get_running_loop()
+        except RuntimeError:
+            return _runner()
+        else:
             # Copy the current context so contextvars set by middleware /
             # dependencies (most importantly _tenant_context) propagate into
             # the worker thread. Without this, ThreadPoolExecutor workers
@@ -852,26 +855,12 @@ class RpcBuilder:
             # which makes RLS deny every tenant-scoped INSERT/UPDATE.
             ctx = contextvars.copy_context()
             return _SYNC_EXECUTOR.submit(ctx.run, _runner).result()
-        except RuntimeError:
-            return _runner()
 
     async def _execute_async(self) -> PostgrestResponse:
         conn = None
+        failed = True
         try:
-            try:
-                conn = await asyncpg.connect(_DATABASE_URL, timeout=_core_db._ACQUIRE_TIMEOUT_S)
-            except asyncio.TimeoutError as exc:
-                # No connection within the limit means "try again later", exactly
-                # like a refused connection: raise it as a retryable error (503).
-                # Returned as an error result, callers that read only ``.data``
-                # would take it for "no row".
-                raise _core_db.DatabasePoolTimeoutError("database connect timed out") from exc
-            # Register the jsonb/json codec on this ad-hoc connection (see the
-            # matching note in the other _execute_async) so dict/list values
-            # bound to jsonb columns are encoded — without it an insert/update
-            # with a dict (e.g. custom_fields) raised "expected str, got dict".
-            from app.core.db import _register_jsonb_codecs
-            await _register_jsonb_codecs(conn)
+            conn = await adapter_connections.acquire(_DATABASE_URL)
 
             # Set RLS context for the session
             from app.core.security.tenant_isolation import get_current_tenant_id, get_bypass_rls
@@ -901,15 +890,21 @@ class RpcBuilder:
                     await conn.execute(f"SET LOCAL app.current_tenant_id = '{_NIL_UUID}'")
                     await conn.execute("SET LOCAL app.bypass_rls = 'false'")
 
-                return await self._execute_with_conn(conn)
+                # Reject an invalid tenant before issuing any session settings.
+                await _core_db._apply_transaction_timeouts(
+                    conn, _core_db._transaction_timeout_settings()
+                )
+                response = await self._execute_with_conn(conn)
+            failed = False
+            return response
         except Exception as e:
             logger.error("PostgresAdapter RPC error (%s): %s", self.name, e, exc_info=True)
             if isinstance(e, DATABASE_RETRYABLE_ERRORS):
                 raise
             return PostgrestResponse(error=str(e) or type(e).__name__)
         finally:
-            if conn:
-                await conn.close()
+            if conn is not None:
+                await adapter_connections.release(conn, failed)
 
     async def _execute_with_conn(self, conn) -> PostgrestResponse:
         if self.name == "update_call_status":

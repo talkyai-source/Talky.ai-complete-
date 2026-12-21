@@ -1,0 +1,27 @@
+# etcd, the store Patroni keeps the leader lock in. Three members: db1, db2
+# and app1 (the third vote; any two keep the store writable). Rendered per
+# server with --node db1, db2 or app1, and started with this file only
+# (etcd --config-file, or ETCD_CONFIG_FILE): flags and other ETCD_*
+# variables are then ignored.
+#
+# Peer and client traffic is plain HTTP on the private network, listening on
+# the private address (and loopback for local etcdctl). etcd holds no
+# password: Patroni stores only the leader key and the cluster settings.
+name: ${NODE_NAME}
+data-dir: /var/lib/etcd/talky
+listen-peer-urls: http://${NODE_PRIVATE_IP}:2380
+listen-client-urls: http://${NODE_PRIVATE_IP}:2379,http://127.0.0.1:2379
+# Patroni's etcd3 driver uses the HTTP gateway for membership and leases.
+# /health can return 200 even when these requests would return 404.
+enable-grpc-gateway: true
+initial-advertise-peer-urls: http://${NODE_PRIVATE_IP}:2380
+advertise-client-urls: http://${NODE_PRIVATE_IP}:2379
+initial-cluster: db1=http://${DB1_PRIVATE_IP}:2380,db2=http://${DB2_PRIVATE_IP}:2380,app1=http://${APP1_PRIVATE_IP}:2380
+# "new" only for the first start of all three. A replaced member joins with
+# "existing" after etcdctl member add.
+initial-cluster-state: new
+initial-cluster-token: talky-db
+# Patroni writes every loop; without compaction the store grows until its
+# quota alarm makes it read-only and the primary steps down.
+auto-compaction-mode: periodic
+auto-compaction-retention: "1"

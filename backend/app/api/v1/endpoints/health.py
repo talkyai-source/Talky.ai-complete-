@@ -140,8 +140,9 @@ _WORKER_STALE_AFTER_S = 180
 
 
 async def read_worker_heartbeats(redis_client: Any, *, now: float | None = None) -> list[Dict[str, Any]]:
-    """Bounded reads of role heartbeats, not instance/task-progress claims."""
+    """Read each configured worker heartbeat, retaining the legacy role-only shape by default."""
     import math
+    import os
     import time
     observed = time.time() if now is None else now
     async def read(name: str, key: str) -> Dict[str, Any]:
@@ -170,7 +171,18 @@ async def read_worker_heartbeats(redis_client: Any, *, now: float | None = None)
         age = observed - beat if beat is not None else None
         return {"name": name, "last_beat_epoch": beat, "age_seconds": age,
                 "healthy": reason == "recent_heartbeat", "reason": reason}
-    return list(await asyncio.gather(*(read(name, key) for name, key in _WORKER_HEARTBEAT_KEYS.items())))
+    targets = []
+    for name, location in _WORKER_HEARTBEAT_KEYS.items():
+        nodes = os.getenv(f"TALKY_{name.upper()}_NODES", "")
+        selected = list(dict.fromkeys(n.strip() for n in nodes.split(",") if n.strip()))
+        targets.extend((name, location, node) for node in selected or [""])
+    rows = await asyncio.gather(*(
+        read(name, location + (":" + node if node else "")) for name, location, node in targets
+    ))
+    for row, (_, _, node) in zip(rows, targets):
+        if node:
+            row["node"] = node
+    return list(rows)
 
 
 @router.get("/healthz/watch")

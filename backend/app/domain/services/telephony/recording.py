@@ -702,6 +702,12 @@ def _loop_may_run(loop_name: str) -> bool:
     return loop_may_run(loop_name)
 
 
+def _machine_local_spool() -> bool:
+    from app.domain.services.recording_checkpoint import machine_local_spool
+
+    return machine_local_spool()
+
+
 async def _spool_pass() -> int:
     """One retry pass; returns the number of entries processed."""
     from datetime import datetime, timezone
@@ -711,7 +717,8 @@ async def _spool_pass() -> int:
         has_audio, list_entries, read_entry, remove_entry, update_entry,
     )
 
-    if not _loop_may_run("recording_spool_loop"):
+    local = _machine_local_spool()
+    if not local and not _loop_may_run("recording_spool_loop"):
         return 0
     entries = await asyncio.to_thread(list_entries)
     now = datetime.now(timezone.utc)
@@ -729,6 +736,13 @@ async def _spool_pass() -> int:
         entry = await asyncio.to_thread(read_entry, key)
         if entry is None or not await asyncio.to_thread(has_audio, key):
             continue
+        if local and entry.awaiting:
+            # A local disk permits upload only. Transfer completion requires
+            # the active call adapter, even when this entry is past expiry.
+            from app.core.call_route_owner_gate import this_process_owns_the_phones
+
+            if not this_process_owns_the_phones():
+                continue
         age = _age_seconds(entry.created_at, now)
         if age is None:
             age = 0.0
@@ -789,8 +803,9 @@ async def recording_spool_loop(stop_event: asyncio.Event) -> None:
             except asyncio.TimeoutError:
                 pass
             delay = interval
-            if not _loop_may_run("recording_spool_loop"):
-                continue  # not the call owner right now: do nothing this round
+            local = _machine_local_spool()
+            if not local and not _loop_may_run("recording_spool_loop"):
+                continue
             try:
                 await _spool_pass()
             except Exception as exc:
@@ -802,7 +817,13 @@ async def recording_spool_loop(stop_event: asyncio.Event) -> None:
                     purge_old_transfer_parts,
                 )
 
-                await purge_old_transfer_parts()
+                if not local:
+                    await purge_old_transfer_parts()
+                else:
+                    from app.core.call_route_owner_gate import this_process_owns_the_phones
+
+                    if this_process_owns_the_phones():
+                        await purge_old_transfer_parts()
             except Exception as exc:
                 logger.error("recording_spool_loop_error err=%s", type(exc).__name__)
             try:

@@ -67,6 +67,17 @@ def _build_redis_url() -> str:
         return f"redis://{host}:{port}/{db}"
 
 
+def redis_connection_url(config=None) -> str:
+    """Deployment settings take precedence over legacy queue and session config."""
+    if config is not None and not any(os.getenv(name, "").strip() for name in (
+        "REDIS_URL", "REDIS_HOST", "REDIS_PORT", "REDIS_DB", "REDIS_PASSWORD",
+    )):
+        legacy = config.get("redis.url", config.get("redis_url", None))
+        if legacy:
+            return legacy
+    return _build_redis_url()
+
+
 def _mask_redis_url(url: str) -> str:
     """The URL with any password replaced by ***, whatever its source."""
     parts = urlsplit(url)

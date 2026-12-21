@@ -1,0 +1,47 @@
+# Per-server values of the SIP edge proxy, for ${NODE_NAME}.
+#
+# Rendered from infra/ha/phone/edge/opensips-edge.defs.cfg.tmpl with
+# infra/ha/render.py; installed as /etc/opensips/opensips-edge.defs.cfg and
+# included by /etc/opensips/opensips.cfg. Do not edit it on the server.
+#
+# Both moving addresses are bound on both edge servers, so the standby needs
+# net.ipv4.ip_nonlocal_bind=1. The start-up check (assert_edge_config.sh)
+# compares the dispatcher table's one destination with this line:
+# edge-check: active-asterisk sip:${ACTIVE_ASTERISK_IP}:5060;transport=tcp
+
+# Carriers reach the moving public SIP address over UDP or TCP.
+socket = udp:${PUBLIC_SIP_IP}:5060
+socket = tcp:${PUBLIC_SIP_IP}:5060
+# The SIP servers reach the moving private address over TCP only: the private
+# network's MTU is 1400.
+socket = tcp:${EDGE_PRIVATE_VIP}:5060
+# This server's own private address: the active Asterisk is pinged from here.
+socket = tcp:${NODE_PRIVATE_IP}:5060
+modparam("dispatcher", "ds_probing_sock", "tcp:${NODE_PRIVATE_IP}:5060")
+
+socket = bin:${NODE_PRIVATE_IP}:5566
+modparam("clusterer", "my_node_id", ${EDGE_NODE_ID})
+modparam("clusterer", "my_node_info", "cluster_id=1,url=bin:${NODE_PRIVATE_IP}:5566")
+modparam("clusterer", "neighbor_node_info", "cluster_id=1,node_id=${EDGE_PEER_ID},url=bin:${PEER_PRIVATE_IP}:5566")
+
+route[EDGE_REGISTER_THROUGH] {
+    # The OpenSIPS expression parser needs a variable on the left.
+    $$var(registration_mode) = "${TELEPHONY_SIP_EDGE_REGISTRATION}";
+    if ($$var(registration_mode) != "asterisk") {
+        return(-1);
+    }
+    remove_hf("Contact");
+    append_hf("Contact: <sip:$$tU@${PUBLIC_SIP_IP}:5060>\r\n");
+    return(1);
+}
+
+# The send socket for each direction, called by the routes of opensips.cfg.
+route[EDGE_SEND_PRIVATE] {
+    force_send_socket("tcp:${EDGE_PRIVATE_VIP}:5060");
+}
+route[EDGE_SEND_PUBLIC_UDP] {
+    force_send_socket("udp:${PUBLIC_SIP_IP}:5060");
+}
+route[EDGE_SEND_PUBLIC_TCP] {
+    force_send_socket("tcp:${PUBLIC_SIP_IP}:5060");
+}

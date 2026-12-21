@@ -1,0 +1,16 @@
+[Unit]
+Description=Publish reviewed carrier tables from the active SIP server
+After=network-online.target
+
+[Service]
+Type=oneshot
+User=talky
+EnvironmentFile=/etc/talky/role.env
+EnvironmentFile=/etc/talky/edge-inventory.env
+EnvironmentFile=/etc/talky/sip.env
+RuntimeDirectory=talky-edge-inventory
+RuntimeDirectoryMode=0700
+UMask=0077
+ExecStart=/opt/talky-infra/bin/push-edge-inventory.sh
+NoNewPrivileges=yes
+PrivateTmp=yes

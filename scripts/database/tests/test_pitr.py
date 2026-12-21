@@ -10,7 +10,7 @@ import tarfile
 import tempfile
 import time
 import unittest
-from datetime import timezone
+from datetime import datetime, timezone
 from unittest.mock import patch
 
 MODULE = Path(__file__).resolve().parents[1] / "pitr.py"
@@ -76,6 +76,17 @@ class PitrTests(unittest.TestCase):
         self.assertEqual(parsed.tzinfo, timezone.utc)
         self.assertEqual(parsed.hour, 12)
         self.assertEqual(pitr.parse_target_time("2026-10-28T12:00:00Z"), parsed)
+
+    def test_direct_recovery_time_preserves_the_instant_across_midnight(self):
+        local = datetime.fromisoformat("2026-10-29T03:01:02.123456+05:00")
+        text = pitr.render_recovery_conf("/var/wal", "linux", local, 55001)
+        self.assertIn("recovery_target_time = '2026-10-28 22:01:02.123456+00'", text)
+        self.assertEqual(text, pitr.render_recovery_conf("/var/wal", "linux",
+                                                       local.astimezone(timezone.utc), 55001))
+
+    def test_direct_recovery_time_without_an_offset_is_refused(self):
+        with self.assertRaises(Err):
+            pitr.render_recovery_conf("/var/wal", "linux", datetime(2026, 10, 28, 12), 55001)
 
     def test_recovery_conf(self):
         when = pitr.parse_target_time("2026-10-28T12:00:00.5+00:00")

@@ -14,6 +14,7 @@ from typing import Optional
 from uuid import UUID, uuid4
 
 import asyncpg
+from app.api.v1.endpoints.telephony_sip.pjsip_apply_mode import reconciler_applies, status_detail
 from fastapi import APIRouter, Depends, Header, HTTPException, Request
 from fastapi.responses import JSONResponse
 
@@ -121,7 +122,7 @@ def _row_to_response(row: asyncpg.Record) -> SIPTrunkResponse:
         live_registration_status=(
             row["live_registration_status"] if "live_registration_status" in keys else None
         ),
-        live_status_detail=(row["live_status_detail"] if "live_status_detail" in keys else None),
+        live_status_detail=status_detail(dict(row)),
         live_status_checked_at=(
             row["live_status_checked_at"] if "live_status_checked_at" in keys else None
         ),
@@ -170,6 +171,8 @@ async def _sync_trunk_pjsip_config(
     and the root status-updater retries stale file removal.  Development mode
     remains fail-soft so offline API tests do not require a local Asterisk.
     """
+    if reconciler_applies():
+        return
     try:
         # The shared platform-default upstream is hand-managed
         # (blazedigitel-endpoint); never emit a generated file for it.
@@ -1937,6 +1940,8 @@ async def _delete_blocker(
 
 async def _restore_trunk_config_file(row) -> None:
     """Best effort after a refused delete: the row stays active, so its file goes back."""
+    if reconciler_applies():
+        return
     try:
         from app.infrastructure.telephony.pjsip_config_generator import (
             apply_trunk_config,
@@ -2070,7 +2075,6 @@ async def delete_sip_trunk(
                 )
                 return problem
 
-            from app.infrastructure.telephony.pjsip_config_generator import remove_trunk_config
 
             # Stage the receipt before external configuration removal. It is
             # published only with the successful deletion transaction below;
@@ -2082,9 +2086,12 @@ async def delete_sip_trunk(
                 before_state=audit_snapshot(row), after_state={"deleted": True, "is_active": False},
             )
             try:
-                await remove_trunk_config(
-                    str(trunk_id), require_reload=_requires_confirmed_pjsip_apply()
-                )
+                if not reconciler_applies():
+                    from app.infrastructure.telephony.pjsip_config_generator import remove_trunk_config
+
+                    await remove_trunk_config(
+                        str(trunk_id), require_reload=_requires_confirmed_pjsip_apply()
+                    )
             except Exception as exc:
                 if row["is_active"]:
                     await _restore_trunk_config_file(row)

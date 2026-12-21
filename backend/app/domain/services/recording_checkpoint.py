@@ -180,6 +180,17 @@ def _line(loop_name: str, idle: bool) -> None:
         logger.info("recording_loops_active loop=%s", loop_name)
 
 
+def machine_local_spool() -> bool:
+    """Only a call process with an exclusive, unshared spool may recover it."""
+    if os.getenv("RECORDING_SPOOL_MACHINE_LOCAL", "").strip().lower() not in {
+        "1", "true", "on", "yes",
+    }:
+        return False
+    from app.core.process_role import telephony_enabled
+
+    return telephony_enabled()
+
+
 def loop_may_run(loop_name: str) -> bool:
     """Gate of a recording loop's pass. One INFO line per change, none per pass.
 
@@ -669,11 +680,11 @@ async def checkpoint_pass() -> int:
 
 
 async def _recover_once_when_owner(stop_event: asyncio.Event, start: float) -> None:
-    """Interval disabled: one start-up recovery, only as the call owner.
+    """Interval disabled: one start-up recovery on the owner or a local disk.
 
     Waits in steps of the delay, for up to ``_ORPHAN_RECOVERY_WINDOW_S``, for
     this process to be the owner (a process that lost the lock at boot can win
-    it by the stale-lock retry). Never recovers as a non-owner.
+    it by the stale-lock retry). A shared disk always requires ownership.
     """
     while not stop_event.is_set():
         try:
@@ -681,7 +692,7 @@ async def _recover_once_when_owner(stop_event: asyncio.Event, start: float) -> N
             return
         except asyncio.TimeoutError:
             pass
-        if loop_may_run("recording_checkpoint_loop"):
+        if machine_local_spool() or loop_may_run("recording_checkpoint_loop"):
             try:
                 await recover_orphans()
             except Exception as exc:
@@ -716,7 +727,7 @@ async def recording_checkpoint_loop(stop_event: asyncio.Event) -> None:
             # ownership acquire, which main.py awaits after creating this loop:
             # so no recovery before the delay has passed.
             if (
-                loop_may_run("recording_checkpoint_loop")
+                (machine_local_spool() or loop_may_run("recording_checkpoint_loop"))
                 and not orphans_done
                 and _now() - start >= _ORPHAN_RECOVERY_DELAY_S
             ):

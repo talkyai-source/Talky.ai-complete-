@@ -307,6 +307,20 @@ def _validate_client_ip(request: Request) -> str:
 
 
 def _validate_rate_limited(ip: str) -> bool:
+    import os
+
+    if os.getenv("RATE_LIMIT_STORAGE_URI", "").strip():
+        from limits import RateLimitItemPerMinute
+        from limits.strategies import MovingWindowRateLimiter
+        from app.api.v1.endpoints.auth._shared import limiter
+
+        try:
+            shared = MovingWindowRateLimiter(limiter.limiter.storage)
+            return not shared.hit(RateLimitItemPerMinute(_VALIDATE_MAX_PER_WINDOW),
+                                  "validate-api-key", ip)
+        except Exception:
+            logger.warning("Shared validation limits unavailable")
+            raise HTTPException(status_code=503, detail="Validation temporarily unavailable") from None
     now = time.monotonic()
     attempts = _VALIDATE_ATTEMPTS[ip]
     while attempts and now - attempts[0] > _VALIDATE_WINDOW_S:

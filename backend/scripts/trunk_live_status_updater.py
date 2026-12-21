@@ -273,10 +273,17 @@ def reconcile_inactive_config_files(rows, endpoints: set[str]) -> int:
 
 
 async def main() -> None:
-    reg, registrations_ok = read_registrations()
+    edge = os.getenv("TALKY_TRUNK_REGISTRATION_SOURCE") == "edge"
+    guarded = bool(os.getenv("TALKY_TRUNK_STATUS_WRITE_IF_LOCAL_IP", "").strip())
+    if edge or guarded:
+        if __package__:
+            from .edge_registration_source import local_writer, read_edge
+        else:
+            from edge_registration_source import local_writer, read_edge
+    reg, registrations_ok = ({}, False) if edge else read_registrations()
     endpoints, endpoints_ok = read_endpoints()
     contact_statuses, contacts_ok = read_endpoint_contacts()
-    fails = read_reg_failures()
+    fails = {} if edge else read_reg_failures()
     conn = await asyncpg.connect(load_database_url())
     try:
         # This is a platform-wide maintenance task: it must observe every
@@ -293,7 +300,7 @@ async def main() -> None:
         await conn.execute("SET app.bypass_rls = 'true'")
 
         rows = await conn.fetch(
-            "SELECT id, trunk_name, is_active, metadata, auth_username, deleted_at FROM tenant_sip_trunks"
+            "SELECT id, tenant_id, trunk_name, is_active, metadata, auth_username, sip_domain, deleted_at FROM tenant_sip_trunks"
         )
         if not rows:
             # Never fail quietly: a zero-row read here is indistinguishable from
@@ -309,6 +316,10 @@ async def main() -> None:
         # every API. It still goes through the stale-file cleanup, but gets no
         # status heartbeat: nothing reads it and it must not look alive.
         cleanup_count = reconcile_inactive_config_files(rows, endpoints)
+        if guarded and not local_writer():
+            return
+        if edge:
+            reg, registrations_ok = read_edge(rows)
         live_rows = [r for r in rows if r["deleted_at"] is None]
         for r in live_rows:
             raw = r["metadata"]
@@ -352,11 +363,13 @@ async def main() -> None:
                     if contacts_ok and contact_statuses.get(endpoint) == "unreachable"
                     else "Inbound IP-auth endpoint loaded; outbound contact reachability is not confirmed."
                 )
+            if guarded and not local_writer():
+                return
             await conn.execute(
                 "UPDATE tenant_sip_trunks "
                 "SET live_registration_status=$1, live_status_detail=$2, live_status_checked_at=NOW() "
-                "WHERE id=$3",
-                st, detail, r["id"],
+                "WHERE id=$3 AND tenant_id=$4 AND deleted_at IS NULL",
+                st, detail, r["id"], r["tenant_id"],
             )
     finally:
         await conn.close()

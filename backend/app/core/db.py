@@ -98,8 +98,29 @@ class DatabasePoolTimeoutError(asyncio.TimeoutError, RuntimeError):
 DATABASE_RETRYABLE_ERRORS = (
     DatabasePoolTimeoutError, asyncpg.QueryCanceledError, asyncpg.LockNotAvailableError,
     asyncpg.ConnectionDoesNotExistError, asyncpg.CannotConnectNowError,
+    asyncpg.AdminShutdownError, asyncpg.CrashShutdownError,
+    asyncpg.ReadOnlySQLTransactionError, asyncpg.ConnectionFailureError,
     asyncpg.TooManyConnectionsError, ConnectionRefusedError, ConnectionResetError,
 )
+
+
+@asynccontextmanager
+async def _preserve_transaction_failure(transaction):
+    """Keep the original outage or cancellation if asyncpg cannot roll back."""
+    interrupted = None
+    try:
+        async with transaction as active:
+            try:
+                yield active
+            except (asyncio.CancelledError, *DATABASE_RETRYABLE_ERRORS) as exc:
+                interrupted = exc
+                raise
+    except asyncpg.InterfaceError:
+        # A dead connection can fail the driver's validity check on exit.
+        # Only restore a failure observed inside this particular transaction.
+        if interrupted is not None:
+            raise interrupted from None
+        raise
 
 
 _pool: Optional[asyncpg.Pool] = None
@@ -214,6 +235,11 @@ async def init_db_pool() -> asyncpg.Pool:
     # Reject invalid protection settings before opening either pool. The
     # settings are applied within each transaction, not at connection startup.
     _transaction_timeout_settings()
+    from app.core import database_policy
+
+    check_policy = database_policy.policy_enabled()
+    if check_policy:
+        database_policy.enforce_database_url_policy()
     dsn = os.getenv(
         "DATABASE_URL",
         "postgresql://talkyai:talkyai_secret@localhost:5432/talkyai"
@@ -233,27 +259,35 @@ async def init_db_pool() -> asyncpg.Pool:
         "PostgreSQL primary pool initialized min=%d max=%d", min_size, max_size,
     )
 
-    read_dsn = os.getenv("READ_DATABASE_URL")
-    if read_dsn:
-        ro_min = int(os.getenv("PG_READ_POOL_MIN_SIZE", "2"))
-        ro_max = int(os.getenv("PG_READ_POOL_MAX_SIZE", "15"))
-        _read_pool = await asyncpg.create_pool(
-            dsn=read_dsn,
-            min_size=ro_min,
-            max_size=ro_max,
-            command_timeout=60,
-            server_settings={"application_name": "talkyai-backend-ro"},
-            init=_register_jsonb_codecs,
-            **_pool_kwargs(),
-        )
-        logger.info(
-            "PostgreSQL read-replica pool initialized min=%d max=%d", ro_min, ro_max,
-        )
-    else:
-        # Aliasing the primary keeps `get_read_pool()` always-callable;
-        # callers never need a None-check.
-        _read_pool = _pool
+    try:
+        read_dsn = os.getenv("READ_DATABASE_URL")
+        if read_dsn:
+            ro_min = int(os.getenv("PG_READ_POOL_MIN_SIZE", "2"))
+            ro_max = int(os.getenv("PG_READ_POOL_MAX_SIZE", "15"))
+            _read_pool = await asyncpg.create_pool(
+                dsn=read_dsn,
+                min_size=ro_min,
+                max_size=ro_max,
+                command_timeout=60,
+                server_settings={"application_name": "talkyai-backend-ro"},
+                init=_register_jsonb_codecs,
+                **_pool_kwargs(),
+            )
+            logger.info(
+                "PostgreSQL read-replica pool initialized min=%d max=%d", ro_min, ro_max,
+            )
+        else:
+            # Aliasing the primary keeps `get_read_pool()` always-callable;
+            # callers never need a None-check.
+            _read_pool = _pool
 
+        if check_policy:
+            await database_policy.enforce_runtime_posture(_pool, pool_name="primary")
+            if _read_pool is not _pool:
+                await database_policy.enforce_runtime_posture(_read_pool, pool_name="read")
+    except BaseException:
+        await close_db_pool()
+        raise
     return _pool
 
 
@@ -331,7 +365,7 @@ async def get_read_db():
         # superuser pool. Every current caller issues exactly one
         # statement, so committing on the way out is equivalent to the
         # previous un-transacted single-statement behavior.
-        async with conn.transaction(readonly=True):
+        async with _preserve_transaction_failure(conn.transaction(readonly=True)):
             await _apply_transaction_timeouts(conn, limits)
             await _apply_rls_context(conn, tenant_id, bypass_rls)
             yield conn
@@ -375,7 +409,7 @@ async def get_db():
         # equivalent to the previous un-transacted single-statement
         # behavior — no caller relies on a partial multi-statement write
         # surviving an error.
-        async with conn.transaction():
+        async with _preserve_transaction_failure(conn.transaction()):
             await _apply_transaction_timeouts(conn, limits)
             await _apply_rls_context(conn, tenant_id, bypass_rls)
             yield conn

@@ -18,6 +18,7 @@ from uuid import UUID
 
 from fastapi import APIRouter, Request, HTTPException, Depends, Header, status
 
+from app.core.cache_generation import changing
 from app.core.security.webhook_verification import (
     verify_webhook_request,
     generate_webhook_secret,
@@ -396,7 +397,10 @@ async def configure_webhook(
     try:
         # PostgresClient has no execute(); write through the pool with the
         # tenant context.
-        async with acquire_with_tenant(db_client.pool, tenant_id) as conn:
+        async with (
+            changing(str(tenant_uuid), webhook_name),
+            acquire_with_tenant(db_client.pool, tenant_id) as conn,
+        ):
             await audit_logger.lock_transaction(conn)
             previous = await conn.fetchrow(
                 "SELECT webhook_name, is_active FROM webhook_configs "
@@ -434,6 +438,8 @@ async def configure_webhook(
             "note": "Store this secret securely - it will not be shown again"
         }
 
+    except HTTPException:
+        raise
     except Exception as e:
         logger.error(f"Failed to configure webhook: {e}")
         raise HTTPException(status_code=500, detail="Failed to configure webhook")

@@ -32,6 +32,7 @@ from datetime import datetime, timezone
 from typing import Annotated, Optional
 from uuid import UUID
 
+from app.core.api_security_middleware import resolve_client_ip
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
@@ -348,7 +349,7 @@ async def create_topup_checkout(
             "price_cents": order["price_cents"],
             "mock_mode": session.get("mock_mode", False),
         },
-        ip_address=request.client.host if request.client else None,
+        ip_address=resolve_client_ip(request) if request.client else None,
         user_agent=request.headers.get("user-agent"),
     )
 

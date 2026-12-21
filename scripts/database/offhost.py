@@ -175,7 +175,8 @@ def _signature(path):
 
 
 def _payload(dump, recordings, archive, snapshot):
-    recordings = _path(recordings, directory=True)
+    if recordings is not None:
+        recordings = _path(recordings, directory=True)
     files = [("database.dump", _path(dump))]
     companion = Path(dump).with_name(Path(dump).name + ".documents.tar")
     if companion.exists():
@@ -184,7 +185,8 @@ def _payload(dump, recordings, archive, snapshot):
     captured = {}
     def walk_failed(error):
         raise RecoveryError("recording inventory could not be read completely") from error
-    for directory, subdirs, names in os.walk(recordings, followlinks=False, onerror=walk_failed):
+    tree = () if recordings is None else os.walk(recordings, followlinks=False, onerror=walk_failed)
+    for directory, subdirs, names in tree:
         directory_path = _path(Path(directory), directory=True)
         info = directory_path.stat()
         directories[directory_path] = (info.st_ino, info.st_mtime_ns, info.st_ctime_ns)
@@ -378,6 +380,7 @@ def parser():
     commands = result.add_subparsers(dest="command", required=True)
     publish_parser = commands.add_parser("publish")
     publish_parser.add_argument("--dump", type=Path, required=True)
+    publish_parser.add_argument("--database-only", action="store_true")
     health_parser = commands.add_parser("health")
     health_parser.add_argument("--backup-root", type=Path, default=Path("/var/backups/talky"))
     health_parser.add_argument("--maximum-age-hours", type=float, default=26)
@@ -396,7 +399,8 @@ def main(argv=None):
         source, fstype = os.getenv("TALKY_OFFHOST_SOURCE"), os.getenv("TALKY_OFFHOST_FSTYPE")
         if args.command == "publish":
             recordings = os.getenv("TALKY_RECORDINGS_DIR") or str(Path(__file__).resolve().parents[2] / "backend/recordings")
-            result = publish(dump=args.dump, recordings=Path(recordings), destination=destination,
+            result = publish(dump=args.dump, recordings=None if args.database_only else Path(recordings),
+                             destination=destination,
                              passphrase_file=os.getenv("TALKY_OFFHOST_PASSPHRASE_FILE"),
                              expected_source=source, expected_fstype=fstype)
         elif args.command == "health":

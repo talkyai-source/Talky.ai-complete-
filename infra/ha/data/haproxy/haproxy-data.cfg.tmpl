@@ -1,0 +1,63 @@
+# Local HAProxy for the database pair, on every application and SIP server
+# (app1, app2, sip1, sip2; the same file on all four). The services on the
+# server keep connecting to loopback, as they do today:
+#   127.0.0.1:5432  the PostgreSQL primary, chosen through Patroni (port 8008)
+#   127.0.0.1:6379  the Redis master, chosen by a role check
+# This file holds only these two listeners. It is loaded beside the
+# distribution's haproxy.cfg (global and defaults) as an extra -f file.
+# Use HAProxy 3.2 or later. Wait for fresh role checks even after a reload.
+#
+# The Redis check logs in as the check-only user ${REDIS_CHECK_USER}. Its
+# password is not in this file: HAProxy expands the environment variable
+# TALKY_REDIS_CHECK_PASS, which systemd loads from ${HAPROXY_DATA_ENV_FILE}
+# (EnvironmentFile= in a drop-in for haproxy.service).
+
+listen talky_postgres_primary
+    bind 127.0.0.1:5432
+    mode tcp
+    option tcplog
+    option clitcpka
+    option srvtcpka
+    timeout connect 4s
+    # Idle pooled connections stay open; the pools retire them sooner.
+    timeout client 30m
+    timeout server 30m
+    timeout check 5s
+    # Patroni answers 200 on /primary only on the leader.
+    option httpchk GET /primary
+    http-check expect status 200
+    # A change of primary closes every session to the old one, so the
+    # application's pools reconnect to the new primary at once.
+    load-server-state-from-file none
+    default-server inter 1s fall 3 rise 2 init-state fully-down on-marked-down shutdown-sessions
+    server db1 ${DB1_PRIVATE_IP}:5432 check port 8008
+    server db2 ${DB2_PRIVATE_IP}:5432 check port 8008
+
+listen talky_redis_master
+    bind 127.0.0.1:6379
+    mode tcp
+    option tcplog
+    option clitcpka
+    option srvtcpka
+    timeout connect 4s
+    # Pub/sub subscribers and idle pooled connections sit silent for hours.
+    timeout client 24h
+    timeout server 24h
+    timeout tunnel 24h
+    timeout check 3s
+    # A fresh worker has no previous choice. Allow time for both staggered
+    # checks, then refuse new sessions whenever the master role is ambiguous.
+    tcp-request connection reject if { uptime lt 5 }
+    tcp-request connection reject unless { nbsrv(talky_redis_master) eq 1 }
+    balance first
+    stick-table type ip size 1
+    stick on dst
+    option tcp-check
+    tcp-check send "AUTH ${REDIS_CHECK_USER} $$TALKY_REDIS_CHECK_PASS\r\n"
+    tcp-check expect string +OK
+    tcp-check send "INFO replication\r\n"
+    tcp-check expect string role:master
+    load-server-state-from-file none
+    default-server inter 1s fall 2 rise 2 init-state fully-down on-marked-down shutdown-sessions
+    server db1 ${DB1_PRIVATE_IP}:6379 check
+    server db2 ${DB2_PRIVATE_IP}:6379 check

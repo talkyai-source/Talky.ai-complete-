@@ -105,9 +105,9 @@ async def test_enable_timeout_keeps_controls_closed_and_existing_heartbeat_singl
     monkeypatch.setattr(adapter_registry, "get_adapter", lambda: object())
     registry = SimpleNamespace(try_acquire_ari_ownership_strict=AsyncMock(return_value=True),
                                write_heartbeat_strict=AsyncMock())
-    backend = object.__new__(state_backend.RedisBackedStateBackend)
-    backend._registry, backend._is_owner, backend._strict_ownership = registry, False, False
-    backend._heartbeat_task = None
+    backend = state_backend.RedisBackedStateBackend(registry)
+    backend._is_owner = False
+    assert backend._heartbeat_task is None and not backend.strict_ownership_active
     heartbeat_starts = []
 
     async def owned_heartbeat():

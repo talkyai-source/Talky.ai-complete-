@@ -74,7 +74,9 @@ def _user_key(request: Request) -> str:
     uid = getattr(request.state, "authenticated_user_id", None)
     if uid:
         return f"number-requests-user:{uid}"
-    return f"number-requests-ip:{request.client.host if request.client else 'unknown'}"
+    from app.core.api_security_middleware import resolve_client_ip
+
+    return f"number-requests-ip:{resolve_client_ip(request)}"
 
 
 async def _claim_shared_submission(user_id: str, window: str = "number-request-submission") -> None:
@@ -148,6 +150,8 @@ def _free_disk_bytes(root: str) -> int:
 
 
 async def _refuse_if_disk_low() -> None:
+    if config.object_storage_enabled():
+        return
     floor = config.min_free_disk_bytes()
     if floor <= 0:
         return

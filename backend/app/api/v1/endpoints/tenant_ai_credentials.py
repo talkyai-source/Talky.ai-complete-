@@ -15,6 +15,7 @@ import asyncpg
 from fastapi import APIRouter, Depends, HTTPException, Response
 from pydantic import BaseModel, Field, field_validator
 
+from app.core.cache_generation import changing
 from app.api.v1.dependencies import CurrentUser, get_audit_logger, get_current_user, get_db_pool, require_admin
 from app.api.v1.validation import ResourceUUID
 from app.core.db_utils import acquire_with_tenant
@@ -163,7 +164,7 @@ async def create_credential(
     encrypted = encryption.encrypt(payload.api_key)
     last4 = payload.api_key[-4:] if len(payload.api_key) >= 4 else None
 
-    async with acquire_with_tenant(db_pool, tenant_id) as conn:
+    async with changing(tenant_id), acquire_with_tenant(db_pool, tenant_id) as conn:
         await audit_logger.lock_transaction(conn)
         async with conn.transaction():
             before = await conn.fetchrow(
@@ -218,7 +219,7 @@ async def create_credential(
             )
 
     # After commit: invalidating inside the transaction would let a concurrent
-    # resolve re-cache the old value. Other processes catch up via the TTL.
+    # resolve re-cache the old value. Notify other processes after commit.
     CredentialResolver.invalidate_cache(tenant_id=tenant_id, provider=payload.provider)
     logger.info(
         "tenant_credential_created tenant=%s provider=%s kind=%s",
@@ -290,7 +291,7 @@ async def disable_credential(
     disabled rows."""
     tenant_id = _require_tenant(current_user)
     provider: Optional[str] = None
-    async with acquire_with_tenant(db_pool, tenant_id) as conn:
+    async with changing(tenant_id), acquire_with_tenant(db_pool, tenant_id) as conn:
         await audit_logger.lock_transaction(conn)
         target = await conn.fetchrow(
             """

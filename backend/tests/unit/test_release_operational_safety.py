@@ -532,11 +532,13 @@ def test_backup_and_restore_examples_are_fail_fast_and_isolated():
     for contract in (
         "set -Eeuo pipefail", "refusing to overwrite existing artifact",
         "trap cleanup_partial EXIT", '[[ "$digest" =~ ^[0-9a-f]{64}$ ]]',
+        'docker) restore_cmd=(docker exec -i "$CONTAINER" pg_restore)',
+        'restore_cmd=(pg_restore)',
     ):
         assert contract in backup
     assert (backup.index('python3 "${script_dir}/backup_snapshot.py"')
             < backup.index('test -s "${partial}"')
-            < backup.index('pg_restore --list')
+            < backup.index('"${restore_cmd[@]}" --list < "${partial}"')
             < backup.index('mv -- "${partial}" "${dump}"')
             < backup.index('sha256sum --check --quiet')
             < backup.index("# --- retention"))

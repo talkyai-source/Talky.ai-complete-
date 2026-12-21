@@ -1,0 +1,30 @@
+[global]
+type=global
+endpoint_identifier_order=ip,header
+user_agent=Talky SIP
+
+[${ASTERISK_EDGE_TRANSPORT}]
+type=transport
+protocol=tcp
+bind=${ACTIVE_ASTERISK_IP}:5060
+local_net=${PRIVATE_CIDR}
+
+[blazedigitel-endpoint]
+type=endpoint
+transport=${ASTERISK_EDGE_TRANSPORT}
+context=from-talky-inbound
+disallow=all
+allow=ulaw,alaw
+direct_media=no
+media_address=${ACTIVE_ASTERISK_IP}
+bind_rtp_to_media_address=yes
+outbound_proxy=sip:${EDGE_PRIVATE_VIP}:5060\;transport=tcp\;lr
+aors=platform-aor
+
+[platform-aor]
+type=aor
+outbound_proxy=sip:${EDGE_PRIVATE_VIP}:5060\;transport=tcp\;lr
+qualify_frequency=10
+#include ${SIP_PLATFORM_CONTACT_FILE}
+
+#include pjsip.d/*.conf

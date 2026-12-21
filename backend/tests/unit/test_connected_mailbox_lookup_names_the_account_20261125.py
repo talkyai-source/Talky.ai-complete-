@@ -59,7 +59,12 @@ class FakeConn:
 
     @asynccontextmanager
     async def transaction(self, **_kw):
+        self.remaining_limits = [
+            "SET LOCAL statement_timeout = '15000ms'",
+            "SET LOCAL lock_timeout = '4000ms'",
+        ]
         yield
+        assert not self.remaining_limits
 
     async def close(self):
         return None
@@ -68,6 +73,10 @@ class FakeConn:
         return None
 
     async def execute(self, sql, *args):
+        if self.remaining_limits and sql == self.remaining_limits[0]:
+            assert not args
+            self.remaining_limits.pop(0)
+            return "SET"
         m = re.fullmatch(r"SET LOCAL app\.current_tenant_id = '([^']*)'", sql)
         if m:
             self.tenant = m.group(1)
@@ -100,6 +109,8 @@ class FakeConn:
 
 @pytest.fixture
 def world(monkeypatch):
+    monkeypatch.setenv("PG_STATEMENT_TIMEOUT_MS", "15000")
+    monkeypatch.setenv("PG_LOCK_TIMEOUT_MS", "4000")
     store = Store({"connectors": [{
         "id": CONNECTOR_ID, "tenant_id": T, "type": "email", "provider": "gmail",
         "status": "active", "created_at": "2026-11-01T00:00:00+00:00", "config": None,

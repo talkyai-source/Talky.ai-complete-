@@ -11,6 +11,7 @@ import logging
 from typing import Awaitable, TypeVar
 
 import asyncpg
+from app.core.api_security_middleware import resolve_client_ip
 from fastapi import Depends, Request
 from fastapi.responses import JSONResponse
 
@@ -125,7 +126,7 @@ def user_rate_key(request: Request) -> str:
     user_id = getattr(request.state, "authenticated_user_id", None)
     if user_id:
         return f"support-user:{user_id}"
-    return f"support-ip:{request.client.host if request.client else 'unknown'}"
+    return f"support-ip:{resolve_client_ip(request)}"
 
 
 async def run(awaitable: Awaitable[T]) -> T:

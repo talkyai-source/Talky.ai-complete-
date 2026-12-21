@@ -10,6 +10,7 @@ from starlette.middleware.errors import ServerErrorMiddleware
 
 from app.api.v1.endpoints.auth import limiter
 from app.core.api_security_middleware import APISecurityMiddleware
+from app.core.call_route_owner_gate import StandbyCallRouteGate
 from app.core.config import get_settings
 from app.core.error_handlers import register_error_handlers, unhandled_exception_handler
 from app.core.request_id_middleware import (
@@ -110,6 +111,7 @@ def configure_middleware(app: FastAPI) -> None:
     )
     app.add_middleware(SecurityHeadersMiddleware)
     app.add_middleware(RequestIdMiddleware)
+    app.add_middleware(StandbyCallRouteGate)
 
     app.state.limiter = limiter
     # Standardized error envelope + Retry-After on 429

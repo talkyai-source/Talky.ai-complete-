@@ -1,0 +1,14 @@
+[Unit]
+Description=Verified principal snapshot on the selected PostgreSQL node
+After=network-online.target patroni.service
+OnFailure=talky-notify@%n.service
+
+[Service]
+Type=oneshot
+WorkingDirectory=/opt/talky/backend
+EnvironmentFile=/etc/talky/db-backup.env
+EnvironmentFile=/etc/talky/role.env
+UMask=0077
+# Set host mode after all environment files. Document capture uses the venv.
+ExecStart=/usr/bin/env TALKY_PG_MODE=host PATH=/opt/talky/backend/venv/bin:/usr/local/bin:/usr/bin:/bin /bin/bash /opt/talky/backend/deploy/db-backup.sh
+TimeoutStartSec=2h

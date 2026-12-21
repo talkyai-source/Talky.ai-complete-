@@ -1,0 +1,26 @@
+; PgBouncer: OPTIONAL, and OFF at Level 1. Nothing installs or starts it.
+; At Level 1 the services connect straight to the local HAProxy
+; (127.0.0.1:5432) and PostgreSQL allows max_connections = 300.
+;
+; If it is ever switched on: it runs on the servers with the local HAProxy
+; (app1, app2, sip1, sip2), listens on 127.0.0.1:6432 and forwards to the
+; local HAProxy. Transaction pooling breaks session state, so the nightly
+; cleanup's session lock, the privacy-notice lock, the trunk-status session
+; SET, migrations and the snapshot dump must keep using 127.0.0.1:5432.
+; The user list with SCRAM secrets is ${PGBOUNCER_AUTH_FILE}, written on the server.
+
+[databases]
+* = host=127.0.0.1 port=5432
+
+[pgbouncer]
+listen_addr = 127.0.0.1
+listen_port = 6432
+auth_type = scram-sha-256
+auth_file = ${PGBOUNCER_AUTH_FILE}
+pool_mode = transaction
+max_client_conn = 400
+default_pool_size = 40
+max_db_connections = 60
+; PostgreSQL accepts TLS connections only (hostssl).
+server_tls_sslmode = require
+ignore_startup_parameters = extra_float_digits

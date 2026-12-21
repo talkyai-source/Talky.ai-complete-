@@ -1,0 +1,17 @@
+#!/usr/bin/env bash
+# A deferred pass exits zero but leaves the previous receipt untouched.
+set -euo pipefail
+umask 027
+backend=${TALKY_BACKEND_DIR:-/opt/talky/backend}
+receipt=${SIP_RECONCILE_STAMP_FILE:-/run/talky/asterisk-reconcile.stamp}
+[[ "$receipt" = /* && ! -L "$receipt" ]] || exit 1
+status=0
+output=$(bash "$backend/deploy/asterisk-reconcile-on-drift.sh") || status=$?
+[[ -z "$output" ]] || printf '%s\n' "$output"
+((status == 0)) || exit "$status"
+case "$output" in
+    ''|*$'\n'applied\ \(*|applied\ \(*) ;;
+    *) exit 0 ;;
+esac
+(umask 022; mkdir -p -- "$(dirname "$receipt")")
+touch "$receipt"

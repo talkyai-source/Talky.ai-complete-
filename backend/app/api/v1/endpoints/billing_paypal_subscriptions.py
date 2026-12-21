@@ -12,6 +12,7 @@ from __future__ import annotations
 import logging
 from uuid import UUID
 
+from app.core.api_security_middleware import resolve_client_ip
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from pydantic import BaseModel, ConfigDict
 
@@ -99,7 +100,7 @@ async def create_paypal_plan_checkout(
                 "request_id": str(body.request_id),
                 "price_option_id": str(body.price_option_id),
             },
-            ip_address=request.client.host if request.client else None,
+            ip_address=resolve_client_ip(request) if request.client else None,
             user_agent=request.headers.get("user-agent"),
         )
 

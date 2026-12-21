@@ -5,6 +5,13 @@
 # talky-api and the workers (systemd/talky-deps.conf), so after a reboot or a
 # database restart the Python services start against a ready database instead
 # of racing it. Exits non-zero after WAIT_SECONDS so systemd retries later.
+case "${TALKY_DEPS_MODE:-docker}" in
+    network)
+        exec "${TALKY_BACKEND_PYTHON:-/opt/talky/backend/venv/bin/python}" -I "$(dirname "$0")/wait-for-deps-net"
+        ;;
+    docker) ;;
+    *) echo "unsupported TALKY_DEPS_MODE" >&2; exit 1 ;;
+esac
 WAIT_SECONDS="${WAIT_SECONDS:-180}"
 deadline=$(( $(date +%s) + WAIT_SECONDS ))
 while :; do

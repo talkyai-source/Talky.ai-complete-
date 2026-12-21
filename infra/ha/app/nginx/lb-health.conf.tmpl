@@ -1,0 +1,43 @@
+# Rendered for ${NODE_NAME}; included by api.app-role.conf.
+# Health listener for the app load balancer, on this server's private address.
+# It answers /health from the local dashboard process, and 503 while the drain
+# file exists, so a deploy can take this server out of rotation by creating
+# that file and bring it back by removing it (no reload). It takes no PROXY
+# protocol and does not depend on how the load balancer's own check behaves
+# with PROXY protocol on the API ports. This server itself may call it too,
+# so a deploy step can read what the load balancer reads.
+server {
+    listen ${NODE_PRIVATE_IP}:${APP_LB_HEALTH_PORT};
+    server_name _;
+    access_log off;
+    allow ${LB_SOURCE_CIDR};
+    allow ${NODE_PRIVATE_IP};
+    deny all;
+
+    location = /health {
+        if (-f ${APP_LB_DRAIN_FILE}) {
+            return 503;
+        }
+        auth_request /_talky_proxy_ready;
+        error_page 500 502 504 =503 /_talky_unavailable;
+        proxy_pass http://127.0.0.1:8001;
+    }
+
+    location = /_talky_proxy_ready {
+        internal;
+        proxy_pass_request_body off;
+        proxy_set_header Content-Length "";
+        proxy_connect_timeout 1s;
+        proxy_read_timeout 1s;
+        proxy_pass http://127.0.0.1:${APP_CALL_OWNER_PORT};
+    }
+
+    location = /_talky_unavailable {
+        internal;
+        return 503;
+    }
+
+    location / {
+        return 404;
+    }
+}

@@ -15,6 +15,7 @@
 
 #include <arpa/inet.h>
 #include <netinet/in.h>
+#include <poll.h>
 #include <sys/socket.h>
 #include <unistd.h>
 
@@ -129,6 +130,56 @@ void test_non_echo_receive_path_becomes_active_on_first_valid_rtp() {
     check(session.snapshot().packets_in == 1, "active_rx_first_packet_counted");
     session.stop("test_done");
     close(tx);
+}
+
+void test_first_tts_frame_source() {
+    const char* original = std::getenv("TALKY_MULTI_SERVER");
+    const bool was_set = original != nullptr;
+    const std::string saved = was_set ? original : "";
+    const auto exercise = [](const char* mode, bool paired) {
+        if (mode) {
+            check(setenv("TALKY_MULTI_SERVER", mode, 1) == 0, "configure_paired_mode");
+        } else {
+            check(unsetenv("TALKY_MULTI_SERVER") == 0, "clear_paired_mode");
+        }
+        const auto cfg = base_config("first-tts", 25421, 25422);
+        const int pbx = make_udp_bound(cfg.remote_port);
+        check(pbx >= 0, "bind_pbx_peer");
+        if (pbx < 0) {
+            return;
+        }
+        RtpSession session(cfg);
+        std::string error;
+        const bool started = session.start(error);
+        check(started, "start_first_tts");
+        if (started) {
+            std::size_t queued = 0;
+            check(session.enqueue_tts_ulaw(std::vector<uint8_t>(160, 0x33), false, queued, error, "first", 0)
+                      && queued == 1, "queue_first_tts");
+            pollfd wait_for_audio{pbx, POLLIN, 0};
+            sockaddr_in source{};
+            socklen_t size = sizeof(source);
+            uint8_t packet[256]{};
+            const auto received = poll(&wait_for_audio, 1, 2000) == 1
+                ? recvfrom(pbx, packet, sizeof(packet), MSG_DONTWAIT, reinterpret_cast<sockaddr*>(&source), &size)
+                : -1;
+            check(received == 172 && packet[12] == 0x33, "first_tts_payload");
+            check(received > 0 && source.sin_addr.s_addr == htonl(INADDR_LOOPBACK)
+                      && ((ntohs(source.sin_port) == cfg.listen_port) == paired),
+                  paired ? "paired_tts_advertised_source" : "single_tts_separate_source");
+            session.stop("test_done");
+        }
+        close(pbx);
+    };
+    exercise(nullptr, false);
+    exercise("true", true);
+    exercise(" ON ", true);
+    exercise("false", false);
+    if (was_set) {
+        setenv("TALKY_MULTI_SERVER", saved.c_str(), 1);
+    } else {
+        unsetenv("TALKY_MULTI_SERVER");
+    }
 }
 
 void test_exact_rtp_source_rejects_rogue_first_packet() {
@@ -1572,6 +1623,7 @@ int main() {
     set_valid_gateway_security_environment();
     test_gateway_security_configuration();
     test_non_echo_receive_path_becomes_active_on_first_valid_rtp();
+    test_first_tts_frame_source();
     test_exact_rtp_source_rejects_rogue_first_packet();
     test_failure_state_is_not_overwritten_by_stopped();
     test_session_start_digest_is_idempotent_and_conflict_safe();
