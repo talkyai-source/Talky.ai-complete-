@@ -2,6 +2,55 @@
 
 The integration is off by default. It supports a single product with stand-alone lifetime licenses, a versioned monthly allowance and finite limits. Confirm the listing and terms with the marketplace before enabling it. Choose automatic activation or one-time codes for the agreed product. Subscription renewals and linked add-ons require separate approval and implementation. No commercial terms are seeded.
 
+## The two switches
+
+Both are off by default. The API reads them at startup, so restart it after a change.
+
+| Setting | What it controls |
+|---|---|
+| `APPSUMO_ENABLED` | The connection to AppSumo: signed messages, refunds, tier changes, sign-out and the staff view. Keep it on while any license is in use. |
+| `APPSUMO_INTAKE_ENABLED` | New activations only: the redemption link, the callback, code entry and the final confirmation. It has an effect only while `APPSUMO_ENABLED` is on. |
+
+| `APPSUMO_ENABLED` | `APPSUMO_INTAKE_ENABLED` | Result |
+|---|---|---|
+| off | off or on | Nobody can activate. Refund messages are not received. Existing buyers still see their plan and minutes. |
+| on | off | Nobody can activate. Refunds, tier changes, staff search and existing buyers work. |
+| on | on | New activations are open. |
+
+### Open new activations
+
+1. Finish the release, runtime access and partner checks below on a test environment.
+2. Set `APPSUMO_ENABLED=true`, leave `APPSUMO_INTAKE_ENABLED=false`, and restart the API. Confirm that a signed partner test message is accepted and that `/appsumo` says new activations are paused.
+3. Set `APPSUMO_INTAKE_ENABLED=true` and restart the API. Confirm that `/appsumo` shows the steps and the published tiers, then complete one approved test activation.
+
+### Stop new activations
+
+1. Pause the listing in AppSumo first, so nobody buys a deal they cannot activate.
+2. Set `APPSUMO_INTAKE_ENABLED=false` and restart the API. **Leave `APPSUMO_ENABLED=true`.** Turning it off also stops refund messages.
+3. Confirm that `/appsumo` says new activations are paused. Confirm that one active buyer still sees the plan in Billing.
+
+A paid but unused purchase stays valid. The page tells the buyer so. Reopen activations for these buyers or arrange a refund through AppSumo. Compare the partner snapshot below to find them: they are the active licenses that no workspace has claimed. An activation that was open in a browser when the switch changed is refused, and nothing is granted.
+
+## Find a license for a buyer
+
+Platform administrators open **Payments** in the admin panel, then **AppSumo licenses** and **Review workspace**. Enter the full license key or code under **Find by license key or code**. The search needs an exact match. It shows the tier, the state, a refund or a replacement after a tier change, and the linked workspace. **Open license record** shows the history, limits and minutes.
+
+Every search is recorded in the audit log with the staff account, the time, whether something was found and the workspace. The key is not stored there, only a short digest of it. If the record cannot be written, the search fails and shows nothing. Never ask a buyer to put a key or code in a public ticket.
+
+## When an AppSumo message fails
+
+The health check raises the alert `appsumo_events` in two cases while `APPSUMO_ENABLED` is on:
+
+- **A signed message was not applied.** It stays listed for seven days, or until the same message succeeds.
+- **Three or more messages had a wrong signature within a day.** Either the signing key does not match, or somebody else is sending messages.
+
+1. Look at the API log for the time of the alert. It names the reason without keys or buyer details.
+2. For a failed message, repair the cause first. A plan name or tier that is not in the published offer is the usual one. Then ask AppSumo to send the message again and confirm the alert clears.
+3. For wrong signatures, compare the signing key in the partner portal with the server setting. Do not switch the check off.
+4. If a refund was missed, compare the partner snapshot below. Do not change a license by hand.
+
+Before opening the offer, name one person who receives this alert and one replacement. Prove that the alert reaches them with a test message that fails on purpose.
+
 ## Prepare a release
 
 1. Rehearse a restore and apply the current Alembic migrations on an isolated database. Check the migration owner, service privileges, forced row policies and the empty initial catalog. The service uses the repository's existing transaction-local tenant and service scopes.
@@ -130,7 +179,7 @@ This rehearsal simulates Redis, mail and voice, and the database owner performs 
 
 ## Rehearse one-time codes privately
 
-Use this option only when the marketplace agrees to code redemption and its refund process. Keep both switches off by default. Automatic activation uses `APPSUMO_ENABLED` alone. Code mode needs both `APPSUMO_ENABLED=true` and `APPSUMO_CODE_REDEMPTION_ENABLED=true`, an exact `APPSUMO_PRODUCT_ID`, and the published catalog. In code mode, partner sign-in and webhook activation are disabled. Choose the route before distributing anything. Changing modes with outstanding licenses or refunds needs a separate reconciliation plan.
+Use this option only when the marketplace agrees to code redemption and its refund process. Keep every switch off by default. Automatic activation needs `APPSUMO_ENABLED` and `APPSUMO_INTAKE_ENABLED`. Code mode also needs `APPSUMO_CODE_REDEMPTION_ENABLED=true`, an exact `APPSUMO_PRODUCT_ID`, and the published catalog. In code mode, partner sign-in and webhook activation are disabled. Choose the route before distributing anything. Changing modes with outstanding licenses or refunds needs a separate reconciliation plan.
 
 Use a private directory outside every checkout. Limit access to the operator, keep the folder off shared drives, and encrypt storage and transfers. On Unix require a private directory and a file accessible only by its owner. On Windows review the inherited permissions before generation. Never paste codes into a terminal command, issue, URL, screenshot or support reply. Store the unmodified original and its digest separately. Each unquoted ASCII row uses the header `product_id,version,code`. A file contains 1 to 5,000 unique codes for one product and one effective offer version.
 
@@ -141,7 +190,7 @@ python -m scripts.appsumo_codes generate "$BATCH_FILE" --product "$APPSUMO_PRODU
 python -m scripts.appsumo_codes validate "$BATCH_FILE"
 ```
 
-Compare the product, exact catalog limits, number of codes, file digest and intended database with the approved record. Provide the operator database URL privately. Import requires the code switch. Only the scoped references are stored in the database. Importing a batch grants no tenant minutes.
+Compare the product, exact catalog limits, number of codes, file digest and intended database with the approved record. Provide the operator database URL privately. Import requires `APPSUMO_CODE_REDEMPTION_ENABLED`. Only the scoped references are stored in the database. Importing a batch grants no tenant minutes.
 
 ```sh
 python -m scripts.appsumo_codes import "$BATCH_FILE" --approve "$REVIEWED_SHA256"
@@ -171,7 +220,7 @@ Check both stores, independent workspaces, mixed call lengths and interrupted at
 
 ## Connect the partner in a test environment for automatic activation
 
-Configure the existing HTTPS frontend and API origins first. Include the frontend in the exact allowed origins. Use the same trusted site for browser cookies. Set the product ID, webhook signing material and OIDC client credentials using the deployment's secret manager. Check reverse-proxy and telemetry redaction for callback query strings, browser cookies and webhook signatures before testing. Enable `APPSUMO_ENABLED` only in the intended environment.
+Configure the existing HTTPS frontend and API origins first. Include the frontend in the exact allowed origins. Use the same trusted site for browser cookies. Set the product ID, webhook signing material and OIDC client credentials using the deployment's secret manager. Check reverse-proxy and telemetry redaction for callback query strings, browser cookies and webhook signatures before testing. Enable `APPSUMO_ENABLED` and `APPSUMO_INTAKE_ENABLED` only in the intended environment.
 
 | Partner setting | Path on the HTTPS API origin |
 |---|---|
@@ -244,7 +293,7 @@ The command uses a read-only, repeatable-read transaction. Exit 0 means the snap
 
 ## If verification fails
 
-Keep the listing unavailable for new purchases. Keep authenticated deactivation processing available for existing buyers where safe. Preserve the database history and the approved snapshot. Review unexpected events with the partner and reconcile any missed deliveries before resuming. Never issue credits, transfer a workspace, change a stored tier or replay a payment solely from a discrepancy report. Use a reviewed forward migration for database repairs.
+Pause the listing in AppSumo and set `APPSUMO_INTAKE_ENABLED=false`. Leave `APPSUMO_ENABLED=true`, so refunds are still processed. After the first license is linked, never return to a version without migration 0111: it would let a buyer whose license was withdrawn use paused minutes. Preserve the database history and the approved snapshot. Review unexpected events with the partner and reconcile any missed deliveries before resuming. Never issue credits, transfer a workspace, change a stored tier or replay a payment solely from a discrepancy report. Use a reviewed forward migration for database repairs.
 
 ## Cost checks and monitoring
 
