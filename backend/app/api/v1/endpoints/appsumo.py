@@ -12,7 +12,7 @@ from fastapi.responses import RedirectResponse
 from pydantic import BaseModel, ConfigDict, Field, SecretStr
 
 from app.api.v1.appsumo_responses import (
-    AppSumoClaimResult, AppSumoCodeReview, AppSumoReceipt, AppSumoResumeResult, AppSumoSignedOut, BuyerResponse,
+    AppSumoClaimResult, AppSumoCodeReview, AppSumoOffer, AppSumoReceipt, AppSumoResumeResult, AppSumoSignedOut, BuyerResponse,
 )
 from app.api.v1.dependencies import CurrentUser, get_db_pool
 from app.api.v1.endpoints.auth._shared import limiter
@@ -20,7 +20,7 @@ from app.core.config import Settings, get_settings
 from app.core.container import get_container
 from app.core.db_utils import acquire_with_tenant
 from app.core.security.rbac import Permission, require_permission
-from app.domain.services.appsumo import codes, oidc, webhook
+from app.domain.services.appsumo import codes, delivery_health, oidc, webhook
 from app.domain.services.appsumo.account import account_view, fresh_session
 from app.domain.services.appsumo.catalog import UnmappedPlan
 from app.domain.services.appsumo.licenses import (
@@ -46,6 +46,17 @@ def partner_settings(request: Request, settings: Settings = Depends(get_settings
     return settings
 
 
+def workspace_settings(request: Request, settings: Settings = Depends(get_settings)) -> Settings:
+    """A saved license and purchased minutes stay usable without any partner connection."""
+    if request.url.scheme != "https":
+        raise HTTPException(403, "A secure connection is required.", headers=_NO_STORE)
+    return settings
+
+
+def _intake_open(settings: Settings) -> bool:
+    return settings.appsumo_enabled and settings.appsumo_intake_enabled
+
+
 async def _body(request: Request) -> bytes:
     raw = bytearray()
     async for block in request.stream():
@@ -55,37 +66,51 @@ async def _body(request: Request) -> bytes:
     return bytes(raw)
 
 
+def _delivery_store():
+    try:
+        return get_container().redis
+    except Exception:
+        return None
+
+
 @router.post("/billing/appsumo/webhooks", response_model=AppSumoReceipt)
 async def receive_event(request: Request, settings: Settings = Depends(partner_settings), pool=Depends(get_db_pool)):
     """Verify the exact delivery, then acknowledge only after the database transaction commits."""
     if settings.appsumo_code_redemption_enabled:
         raise HTTPException(404, "Not found.", headers=_NO_STORE)
+    signed = request.headers.getlist("x-appsumo-timestamp"), request.headers.getlist("x-appsumo-signature")
+    marks = []
     try:
         async with asyncio.timeout(8):
             raw = await _body(request)
-            webhook.authenticate(
-                raw, request.headers.getlist("x-appsumo-timestamp"), request.headers.getlist("x-appsumo-signature"),
-                settings.appsumo_private_key.get_secret_value(),
-            )
+            webhook.authenticate(raw, *signed, settings.appsumo_private_key.get_secret_value())
+            marks.append(delivery_health.body_mark(raw))
             delivery = webhook.parse_delivery(raw, settings.appsumo_product_id)
             if delivery.change is not None:
+                marks.append(delivery.change.receipt())
                 async with acquire_with_tenant(pool, None, timeout=3) as conn:
                     result = await apply_change(conn, delivery.change)
                 logger.info("AppSumo event=%s result=%s", delivery.event, result)
     except HTTPException:
         raise
     except webhook.BadSignature:
+        if webhook.looks_signed(*signed):
+            await delivery_health.note_refused(_delivery_store())
         raise HTTPException(401, "Event authentication failed.", headers=_NO_STORE) from None
     except (UnmappedPlan, DealError) as exc:
         reason = "unmapped_plan" if isinstance(exc, UnmappedPlan) else str(exc)
         logger.warning("AppSumo event not applied reason=%s", reason)
+        await delivery_health.note_failed(_delivery_store(), marks[-1])
         if reason in {"invalid_payload", "invalid_reference", "invalid_change", "wrong_product"}:
             raise HTTPException(400, "Invalid license event.", headers=_NO_STORE) from None
         raise HTTPException(503, "The event needs reconciliation.", headers=_NO_STORE) from None
     except Exception as exc:
         # Neither provider messages nor SQL parameters belong in logs or error responses.
         logger.error("AppSumo event transaction failed error_type=%s", type(exc).__name__)
+        if marks:
+            await delivery_health.note_failed(_delivery_store(), marks[-1])
         raise HTTPException(503, "The license service is unavailable.", headers=_NO_STORE) from None
+    await delivery_health.note_applied(_delivery_store(), marks)
     return {"success": True, "event": delivery.event}
 
 
@@ -188,8 +213,32 @@ def _redirect(url: str) -> RedirectResponse:
     return RedirectResponse(url, status_code=303, headers=_NO_STORE)
 
 
+def _closed(client: oidc.Client) -> RedirectResponse:
+    """The purchase stays recorded. The buyer can start again once activations reopen."""
+    response = _redirect(client.destination + "?result=closed")
+    _expire(response, oidc.SESSION)
+    return response
+
+
 def _expire(response: Response, name: str) -> None:
     response.delete_cookie(name, path="/", secure=True, httponly=True, samesite="lax")
+
+
+@router.get("/auth/appsumo/offer", response_model=AppSumoOffer)
+@limiter.limit("60/minute")
+async def current_offer(request: Request, response: Response, settings: Settings = Depends(get_settings),
+                        pool=Depends(get_db_pool)):
+    """Approved public terms and whether new activations are open. No buyer or license data."""
+    response.headers.update(_NO_STORE)
+    if not _intake_open(settings):
+        return {"open": False, "code_redemption": False, "tiers": []}
+    try:
+        async with asyncio.timeout(5), acquire_with_tenant(pool, None, timeout=2) as conn:
+            tiers = await conn.fetch("SELECT * FROM public.appsumo_current_offers()")
+    except Exception as exc:
+        raise _safe_error(exc) from None
+    return {"open": True, "code_redemption": settings.appsumo_code_redemption_enabled,
+            "tiers": [dict(tier) for tier in tiers]}
 
 
 @router.get("/auth/appsumo/redeem", status_code=303, response_class=RedirectResponse)
@@ -197,6 +246,8 @@ def _expire(response: Response, name: str) -> None:
 async def redeem(request: Request, settings: Settings = Depends(partner_settings), pool=Depends(get_db_pool)):
     """Start a short-lived AppSumo authorization. No caller-supplied return URL is accepted."""
     client = _client(settings)
+    if not _intake_open(settings):
+        return _closed(client)
     try:
         issuer = _single(request, "iss")
         ticket = _single(request, "appsumo_redemption")
@@ -219,6 +270,8 @@ async def redeem(request: Request, settings: Settings = Depends(partner_settings
 async def callback(request: Request, settings: Settings = Depends(partner_settings), pool=Depends(get_db_pool)):
     """Validate the response and set a private confirmation ticket. Never auto-link by email."""
     client = _client(settings)
+    if not _intake_open(settings):
+        return _closed(client)
     try:
         issuer = _single(request, "iss")
         state = _single(request, "state")
@@ -317,6 +370,8 @@ async def review_code(body: CodeSubmission, request: Request, response: Response
     if not settings.appsumo_code_redemption_enabled:
         raise HTTPException(404, "Not found.", headers=_NO_STORE)
     try:
+        if not _intake_open(settings):
+            raise DealError("activation_closed")
         tenant, uid, session = _viewer(request, user)
         if body.tenant_id != tenant:
             raise DealError("workspace_changed")
@@ -339,16 +394,17 @@ async def license_overview(request: Request, response: Response, user: CurrentUs
                            settings: Settings = Depends(get_settings), pool=Depends(get_db_pool)):
     """Show terms and the current allowance for the authenticated workspace only."""
     response.headers.update(_NO_STORE)
-    if not settings.appsumo_enabled:
-        return {"enabled": False}
     try:
         tenant_id, user_id, session_id = _viewer(request, user)
         admin = user.role == "tenant_admin"
-        ticket = _pending_ticket(request, settings, tenant_id, user_id, session_id) if admin else None
+        ticket = (_pending_ticket(request, settings, tenant_id, user_id, session_id)
+                  if admin and settings.appsumo_enabled else None)
         async with acquire_with_tenant(pool, None) as conn:
             view = await account_view(conn, tenant_id, ticket=ticket)
             recent = admin and await fresh_session(conn, session_id, user_id)
-        return {"enabled": True, "owner": admin, "recent_sign_in": recent,
+        if not settings.appsumo_enabled and view["status"] == "none" and not view["prepaid_resumed"]:
+            return {"enabled": False}
+        return {"enabled": True, "owner": admin, "recent_sign_in": recent, "intake_open": _intake_open(settings),
                 "code_redemption": settings.appsumo_code_redemption_enabled, **view}
     except Exception as exc:
         raise _safe_error(exc) from None
@@ -356,6 +412,8 @@ async def license_overview(request: Request, response: Response, user: CurrentUs
 
 async def _confirm(request, response, user, pool, body, settings):
     try:
+        if isinstance(body, LicenseConfirmation) and not _intake_open(settings):
+            raise DealError("activation_closed")
         tenant_id, user_id, session_id = _viewer(request, user)
         if body.tenant_id != tenant_id:
             raise DealError("workspace_changed")
@@ -396,6 +454,6 @@ async def confirm_license(body: LicenseConfirmation, request: Request, response:
 @limiter.limit("10/minute")
 async def confirm_prepaid(body: WorkspaceConfirmation, request: Request, response: Response,
                           user: CurrentUser = Depends(change_billing), pool=Depends(get_db_pool),
-                          settings: Settings = Depends(partner_settings)):
+                          settings: Settings = Depends(workspace_settings)):
     """Opt into using purchased minutes after a refund. Blocked jobs stay blocked."""
     return await _confirm(request, response, user, pool, body, settings)

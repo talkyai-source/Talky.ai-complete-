@@ -248,7 +248,8 @@ def _stage_environment(dsn, signing_secret, folder):
         "DATABASE_URL": dsn, "TEST_DATABASE_URL": dsn, "TEST_BUYER_DATABASE_URL": dsn, "MIGRATION_DATABASE_URL": dsn,
         "CORS_ORIGINS": json.dumps([FRONTEND]), "FRONTEND_URL": FRONTEND, "API_BASE_URL": API,
         "SESSION_COOKIE_SECURE": "true", "AUTH_COOKIE_SAMESITE": "lax", "AUTH_TURNSTILE_REQUIRED": "false",
-        "APPSUMO_ENABLED": "true", "APPSUMO_CODE_REDEMPTION_ENABLED": "true", "APPSUMO_PRODUCT_ID": "39",
+        "APPSUMO_ENABLED": "true", "APPSUMO_INTAKE_ENABLED": "true",
+        "APPSUMO_CODE_REDEMPTION_ENABLED": "true", "APPSUMO_PRODUCT_ID": "39",
         "CAMPAIGN_KNOWLEDGE_ENABLED": "true", "CONTACT_PERMISSION_REQUIRED": "true",
         "PG_ADAPTER_REUSE_CONNECTIONS": "false",
     }

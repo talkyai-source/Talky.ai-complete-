@@ -26,10 +26,14 @@ class BadSignature(DealError):
         super().__init__("invalid_signature")
 
 
+def looks_signed(timestamps: list[str], signatures: list[str]) -> bool:
+    return (len(timestamps) == 1 and len(signatures) == 1
+            and bool(re.fullmatch(r"[0-9]{13}", timestamps[0]))
+            and bool(re.fullmatch(r"[0-9a-f]{64}", signatures[0])))
+
+
 def authenticate(raw: bytes, timestamps: list[str], signatures: list[str], signing_material: str) -> None:
-    if (not signing_material.strip() or len(timestamps) != 1 or len(signatures) != 1
-            or not re.fullmatch(r"[0-9]{13}", timestamps[0])
-            or not re.fullmatch(r"[0-9a-f]{64}", signatures[0])):
+    if not signing_material.strip() or not looks_signed(timestamps, signatures):
         raise BadSignature()
     stamp = timestamps[0]
     expected = hmac.digest(signing_material.encode("utf-8"), stamp.encode("ascii") + raw, "sha256").hex()

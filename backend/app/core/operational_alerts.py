@@ -106,6 +106,13 @@ _SENTENCES = {
     "session_failures": lambda status, ev: (
         "The failure rate for finished calls reached the configured daily limit."
         if status == "alert" else "The call failure rate could not be checked."),
+    "appsumo_events": lambda status, ev: (
+        (f"{_n(ev, 0)} AppSumo license {_plural(_n(ev, 0), 'message was', 'messages were')} not applied. "
+         "A refund, tier change or activation may be waiting. " if _n(ev, 0) != "0" else "")
+        + ("AppSumo messages are being refused because their signature does not match. Check the signing key. "
+           if "signature" in (ev or "").split("+")[1:] else "")
+        + "See the AppSumo guide for the next steps."
+        if status == "alert" else "The AppSumo license messages could not be checked."),
     "call_usage": lambda status, ev: (
         "Recorded call time reached the configured daily limit."
         if status == "alert" else "Recorded call time could not be checked."),
@@ -152,7 +159,7 @@ def _valid_detail(detail):
             return False
         if status not in {"alert", "unavailable", "unconfigured", "stale"}:
             return False
-        if evidence and (status != "alert" or name not in {"trunks", "payments", "card_payments", "recordings", "units"}):
+        if evidence and (status != "alert" or name not in {"trunks", "payments", "card_payments", "recordings", "units", "appsumo_events"}):
             return False
         seen.add(name)
     return True

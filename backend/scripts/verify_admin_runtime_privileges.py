@@ -122,6 +122,7 @@ APPSUMO_FUNCTIONS = (
     "public.appsumo_record_signout(bytea,bytea,bigint)",
     "public.appsumo_lock_claim(bytea)", "public.appsumo_take_claim(bytea)",
     "public.appsumo_offer_at(text,integer,timestamp with time zone)", "public.appsumo_read_terms(text)",
+    "public.appsumo_current_offers()", "public.appsumo_find_license(bytea)",
     "public.appsumo_lock_reference(bytea)", "public.appsumo_seen(bytea)",
     "public.appsumo_register(text,text,timestamp with time zone,bigint,bytea)",
     "public.appsumo_transition(uuid,uuid,bytea,bytea,text,text,text,bigint)",

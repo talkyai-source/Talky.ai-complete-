@@ -29,6 +29,7 @@ MESSAGES = {
     "account_unavailable": "This workspace cannot change plans right now. Contact support.",
     "plan_conflict": "This workspace already has a plan or a purchase in progress. Contact support before switching.",
     "already_bound": "This license has already been linked. Sign in to the original workspace or contact support.",
+    "activation_closed": "New activations are paused. Your purchase stays valid and you can activate it when they reopen.",
     "invalid_code": "Check the code or contact support if it has already been used.",
     "inactive_license": "This license is no longer active. Check its status in AppSumo.",
     "invalid_ticket": "Your confirmation has expired. Return to AppSumo and select Redeem again.",

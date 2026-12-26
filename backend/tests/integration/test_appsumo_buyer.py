@@ -85,7 +85,7 @@ async def buyers(monkeypatch, tmp_path):
     for field, value in {
         "ENVIRONMENT": "test", "CORS_ORIGINS": json.dumps([FRONTEND]), "FRONTEND_URL": FRONTEND,
         "API_BASE_URL": API, "SESSION_COOKIE_SECURE": "true", "AUTH_COOKIE_SAMESITE": "lax",
-        "APPSUMO_ENABLED": "true", "APPSUMO_PRODUCT_ID": "39", "APPSUMO_PRIVATE_KEY": material,
+        "APPSUMO_ENABLED": "true", "APPSUMO_INTAKE_ENABLED": "true", "APPSUMO_PRODUCT_ID": "39", "APPSUMO_PRIVATE_KEY": material,
         "APPSUMO_CLIENT_ID": "example", "APPSUMO_CLIENT_SECRET": secrets.token_urlsafe(32),
         "AUTH_TURNSTILE_REQUIRED": "false", "CAMPAIGN_KNOWLEDGE_ENABLED": "true",
         "PG_ADAPTER_REUSE_CONNECTIONS": "false",

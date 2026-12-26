@@ -411,6 +411,11 @@ def _catalog_routines():
              ORDER BY d.effective_from DESC LIMIT 1;""",
     )
     _routine(
+        "appsumo_current_offers()", "SETOF public.appsumo_tiers",
+        """RETURN QUERY SELECT DISTINCT ON (d.tier) d.* FROM public.appsumo_tiers d
+             WHERE d.effective_from<=now() ORDER BY d.tier,d.effective_from DESC,d.version;""",
+    )
+    _routine(
         "appsumo_publish(text,text,integer,timestamptz,integer,integer,integer,integer,integer,boolean)",
         "boolean",
         """
@@ -578,6 +583,20 @@ def _review_routines():
              FROM public.appsumo_events e JOIN public.appsumo_licenses l ON l.id=e.license_id
             WHERE l.tenant_id=$1
             ORDER BY e.recorded_at DESC,e.receipt DESC LIMIT $2 OFFSET $3;""",
+    )
+    _routine(
+        "appsumo_find_license(bytea)",
+        """TABLE(state text,replaced boolean,refunded boolean,tier integer,partner_plan_name varchar,
+                 purchased_at timestamptz,tenant_id uuid,workspace varchar)""",
+        """RETURN QUERY SELECT l.state,r.retired_at IS NOT NULL,
+                  EXISTS (SELECT 1 FROM public.appsumo_events e WHERE e.license_id=l.id
+                          AND e.result='applied' AND e.refund),
+                  d.tier,d.partner_plan_name,l.purchased_at,l.tenant_id,t.business_name
+             FROM public.appsumo_license_refs r
+             JOIN public.appsumo_licenses l ON l.id=r.license_id
+             JOIN public.appsumo_tiers d ON d.version=l.version
+             LEFT JOIN public.tenants t ON t.id=l.tenant_id
+            WHERE r.fingerprint=$1;""",
     )
     _routine(
         "appsumo_compare(bytea[])",

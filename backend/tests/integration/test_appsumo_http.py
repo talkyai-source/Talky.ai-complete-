@@ -47,7 +47,7 @@ async def shop(deal, monkeypatch):
     app.include_router(routes.router, prefix="/api/v1")
     signing_material = secrets.token_urlsafe(32)
     settings = Settings(
-        _env_file=None, appsumo_enabled=True, appsumo_product_id=39, frontend_url=FRONTEND,
+        _env_file=None, appsumo_enabled=True, appsumo_intake_enabled=True, appsumo_product_id=39, frontend_url=FRONTEND,
         api_base_url=API, appsumo_private_key=SecretStr(signing_material), appsumo_client_id="example",
         appsumo_client_secret=SecretStr(secrets.token_urlsafe(32)),
     )

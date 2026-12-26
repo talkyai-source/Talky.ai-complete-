@@ -32,8 +32,7 @@ class AppSumoDisabled(BaseModel):
     enabled: Literal[False]
 
 
-class AppSumoTier(BaseModel):
-    version: str
+class AppSumoTerms(BaseModel):
     partner_plan_name: str
     tier: PositiveInt
     minutes: PositiveInt
@@ -42,6 +41,18 @@ class AppSumoTier(BaseModel):
     campaigns: PositiveInt
     concurrent_calls: PositiveInt
     allow_topups: bool
+
+
+class AppSumoOffer(BaseModel):
+    """Public. Approved terms only, and none while new activations are closed."""
+
+    open: bool
+    code_redemption: bool
+    tiers: list[AppSumoTerms]
+
+
+class AppSumoTier(AppSumoTerms):
+    version: str
 
 
 class AppSumoGrant(AppSumoTier):
@@ -72,6 +83,8 @@ class AppSumoAccount(BaseModel):
 
 class AppSumoBuyer(AppSumoAccount):
     code_redemption: bool
+    intake_open: bool
+    prepaid_resumed: bool
     owner: bool
     recent_sign_in: bool
     pending: AppSumoPreview | None
@@ -132,5 +145,22 @@ class AppSumoReview(AppSumoAccount):
     costs: AppSumoCosts | None
 
 
+class AppSumoMatch(BaseModel):
+    state: Literal["inactive", "active", "deactivated"]
+    replaced: bool
+    refunded: bool
+    tier: PositiveInt
+    partner_plan_name: str
+    purchased_at: AwareDatetime
+    tenant_id: UUID | None
+    workspace: str | None
+
+
+class AppSumoSearch(BaseModel):
+    enabled: Literal[True]
+    match: AppSumoMatch | None
+
+
 BuyerResponse = Annotated[AppSumoDisabled | AppSumoBuyer, Field(discriminator="enabled")]
 ReviewResponse = Annotated[AppSumoDisabled | AppSumoReview, Field(discriminator="enabled")]
+LookupResponse = Annotated[AppSumoDisabled | AppSumoSearch, Field(discriminator="enabled")]

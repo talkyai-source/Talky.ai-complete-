@@ -48,6 +48,7 @@ import pytest
 
 # Pre-authentication flows: the user is creating their session.
 _AUTH_FLOWS = {
+    "GET /api/v1/auth/appsumo/offer": "Approved tier limits and whether activations are open, with no buyer or tenant data",
     "GET /api/v1/auth/appsumo/redeem": "Starts a one-time sign-in challenge, with no workspace access",
     "GET /api/v1/auth/appsumo/callback": "Browser state and partner proof create a ticket only, never an account grant",
     "POST /api/v1/auth/appsumo/logout": "A signed subject event invalidates only outstanding partner confirmations",
@@ -298,6 +299,7 @@ def test_appsumo_public_entry_points_do_not_authorize_a_workspace_or_staff_opera
     from app.main import app
 
     entry_points = {
+        "GET /api/v1/auth/appsumo/offer": appsumo.current_offer,
         "GET /api/v1/auth/appsumo/redeem": appsumo.redeem,
         "GET /api/v1/auth/appsumo/callback": appsumo.callback,
         "POST /api/v1/auth/appsumo/logout": appsumo.partner_logout,
@@ -309,6 +311,13 @@ def test_appsumo_public_entry_points_do_not_authorize_a_workspace_or_staff_opera
         "POST /api/v1/billing/appsumo/claim": appsumo.change_billing,
         "POST /api/v1/billing/appsumo/resume": appsumo.change_billing,
         "GET /api/v1/admin/billing/appsumo/{tenant_id}": require_platform_admin,
+        "POST /api/v1/admin/billing/appsumo/lookup": require_platform_admin,
+    }
+    # Partner input needs the full connection. Public terms and a saved balance do not.
+    settings_guard = {
+        "GET /api/v1/auth/appsumo/offer": appsumo.get_settings,
+        "POST /api/v1/billing/appsumo/resume": appsumo.workspace_settings,
+        "POST /api/v1/admin/billing/appsumo/lookup": appsumo.get_settings,
     }
     assert {k for k in KNOWN_PUBLIC_ROUTES if "/appsumo" in k} == set(entry_points)
     found = set()
@@ -322,12 +331,12 @@ def test_appsumo_public_entry_points_do_not_authorize_a_workspace_or_staff_opera
             guards = [dep.call for dep in route.dependant.dependencies]
             if key in entry_points:
                 assert route.endpoint is entry_points[key]
-                assert appsumo.partner_settings in guards
+                assert settings_guard.get(key, appsumo.partner_settings) in guards
             else:
                 assert key in protected and key not in KNOWN_PUBLIC_ROUTES
                 assert _route_level_auth(route) and protected[key] in guards
                 if method == "POST":
-                    assert appsumo.partner_settings in guards
+                    assert settings_guard.get(key, appsumo.partner_settings) in guards
     assert found == set(entry_points) | set(protected)
 
 

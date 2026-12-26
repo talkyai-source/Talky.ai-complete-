@@ -4,6 +4,7 @@ from __future__ import annotations
 from uuid import UUID
 
 from app.domain.services.minutes_quota import MeteringUnavailable, compute_minutes_status
+from app.domain.services.payg import PAYG_PLAN_ID
 from app.domain.services.topup_usage import topup_minutes_left
 
 from . import PAUSED_PLAN, PLAN_PREFIX, is_grant_plan
@@ -37,6 +38,13 @@ async def _pending(conn, ticket, tenant_id):
     if not row:
         raise DealError("deal_unavailable")
     return {**dict(row), "expires_at": pending["expires_at"]}
+
+
+async def _prepaid_resumed(conn, tenant_id) -> bool:
+    """The owner's saved choice after the latest license ended, so a reload cannot lose it."""
+    return bool(await conn.fetchval(
+        """SELECT paid_resumed_at IS NOT NULL FROM appsumo_licenses
+           WHERE tenant_id=$1 AND state='deactivated' ORDER BY bound_at DESC,id DESC LIMIT 1""", tenant_id))
 
 
 async def allowance_snapshot(conn, tenant_id: UUID):
@@ -89,6 +97,7 @@ async def account_view(conn, tenant_id: UUID, *, ticket: str | None = None):
     return {
         "tenant_id": str(tenant_id), "workspace": tenant["business_name"],
         "status": "active" if active else "paused" if paused else "none",
+        "prepaid_resumed": plan == PAYG_PLAN_ID and await _prepaid_resumed(conn, tenant_id),
         "current": current, "pending": pending, "pending_problem": problem, "usage": usage,
         "window_start": tenant["window_start"] if active else None,
         "renews_at": tenant["renews_at"] if active else None,

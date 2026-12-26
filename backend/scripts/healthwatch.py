@@ -31,6 +31,7 @@ from app.domain.services.telephony.trunk_runtime import evaluate_trunk_runtime
 from app.infrastructure.metrics.email_delivery import ERRORS as EMAIL_ERRORS, read_email_outcome
 from app.infrastructure.metrics.provider_attempt_totals import check_limit, read_rate
 from app.infrastructure.metrics.provider_observations import read_recent
+from scripts.healthwatch_appsumo import check_appsumo_deliveries
 from scripts.healthwatch_calls import check_call_budgets
 
 IO_TIMEOUT_SECONDS = 0.5
@@ -585,6 +586,8 @@ def fingerprint(name, value):
         if name == "card_payments":
             return (f"{base}:{_count(value['bundles_unfinished'])}+{_count(value['plans_unconfirmed'])}"
                     f"+{_count(value['bundles_repaired_24h'])}")
+        if name == "appsumo_events":
+            return f"{base}:{_count(value['failed'])}" + ("+signature" if value["signature_refused"] is True else "")
         if name == "units":
             failed = sorted(value["failed"])
             if failed and all(_UNIT_NAME.match(unit) and ":" not in unit for unit in failed):
@@ -688,6 +691,7 @@ async def run():
                 result.update(await check_database(pool, redis, now=now))
                 result["card_payments"] = await check_card_payments(pool)
                 result.update(await check_call_budgets(pool))
+                result.update(await check_appsumo_deliveries(redis))
             if roles != ["edge"]:
                 await _record_failing_checks(redis, result)
                 await _record_run(redis, now)
