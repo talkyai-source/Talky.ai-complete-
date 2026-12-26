@@ -174,7 +174,7 @@ function Workspace({ scope, email }: { scope: string; email: string }) {
   const running = useRef(false);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState("");
-  const [resumed, setResumed] = useState(false);
+  const [resumeState, setResumeState] = useState<"idle" | "unconfirmed" | "confirmed">("idle");
   useEffect(() => {
     alive.current = true;
     return () => { alive.current = false; };
@@ -185,16 +185,21 @@ function Workspace({ scope, email }: { scope: string; email: string }) {
     running.current = true;
     setBusy(true);
     setProblem("");
+    setResumeState(action.kind === "resume" ? "unconfirmed" : "idle");
     try {
       await confirmDeal(tenantId, action, () => alive.current);
       if (!alive.current) return;
-      if (action.kind === "resume") setResumed(true);
+      if (action.kind === "resume") setResumeState("confirmed");
       await Promise.all([
         cache.invalidateQueries({ queryKey: ["billing"] }),
         refreshUser({ silent: true }),
       ]);
     } catch (error) {
-      if (alive.current) setProblem(dealError(error, true));
+      if (alive.current) {
+        // The server may have committed before the response failed. Leave the next read to the buyer.
+        void cache.invalidateQueries({ queryKey: ["billing"], refetchType: "none" });
+        setProblem(dealError(error, true));
+      }
     } finally {
       running.current = false;
       if (alive.current) setBusy(false);
@@ -214,7 +219,7 @@ function Workspace({ scope, email }: { scope: string; email: string }) {
   const view = query.data;
   if (!view.enabled) return <Heading title="Activation isn’t open">Contact support if you received a purchase confirmation.</Heading>;
   if (!view.owner) return <Heading title="You need admin access">Ask the verified workspace administrator to complete activation.</Heading>;
-  if (view.code_redemption && !view.pending && view.status === "none" && !resumed) {
+  if (view.code_redemption && !view.pending && view.status === "none" && resumeState === "idle") {
     if (!view.recent_sign_in) return <SignIn recent />;
     return <CodeEntry account={view} disabled={query.isFetching} onReview={() => query.refetch()} />;
   }
@@ -258,7 +263,19 @@ function Workspace({ scope, email }: { scope: string; email: string }) {
         {" "}with the time of the issue and what you tried. Leave out codes and customer details.</p>
     </section>
   </>;
-  if (resumed && view.status === "none") return <>
+  if (resumeState === "unconfirmed" && view.status === "none") {
+    if (!view.recent_sign_in) return <SignIn recent />;
+    return <>
+      <Heading title="Check your prepaid balance">
+        We couldn’t confirm whether prepaid calling resumed. Check your plan and purchased minutes in Billing before you place a call.
+      </Heading>
+      <div className="flex flex-wrap items-center gap-3">
+        <BillingLink />
+        <Link className="text-sm underline underline-offset-4" href="/contact">Contact support</Link>
+      </div>
+    </>;
+  }
+  if (resumeState === "confirmed" && view.status === "none") return <>
     <Heading title="Prepaid calling is enabled">Your purchased balance is available. Previously blocked calls stay stopped.</Heading>
     <BillingLink />
   </>;

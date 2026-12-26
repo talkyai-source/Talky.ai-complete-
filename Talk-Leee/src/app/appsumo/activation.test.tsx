@@ -280,3 +280,111 @@ test("disabled controls do not send a request and unsafe error codes stay privat
   const err = new ApiClientError({ status: 409, code: "constructor", message: "private", url: "/", method: "POST" });
   assert.ok(!dealError(err, true).includes("private"));
 });
+
+async function interruptResume(useCodes: boolean) {
+  data = { ...paused, code_redemption: useCodes };
+  fail = new ApiClientError({ status: 503, code: "license_unavailable", message: "private-synthetic", url: "/", method: "POST" });
+  const { qc: cache } = mount("");
+  const consent = await screen.findByRole("checkbox");
+  const key = ["billing", "usage", tenant];
+  cache.setQueryData(key, { minutes: 0 });
+  fireEvent.click(consent);
+  fireEvent.click(screen.getByRole("button", { name: "Enable prepaid calling" }));
+  await screen.findByRole("alert");
+  assert.equal(screen.queryByText(/private-synthetic/), null);
+  assert.equal(cache.getQueryState(key)?.isInvalidated, true);
+  assert.deepEqual(writes.map(w => w.path), ["/billing/appsumo/resume"]);
+}
+
+for (const useCodes of [true, false]) {
+  test(`refresh after an uncertain prepaid result keeps the buyer out of redemption (codes ${useCodes})`, async () => {
+    await interruptResume(useCodes);
+    data = { ...pending, pending: null, code_redemption: useCodes };
+    fireEvent.click(screen.getByRole("button", { name: "Refresh details" }));
+    await screen.findByText("Check your prepaid balance");
+    assert.equal(screen.getByRole("link", { name: "View billing" }).getAttribute("href")?.replace(/\/$/, ""), "/billing");
+    assert.equal(screen.getByRole("link", { name: "Contact support" }).getAttribute("href")?.replace(/\/$/, ""), "/contact");
+    assert.equal(screen.queryByText("Enter your AppSumo code"), null);
+    assert.equal(screen.queryByText("Start from your AppSumo purchase"), null);
+    assert.equal(screen.queryByText("Prepaid calling is enabled"), null);
+    assert.equal(screen.queryByRole("checkbox"), null);
+    assert.equal(writes.length, 1);
+  });
+}
+
+test("a still-paused account requires fresh consent after an uncertain result", async () => {
+  await interruptResume(true);
+  fireEvent.click(screen.getByRole("button", { name: "Refresh details" }));
+  const consent = await screen.findByRole("checkbox");
+  const action = screen.getByRole("button", { name: "Enable prepaid calling" }) as HTMLButtonElement;
+  assert.equal((consent as HTMLInputElement).checked, false);
+  assert.equal(action.disabled, true);
+  fireEvent.click(action);
+  assert.equal(writes.length, 1);
+  fail = undefined;
+  fireEvent.click(consent);
+  fireEvent.click(action);
+  await screen.findByText("Prepaid calling is enabled");
+  assert.equal(writes.length, 2);
+});
+
+test("a confirmed active license takes precedence over a previous prepaid error", async () => {
+  await interruptResume(true);
+  data = { ...active, code_redemption: true };
+  fireEvent.click(screen.getByRole("button", { name: "Refresh details" }));
+  await screen.findByText("Your license is active");
+  assert.equal(screen.queryByText("Check your prepaid balance"), null);
+  assert.equal(writes.length, 1);
+});
+
+test("a new license offer still requires review after a prepaid error", async () => {
+  await interruptResume(false);
+  data = pending;
+  fireEvent.click(screen.getByRole("button", { name: "Refresh details" }));
+  await screen.findByText("Confirm your workspace");
+  assert.equal((screen.getByRole("button", { name: "Activate license" }) as HTMLButtonElement).disabled, true);
+  assert.equal(writes.length, 1);
+});
+
+test("an expired session cannot use the prepaid result to skip recent sign-in", async () => {
+  await interruptResume(true);
+  data = { ...pending, pending: null, code_redemption: true, recent_sign_in: false };
+  fireEvent.click(screen.getByRole("button", { name: "Refresh details" }));
+  await screen.findByText("Sign in again to confirm");
+  assert.equal(screen.queryByText("Check your prepaid balance"), null);
+  assert.equal(writes.length, 1);
+});
+
+test("a failed reread cannot show prepaid success or repeat the write", async () => {
+  await interruptResume(true);
+  const normal = client.request;
+  let reads = 0;
+  client.request = (async (request: HttpRequestOptions) => {
+    if (request.path === "/billing/appsumo") {
+      reads++;
+      throw new Error("private-read-failure");
+    }
+    return normal.call(client, request);
+  }) as typeof client.request;
+  fireEvent.click(screen.getByRole("button", { name: "Refresh details" }));
+  await screen.findByText(/couldn’t load the license/i);
+  assert.equal(reads, 1);
+  assert.equal(writes.length, 1);
+  assert.equal(screen.queryByText("Prepaid calling is enabled"), null);
+  assert.equal(screen.queryByText("Check your prepaid balance"), null);
+  assert.equal(screen.queryByText(/private-read-failure/), null);
+  client.request = normal;
+  data = { ...pending, pending: null, code_redemption: true };
+  fireEvent.click(screen.getByRole("button", { name: "Refresh details" }));
+  await screen.findByText("Check your prepaid balance");
+  assert.equal(writes.length, 1);
+});
+
+test("lost administrator access still blocks the prepaid recovery screen", async () => {
+  await interruptResume(false);
+  data = { ...pending, owner: false, pending: null, code_redemption: false };
+  fireEvent.click(screen.getByRole("button", { name: "Refresh details" }));
+  await screen.findByText("You need admin access");
+  assert.equal(screen.queryByText("Check your prepaid balance"), null);
+  assert.equal(writes.length, 1);
+});
