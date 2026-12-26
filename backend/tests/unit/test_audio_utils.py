@@ -161,6 +161,22 @@ class TestG711MuLawLUTExactness:
 
 class TestG711ALaw:
     """Tests for G.711 A-law codec."""
+
+    def test_pcm_to_alaw_signs_and_boundaries(self):
+        """Check the wire bytes independently of our own decoder."""
+        from app.utils.audio_utils import pcm_to_alaw
+
+        samples = (-32768, -257, -256, -17, -16, -1, 0, 15, 16, 255, 256, 32767)
+        expected = bytes.fromhex("2a 45 5a 54 55 55 d5 d5 d4 da c5 aa")
+        assert pcm_to_alaw(struct.pack("<12h", *samples)) == expected
+
+    def test_alaw_to_pcm_wire_polarity(self):
+        from app.utils.audio_utils import alaw_to_pcm
+
+        encoded = bytes.fromhex("2a 45 5a 54 55 d5 d4 da c5 aa")
+        assert struct.unpack("<10h", alaw_to_pcm(encoded)) == (
+            -32256, -264, -248, -24, -8, 8, 24, 248, 264, 32256,
+        )
     
     def test_pcm_to_alaw_silence(self):
         """Test that silence encodes correctly."""
@@ -197,7 +213,6 @@ class TestConvertForRTP:
     
     def test_convert_f32_to_ulaw(self):
         """Test full pipeline: F32 -> resample -> G.711 mu-law."""
-        pytest.importorskip('librosa', reason='librosa required for resampling')
         from app.utils.audio_utils import convert_for_rtp
         
         # Create F32 audio at 22050Hz (like Cartesia output)
@@ -214,13 +229,10 @@ class TestConvertForRTP:
             codec="ulaw"
         )
         
-        # At 8000Hz, 20ms = 160 samples = 160 bytes G.711
-        # But resampled from 22050, so might be slightly different
-        assert len(g711_audio) > 0
+        assert g711_audio == b"\xff" * 160
     
     def test_convert_f32_to_alaw(self):
         """Test full pipeline with A-law codec."""
-        pytest.importorskip('librosa', reason='librosa required for resampling')
         from app.utils.audio_utils import convert_for_rtp
         
         num_samples = 441  # ~20ms at 22050Hz
@@ -234,7 +246,7 @@ class TestConvertForRTP:
             codec="alaw"
         )
         
-        assert len(g711_audio) > 0
+        assert g711_audio == b"\xd5" * 160
 
 
 class TestAudioValidation:

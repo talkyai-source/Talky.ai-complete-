@@ -1032,6 +1032,7 @@ async def get_billing_config(
     this caller's plan checkout and minute top-ups would be refused (G7).
     """
     from app.api.v1.endpoints.billing_topups import _live_topups_enabled
+    from app.core.config import get_settings
     from app.domain.services.billing_mode import (
         checkout_availability, get_billing_mode, topup_availability,
     )
@@ -1069,4 +1070,6 @@ async def get_billing_config(
         "paypal_topups_unavailable_reason": paypal_reason,
         "paypal_plans_open": paypal_plans_open,
         "paypal_plans_unavailable_reason": paypal_plans_reason,
+        **({"appsumo_review_enabled": True}
+           if caller["is_platform_admin"] and get_settings().appsumo_enabled else {}),
     }

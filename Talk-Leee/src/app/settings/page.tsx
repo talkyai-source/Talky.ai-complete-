@@ -452,6 +452,19 @@ export default function SettingsPage() {
 
                             {/* Telephony Tab */}
                             <TabsContent value="telephony" className="space-y-4">
+                                {user && (
+                                    <p className="text-sm leading-6 text-muted-foreground">
+                                        Telephone (PSTN / SIP) usage is not included in AI minutes. Check rates with your carrier before making calls.{" "}
+                                        <a
+                                            href="/docs/settings-and-security/#telephony"
+                                            target="_blank"
+                                            rel="noopener noreferrer"
+                                            className="font-medium text-foreground underline underline-offset-4"
+                                        >
+                                            Phone setup guide<span className="sr-only"> (opens in a new tab)</span>
+                                        </a>
+                                    </p>
+                                )}
                                 {/* The server refuses every /telephony/sip read unless the role is tenant_admin, partner_admin or platform_admin
                                     (legacy admin / owner / super_admin included): same list as canEditBusinessName. */}
                                 {!user ? (

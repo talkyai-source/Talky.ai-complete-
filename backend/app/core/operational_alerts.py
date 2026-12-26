@@ -56,6 +56,11 @@ def _has_word(evidence, word):
 
 # Fixed sentences per check, filled only from the fingerprint's numbers.
 _SENTENCES = {
+    "layout_redis": lambda status, ev: "The shared server state could not be checked.",
+    "address_publish": lambda status, ev: "The server could not report its assigned addresses.",
+    "backup_age": lambda status, ev: "The latest backup receipt is missing or overdue.",
+    "provider_observations": lambda status, ev: (
+        "A recent provider observation failed." if status == "alert" else "Provider observations are unavailable."),
     "phone_owner": lambda status, ev: "The phone owner is missing or unknown.",
     "edge_addresses": lambda status, ev: "The SIP edge addresses need one active server.",
     "sip_addresses": lambda status, ev: "The Asterisk address needs one active server.",
@@ -95,6 +100,18 @@ _SENTENCES = {
         + (" None of the answered calls of the last 4 hours got a confirmed recording notice."
            if _has_word(ev, "now") else "")
         if status == "alert" and ev else "The call recordings could not be checked."),
+    "provider_failure_limit": lambda status, ev: (
+        "Observed provider failures reached the configured limit. Check the affected services."
+        if status == "alert" else "The provider failure limit could not be checked."),
+    "session_failures": lambda status, ev: (
+        "The failure rate for finished calls reached the configured daily limit."
+        if status == "alert" else "The call failure rate could not be checked."),
+    "call_usage": lambda status, ev: (
+        "Recorded call time reached the configured daily limit."
+        if status == "alert" else "Recorded call time could not be checked."),
+    "estimated_spend": lambda status, ev: (
+        "Estimated call costs reached the daily budget. Check usage and supplier charges."
+        if status == "alert" else "Estimated call costs could not be checked."),
     "email": lambda status, ev: (
         "No email has been confirmed sent for more than 3 days." if status == "stale"
         else "The mailbox is failing to send email." if status == "alert"
@@ -112,6 +129,33 @@ _SENTENCES = {
     "ntp": lambda status, ev: "The server clock is not in sync." if status == "alert"
     else "The server clock could not be checked.",
 }
+
+
+def _valid_detail(detail):
+    if not isinstance(detail, str):
+        return False
+    if _DETAIL.fullmatch(detail):
+        return True
+    # A multi-role server can report more than sixteen failures together.
+    # Only the known monitor checks, once each and in a bounded payload, may
+    # use the extended format. Keep the existing per-field character limits.
+    if len(detail) > 4096:
+        return False
+    items = detail.split(",")
+    if not 16 < len(items) <= len(_SENTENCES):
+        return False
+    seen = set()
+    for item in items:
+        name, _, rest = item.partition(":")
+        status, _, evidence = rest.partition(":")
+        if name in seen or name not in _SENTENCES or not re.fullmatch(_ITEM, item):
+            return False
+        if status not in {"alert", "unavailable", "unconfigured", "stale"}:
+            return False
+        if evidence and (status != "alert" or name not in {"trunks", "payments", "card_payments", "recordings", "units"}):
+            return False
+        seen.add(name)
+    return True
 
 
 def _sentences(detail):
@@ -211,7 +255,7 @@ async def claim_alert_slot(unit, *, client_factory=None):
             detail = ""
             if unit.startswith("talky-healthwatch"):
                 detail = await client.get(HEALTHWATCH_FAILING_KEY + host_suffix()) or ""
-                detail = detail if _DETAIL.fullmatch(detail) else ""
+                detail = detail if _valid_detail(detail) else ""
             limit = HEALTHWATCH_REPEAT_LIMIT_SECONDS if detail else REPEAT_LIMIT_SECONDS
             claimed = await client.set(_slot_key(unit, detail), "1", nx=True, ex=limit)
             return bool(claimed), detail
@@ -247,7 +291,7 @@ async def send_alert(unit, *, settings=None, synthetic=False, detail=""):
     node = host_suffix().lstrip(":")
     if re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0,62}", node):
         subject += f" on {node}"
-    valid = bool(_DETAIL.fullmatch(detail or ""))
+    valid = _valid_detail(detail)
     names = ", ".join(dict.fromkeys(item.split(":")[0] for item in detail.split(","))) if valid else ""
     checks = f" (failing checks: {names})" if valid else ""
     said = (" " + " ".join(_sentences(detail))) if valid else ""

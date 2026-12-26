@@ -93,6 +93,9 @@ class FakeDB:
             return 1 if self.taken(args[0]) else None
         if query == "select business_name from tenants where id = $1":
             return "Acme Ltd" if str(args[0]) == TENANT else None
+        if query == "select plan_id from tenants where id=$1 for key share":
+            assert self.locked and self.is_in_transaction()
+            return None
         if query == "select id from roles where name = $1":
             return f"role-{args[0]}"
         if query.startswith("insert into tenant_users"):

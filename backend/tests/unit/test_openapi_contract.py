@@ -75,6 +75,8 @@ def test_global_security_matches_real_user_credentials_and_uses_or_not_and(contr
     ("post", "/api/v1/auth/signup/start"), ("post", "/api/v1/auth/signup/verify-code"),
     ("post", "/api/v1/auth/signup/complete"), ("post", "/api/v1/auth/passkey-check"),
     ("post", "/api/v1/auth/forgot-password"), ("post", "/api/v1/auth/reset-password"),
+    ("get", "/api/v1/auth/appsumo/redeem"), ("get", "/api/v1/auth/appsumo/callback"),
+    ("post", "/api/v1/auth/appsumo/logout"),
     ("get", "/api/v1/auth/verify-email"), ("post", "/api/v1/auth/verify-email/resend"),
     ("post", "/api/v1/auth/mfa/verify"),
     ("post", "/api/v1/auth/passkeys/login/begin"), ("post", "/api/v1/auth/passkeys/login/complete"),
@@ -95,6 +97,7 @@ def test_refresh_documents_only_the_actual_refresh_cookie(contract_snapshot):
 @pytest.mark.parametrize("path,method,name,header", [
     ("/metrics", "get", "MetricsToken", "X-Metrics-Token"),
     ("/api/v1/health/detailed", "get", "InternalServiceToken", "X-Internal-Service-Token"),
+    ("/api/v1/billing/appsumo/webhooks", "post", "AppSumoSignature", "X-Appsumo-Signature"),
     ("/api/v1/webhooks/call/goal-achieved", "post", "WebhookSignature", "X-Webhook-Signature"),
     ("/api/v1/webhooks/secure/call/mark-spam", "post", "WebhookSignature", "X-Webhook-Signature"),
 ])
@@ -172,6 +175,50 @@ def test_intentional_explicit_error_response_is_not_overwritten(mounted):
         return ValidationProbe(count=1)
 
     assert mounted.app.openapi()["paths"]["/qa-contract-explicit"]["get"]["responses"]["403"] == explicit
+
+
+def test_appsumo_contract_separates_buyer_staff_and_acknowledgement_fields(contract_snapshot):
+    schema = contract_snapshot.schema
+
+    def body(method, path):
+        response = schema["paths"]["/api/v1/" + path][method]["responses"]["200"]
+        return dereference(schema, response["content"]["application/json"]["schema"])
+
+    receipt = body("post", "billing/appsumo/webhooks")
+    assert set(receipt["properties"]) == {"success", "event"}
+    assert receipt["properties"]["success"]["const"] is True
+    signed_out = body("post", "auth/appsumo/logout")
+    assert set(signed_out["properties"]) == {"success"}
+    signout = schema["paths"]["/api/v1/auth/appsumo/logout"]["post"]
+    form = signout["requestBody"]["content"]["application/x-www-form-urlencoded"]["schema"]
+    assert form["required"] == ["logout_token"] and form["properties"]["logout_token"]["writeOnly"]
+    entry = schema["paths"]["/api/v1/billing/appsumo/code"]["post"]
+    assert entry.get("security", schema["security"]) == USER_SECURITY
+    submitted = dereference(schema, entry["requestBody"]["content"]["application/json"]["schema"])
+    assert set(submitted["required"]) == {"tenant_id", "redemption_code"}
+    assert set(submitted["properties"]) == {"tenant_id", "redemption_code"}
+    assert submitted["properties"]["redemption_code"]["writeOnly"] is True
+    receipt = body("post", "billing/appsumo/code")
+    assert set(receipt["properties"]) == {"result"}
+    assert receipt["properties"]["result"]["const"] == "review"
+    assert "code_redemption" not in body("post", "billing/appsumo/webhooks")["properties"]
+    for operation, outcome in (("claim", "bound"), ("resume", "resumed")):
+        result = body("post", "billing/appsumo/" + operation)
+        assert set(result["properties"]) == {"result"}
+        assert set(result["properties"]["result"]["enum"]) == {outcome, "unchanged"}
+    shared = {"enabled", "tenant_id", "workspace", "current", "usage", "status", "window_start", "renews_at"}
+    buyer = {"owner", "recent_sign_in", "pending", "pending_problem", "code_redemption"}
+    staff = {"license", "history", "movements", "costs", "next_offset"}
+    for path, extra in (("billing/appsumo", buyer), ("admin/billing/appsumo/{tenant_id}", staff)):
+        model = body("get", path)
+        assert model["discriminator"]["propertyName"] == "enabled"
+        options = [dereference(schema, variant) for variant in model["oneOf"]]
+        fields = {option["properties"]["enabled"]["const"]: set(option["properties"]) for option in options}
+        assert fields == {False: {"enabled"}, True: shared | extra}
+    forbidden = {"license_key", "buyer_digest", "fingerprint", "receipt", "authorization_code", "redemption_code"}
+    for name, definition in schema["components"]["schemas"].items():
+        if name.startswith("AppSumo"):
+            assert not forbidden.intersection(definition.get("properties", {}))
 
 
 def test_new_workflow_success_contract_describes_stored_fields_and_nullable_get(contract_snapshot):

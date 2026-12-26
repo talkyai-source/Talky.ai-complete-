@@ -1800,6 +1800,17 @@ def get_state_backend() -> TelephonyStateBackend:
     return _STATE_BACKEND
 
 
+def get_registered_voice_session(call_id: str) -> Optional[object]:
+    """Read an existing call without constructing a backend on the answer path.
+
+    Both backends register live calls through the process singleton. Before
+    it exists there is no session to look up. Building it here would also
+    load the API bridge and call lifecycle on the event loop.
+    """
+    backend = _STATE_BACKEND
+    return None if backend is None else backend.get_voice_session(call_id)
+
+
 def reset_state_backend_for_tests() -> None:
     """Clear the cached backend so the next ``get_state_backend()`` call
     re-reads the env var and constructs a fresh instance.

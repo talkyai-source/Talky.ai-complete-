@@ -120,15 +120,21 @@ def inspect_remote(destination, expected_source, expected_fstype):
     if any(ch in expected_source for ch in "\r\n\x00"):
         raise RecoveryError("remote mount source is invalid")
     host = expected_source.lstrip("/").split("/", 1)[0] if expected_fstype == "cifs" else expected_source.split(":/", 1)[0]
-    host = host.rsplit("@", 1)[-1].strip("[]").lower()
+    host = host.rsplit("@", 1)[-1].strip().rstrip(".").strip("[]").lower()
     if host in {"localhost", "localhost.localdomain"} or host.endswith(".localhost") or not host:
         raise RecoveryError("loopback is not an off-host destination")
     try:
         address = ipaddress.ip_address(host)
+    except ValueError:
+        # Mount tools can interpret shorthand such as 127.1 as a local IP.
+        if re.fullmatch(r"(?:0x[0-9a-f]+|[0-9]+)(?:\.(?:0x[0-9a-f]+|[0-9]+)){0,3}", host):
+            raise RecoveryError("remote mount requires an unambiguous address") from None
+    else:
+        # Some supported Python versions check only the outer IPv6 address.
+        if isinstance(address, ipaddress.IPv6Address) and address.ipv4_mapped is not None:
+            address = address.ipv4_mapped
         if address.is_loopback or address.is_unspecified:
             raise RecoveryError("loopback is not an off-host destination")
-    except ValueError:
-        pass
     if expected_fstype == "cifs":
         valid_source = expected_source.startswith("//") and "/" in expected_source[2:]
     else:

@@ -1,0 +1,103 @@
+.as-review,
+.as-review .card-body,
+.as-review-content {
+    min-width: 0;
+    max-width: 100%;
+    overflow-wrap: anywhere;
+}
+.as-review .card-header,
+.as-review-line {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 0.75rem;
+}
+.as-review .card-body {
+    container-type: inline-size;
+    padding: clamp(0.875rem, 3vw, 1.25rem);
+}
+.as-review .btn-secondary:not(:disabled) {
+    color: var(--text-primary);
+}
+.as-review .card-body[hidden] {
+    display: none;
+}
+.as-review-content {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1rem;
+    padding-top: 1.25rem;
+    font-size: 0.875rem;
+    line-height: 1.55;
+}
+.as-review-content h3 {
+    font-size: 1rem;
+}
+.as-review-stats {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 8.25rem), 1fr));
+    gap: 1rem;
+    padding-block: 1rem;
+    border-block: 1px solid var(--border-color);
+}
+.as-review-stats dt {
+    font-size: 0.8125rem;
+    color: #52627a;
+}
+.as-review-stats dd {
+    font-variant-numeric: tabular-nums;
+    font-weight: 600;
+    margin: 0.125rem 0 0;
+}
+.as-review-cost {
+    border-inline-start: 3px solid var(--status-degraded);
+    padding-inline-start: 1rem;
+}
+.as-review .table-container {
+    overflow-x: auto;
+}
+.as-review .data-table {
+    table-layout: fixed;
+}
+.as-review .data-table td,
+.as-review .data-table th {
+    padding: 0.75rem 0.625rem;
+    white-space: normal;
+    vertical-align: top;
+}
+.as-review .data-table th:nth-child(5) {
+    width: 22%;
+}
+@container (max-width: 54rem) {
+    .as-review .data-table thead {
+        position: absolute;
+        clip-path: inset(50%);
+        height: 1px;
+        width: 1px;
+        overflow: hidden;
+    }
+    .as-review .data-table,
+    .as-review .data-table tbody,
+    .as-review .data-table tr {
+        display: block;
+    }
+    .as-review .data-table tr {
+        padding-block: 0.625rem;
+        border-top: 1px solid var(--border-color);
+    }
+    .as-review .data-table td {
+        display: grid;
+        grid-template-columns: 4.5rem minmax(0, 1fr);
+        gap: 0.375rem;
+        border: 0;
+        font-variant-numeric: tabular-nums;
+        padding: 0.25rem 0;
+        font-size: 0.8125rem;
+    }
+    .as-review .data-table td::before {
+        content: attr(data-title);
+        color: #52627a;
+        font-weight: 600;
+    }
+}

@@ -217,10 +217,20 @@ async def read_call_authority(
     existing_call_started_at=None,
 ) -> CallAuthority:
     tenant = UUID(str(tenant_id))
+    # Account, parent and hold status must be the last read at new call admission.
+    # A deal refusal never overrides the reason for a formal suspension.
+    policy = None
+    if CallAuthorityPurpose(purpose) == CallAuthorityPurpose.ADMISSION:
+        from app.domain.services.appsumo.admission import admission_policy
+
+        policy = await admission_policy(conn, tenant)
     row = await conn.fetchrow(_AUTHORITY_SELECT + " WHERE t.id = $1::uuid", tenant)
-    return evaluate_call_authority(
+    authority = evaluate_call_authority(
         row, purpose=purpose, existing_call_started_at=existing_call_started_at
     )
+    if authority.allowed and policy and policy.refusal:
+        return CallAuthority(False, policy.refusal)
+    return authority
 
 
 async def read_formal_account_authority(conn, tenant_id) -> CallAuthority:

@@ -24,7 +24,7 @@ async def no_network(monkeypatch):
 
 def healthy_snapshot(manifest=None):
     manifest = manifest or gate.contract()
-    return {
+    snapshot = {
         "role": {"rolsuper": False, "rolbypassrls": False, "rolcreaterole": False,
                  "session_rolsuper": False, "session_rolbypassrls": False, "row_security_on": True,
                  "rolcreatedb": False, "rolinherit": True, "session_role_matches": True,
@@ -38,9 +38,26 @@ def healthy_snapshot(manifest=None):
                     **{f"{operation.lower()}_ok": True for operation in gate.OPERATIONS.values()},
                     "select_column": True, "insert_column": True, "update_column": True}
                    for name, item in manifest["tables"].items()],
-        "functions": [{"function_name": name, "executable": True} for name in gate.FUNCTIONS],
+        "functions": [{"function_name": name, "executable": True} for name in manifest["explicit_functions"]],
         "defaults": [], "sequences": [],
     }
+    if manifest["appsumo_checked"]:
+        # Importing an invoice is an operator action. The runtime only reads the assigned costs.
+        snapshot["tables"].append({
+            "name": "supplier_charge_statements", "relkind": "r", "owner_capability": False,
+            "relrowsecurity": True, "relforcerowsecurity": True, "policy_count": 2,
+            "unqualified_resolves_public": True,
+        })
+        for item in snapshot["tables"]:
+            name = item["name"]
+            if not (name.startswith("appsumo_") or name in {"supplier_charge_statements", "tenant_supplier_charges"}):
+                continue
+            required = set(manifest["tables"].get(name, {}).get("operations", ()))
+            for operation in ("SELECT", "INSERT", "UPDATE", "DELETE", "TRUNCATE", "TRIGGER"):
+                item[operation.lower() + "_ok"] = operation in required
+                if operation in ("SELECT", "INSERT", "UPDATE"):
+                    item[operation.lower() + "_column"] = operation in required
+    return snapshot
 
 
 def evaluate(snapshot, **kwargs):
@@ -49,6 +66,49 @@ def evaluate(snapshot, **kwargs):
 
 def table(snapshot, name):
     return next(row for row in snapshot["tables"] if row["name"] == name)
+
+
+@pytest.mark.parametrize("name,privilege", [
+    ("appsumo_tiers", "insert_ok"),
+    ("appsumo_tiers", "update_column"),
+    ("appsumo_events", "update_ok"),
+    ("appsumo_events", "delete_ok"),
+    ("appsumo_licenses", "delete_ok"),
+    ("appsumo_claims", "truncate_ok"),
+    ("appsumo_license_refs", "trigger_ok"),
+    (
+        "appsumo_oauth_states",
+        "update_column",
+    ),
+    ("appsumo_signouts", "delete_ok"),
+    ("appsumo_logout_receipts", "update_ok"),
+    ("supplier_charge_statements", "insert_ok"),
+    ("supplier_charge_statements", "select_column"),
+    ("tenant_supplier_charges", "insert_column"),
+])
+def test_runtime_preflight_refuses_excess_operator_and_history_privileges(name, privilege):
+    manifest = gate.contract(appsumo=True)
+    snapshot = healthy_snapshot(manifest)
+    assert gate.evaluate_catalog(snapshot, manifest, ["test-head"], require_admin=True)["status"] == "passed"
+    table(snapshot, name)[privilege] = True
+    result = gate.evaluate_catalog(snapshot, manifest, ["test-head"], require_admin=True)
+    operation = privilege.split("_")[0].upper()
+    assert result["failures"] == [f"unexpected_runtime_privilege:{name}:{operation}"]
+
+
+def test_license_checks_require_positive_proof_that_operator_privileges_are_separate():
+    manifest = gate.contract(appsumo=True)
+    snapshot = healthy_snapshot(manifest)
+    table(snapshot, "appsumo_licenses")["owner_capability"] = True
+    del table(snapshot, "appsumo_tiers")["insert_column"]
+    snapshot["tables"].remove(table(snapshot, "supplier_charge_statements"))
+    for require_admin in [True, False]:
+        result = gate.evaluate_catalog(snapshot, manifest, ["test-head"], require_admin=require_admin)
+        assert set(result["failures"]) == {
+            "runtime_owns_protected_table:appsumo_licenses",
+            "runtime_privilege_unconfirmed:appsumo_tiers:INSERT",
+            "table_missing:supplier_charge_statements",
+        }
 
 
 def test_restricted_role_with_effective_privileges_passes_without_ownership():
@@ -240,6 +300,7 @@ async def test_primary_and_adapter_share_configured_probe_read_replica_checked_s
     result = await gate.run_configured(gate.contract(), ["test-head"], {
         "DATABASE_URL": "synthetic-primary", "READ_DATABASE_URL": "synthetic-replica"})
     assert result["status"] == "passed" and not result["read_pool_aliases_primary"]
+    assert result["appsumo_checked"] is False
     assert [(call.args[0], call.kwargs["require_admin"]) for call in probe.await_args_list] == [
         ("synthetic-primary", True), ("synthetic-replica", False)]
     assert "synthetic-primary" not in json.dumps(result)
@@ -259,4 +320,51 @@ def test_offline_contract_does_not_load_env_or_connect(monkeypatch, capsys):
     assert gate.main() == 0
     manifest = json.loads(capsys.readouterr().out)
     assert "incidents" in manifest["tables"]
+    gate.asyncpg.connect.assert_not_called()
+
+
+@pytest.mark.parametrize("value,enabled", [
+    ("0", False), ("off", False), (" False ", False), ("", False), ("yes", True),
+    ("1", True), ("True", True), ("Y", True), ("unknown", True),
+])
+def test_license_preflight_enabled_when_in_use_or_ambiguous(value, enabled):
+    assert gate.appsumo_configured({"APPSUMO_ENABLED": value}) is enabled
+    assert gate.appsumo_configured({}) is False
+
+
+def test_optional_license_preflight_checks_writes_staff_reads_and_row_security(monkeypatch, capsys):
+    monkeypatch.setattr(gate.sys, "argv", ["preflight", "--contract", "--appsumo"])
+    monkeypatch.setattr(gate.asyncpg, "connect", AsyncMock(side_effect=AssertionError("offline")))
+    assert gate.main() == 0
+    manifest = json.loads(capsys.readouterr().out)
+    assert manifest["appsumo_checked"] and not gate.contract()["appsumo_checked"]
+    assert "appsumo_licenses" not in gate.contract()["tables"]
+    assert manifest["tables"]["appsumo_tiers"]["operations"] == ["SELECT"]
+    assert manifest["tables"]["tenant_supplier_charges"]["operations"] == ["SELECT"]
+    assert manifest["tables"]["appsumo_events"]["operations"] == ["INSERT", "SELECT"]
+    assert "supplier_charge_statements" not in manifest["tables"]
+    for name in (
+        "appsumo_claims",
+        "appsumo_events",
+        "appsumo_license_refs",
+        "appsumo_licenses",
+        "appsumo_oauth_states",
+        "appsumo_signouts",
+        "appsumo_logout_receipts",
+        "appsumo_tiers",
+        "tenant_supplier_charges",
+    ):
+        assert manifest["tables"][name]["force_rls"]
+    snapshot = healthy_snapshot(manifest)
+    table(snapshot, "appsumo_claims")["delete_ok"] = False
+    table(snapshot, "appsumo_licenses")["relforcerowsecurity"] = False
+    table(snapshot, "tenant_supplier_charges")["columns"].remove("amount_usd")
+    target = next(f for f in snapshot["functions"] if "appsumo_bind" in f["function_name"])
+    target["executable"] = False
+    result = gate.evaluate_catalog(snapshot, manifest, ["test-head"], require_admin=True)
+    assert set(result["failures"]) == {
+        "missing:appsumo_claims:DELETE", "required_rls_posture_missing:appsumo_licenses",
+        "required_columns_missing:tenant_supplier_charges:amount_usd",
+        "function_execute_missing:" + target["function_name"],
+    }
     gate.asyncpg.connect.assert_not_called()

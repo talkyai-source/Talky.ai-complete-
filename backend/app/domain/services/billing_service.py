@@ -18,6 +18,7 @@ from datetime import datetime
 from typing import Any, Dict, Optional
 
 from app.core.db_utils import acquire_with_tenant
+from app.domain.services.stripe_mutation import StripeMutation
 from app.core.postgres_adapter import Client
 from app.domain.services.audit_logger import AuditLogger
 from app.domain.services.subscription_status import (
@@ -149,7 +150,7 @@ class BillingService:
                 customer_id = f"cus_mock_{tenant_id[:8]}"
             else:
                 customer = await self._stripe_call(
-                    "Customer", "create", email=email, name=business_name,
+                    "Customer", StripeMutation.CREATE, email=email, name=business_name,
                     metadata={"tenant_id": tenant_id}, idempotency_key=f"cust-{tenant_id}",
                 )
                 customer_id = customer.id
@@ -268,7 +269,7 @@ class BillingService:
         # request for the same order returns the same session instead of a
         # second one that could be paid as well.
         session = await self._stripe_call(
-            "checkout.Session", "create",
+            "checkout.Session", StripeMutation.CREATE,
             customer=customer_id,
             mode="payment",
             # IMMEDIATE methods only. Left unset, Stripe offers every method
@@ -340,7 +341,7 @@ class BillingService:
         if not configuration:
             # The account's default portal may allow plan changes; refuse it.
             raise ValueError("The billing portal is not configured yet. Contact support.")
-        session = await self._stripe_call("billing_portal.Session", "create", customer=customer_id,
+        session = await self._stripe_call("billing_portal.Session", StripeMutation.CREATE, customer=customer_id,
                                           return_url=return_url, configuration=configuration)
 
         return {"portal_url": session.url, "mock_mode": False}
@@ -393,10 +394,18 @@ class BillingService:
             return None
         data = tenant.data
         subscription_id = data.get("stripe_subscription_id")
+        from app.domain.services.appsumo import is_private_plan
         from app.domain.services.payg import displayed_subscription_status
         # A paid prepaid (PAYG) account shows its plan and an active status.
         status = displayed_subscription_status(
             data.get("subscription_status", SUBSCRIPTION_INACTIVE), data.get("plan_id"))
+        if not subscription_id and is_private_plan(data.get("plan_id")):
+            # Keep the paused marker visible so the buyer can review paid minutes
+            # without being sent to a subscription checkout or customer portal.
+            return {
+                "status": status, "plan_id": data["plan_id"], "plan": data.get("plans"),
+                "purchased_price_option": None, "billing_portal_available": False,
+            }
         if not subscription_id and status == SUBSCRIPTION_INACTIVE:
             return None
         result = {
@@ -449,7 +458,7 @@ class BillingService:
             }
 
         subscription = await self._stripe_call(
-            "Subscription", "update", subscription_id,
+            "Subscription", StripeMutation.UPDATE, subscription_id,
             cancel_at_period_end=cancel_at_period_end,
         )
 

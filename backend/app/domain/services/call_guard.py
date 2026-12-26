@@ -48,7 +48,12 @@ import asyncpg
 from app.core.db_utils import acquire_with_tenant
 from app.domain.services.telephony_rate_limiter import TelephonyRateLimiter, RateLimitAction
 from app.domain.services.telephony_concurrency_limiter import TelephonyConcurrencyLimiter, LeaseKind
-from app.domain.services.phone_number_normalizer import normalize_suppression_key
+from app.domain.services.phone_number_normalizer import (
+    normalize_suppression_key,
+    region_of_e164,
+    validate_country,
+    validate_dial_prefix,
+)
 from app.domain.services.platform_runtime_controls import get_outbound_call_pause
 from app.domain.services.telephony.call_authority import read_call_authority
 from app.domain.services.subscription_status import (
@@ -389,10 +394,11 @@ class CallGuard:
             (GuardCheck.DNC_CHECK, self._check_dnc),
             (GuardCheck.RATE_LIMIT, self._check_rate_limit),
             (GuardCheck.CONCURRENCY_LIMIT, self._check_concurrency),
-            (GuardCheck.MINUTES_QUOTA, self._check_minutes_quota),
             (GuardCheck.SPEND_LIMIT, self._check_spend_limit),
             (GuardCheck.BUSINESS_HOURS, self._check_business_hours),
             (GuardCheck.VELOCITY_CHECK, self._check_velocity),
+            # This check can place a hold. A refusal above must leave the balance available.
+            (GuardCheck.MINUTES_QUOTA, self._check_minutes_quota),
         ]
 
         for check_type, check_func in checks:
@@ -904,8 +910,20 @@ class CallGuard:
                 details={"country_code": country_code},
             )
 
+        # Active settings may predate validation at the administration API.
+        try:
+            blocked = {validate_country(code) for code in tenant_limits.blocked_country_codes}
+            allowed = {validate_country(code) for code in tenant_limits.allowed_country_codes}
+            prefixes = [validate_dial_prefix(prefix) for prefix in tenant_limits.blocked_prefixes]
+        except (TypeError, ValueError):
+            return CheckResult(
+                check=GuardCheck.GEOGRAPHIC_ALLOWED,
+                passed=False,
+                reason=f"{_CHECK_ERROR_BLOCKED}: invalid_destination_policy",
+            )
+
         # Check blocked prefixes first
-        for prefix in tenant_limits.blocked_prefixes:
+        for prefix in prefixes:
             if phone_number.startswith(prefix):
                 return CheckResult(
                     check=GuardCheck.GEOGRAPHIC_ALLOWED,
@@ -915,7 +933,7 @@ class CallGuard:
 
         # Country still unknown: an allow-list cannot be satisfied, so refuse;
         # with no allow-list nothing is restricted and the call passes as before.
-        if not country_code and tenant_limits.allowed_country_codes:
+        if not country_code and allowed:
             return CheckResult(
                 check=GuardCheck.GEOGRAPHIC_ALLOWED,
                 passed=False,
@@ -929,10 +947,7 @@ class CallGuard:
             )
 
         # Check blocked country codes
-        if (
-            tenant_limits.blocked_country_codes
-            and country_code in tenant_limits.blocked_country_codes
-        ):
+        if country_code in blocked:
             return CheckResult(
                 check=GuardCheck.GEOGRAPHIC_ALLOWED,
                 passed=False,
@@ -940,10 +955,7 @@ class CallGuard:
             )
 
         # Check allowed country codes (if set, must be in list)
-        if (
-            tenant_limits.allowed_country_codes
-            and country_code not in tenant_limits.allowed_country_codes
-        ):
+        if allowed and country_code not in allowed:
             return CheckResult(
                 check=GuardCheck.GEOGRAPHIC_ALLOWED,
                 passed=False,
@@ -1136,6 +1148,12 @@ class CallGuard:
                 inflight_outbound_minutes,
             )
             async with acquire_with_tenant(self._db_pool, str(tenant_id)) as conn:
+                from app.domain.services.appsumo.admission import admission_policy
+
+                policy = await admission_policy(conn, tenant_id)
+                if policy.refusal:
+                    return CheckResult(check=GuardCheck.MINUTES_QUOTA, passed=False,
+                                       reason=policy.refusal, details={"minutes_state": "unavailable"})
                 quota = await compute_minutes_status(conn, str(tenant_id))
                 inflight, inflight_minutes = (
                     (0, 0) if quota.unlimited or quota.state == "unavailable"
@@ -1151,6 +1169,11 @@ class CallGuard:
             return CheckResult(check=GuardCheck.MINUTES_QUOTA, passed=True,
                                reason="verified_unlimited", details={"minutes_state": "unlimited"})
         allocated, used = quota.allocated, quota.used_minutes
+        if policy.atomic_reservation and estimated_duration_seconds is not None and (
+            type(estimated_duration_seconds) is not int or estimated_duration_seconds < 1
+        ):
+            return CheckResult(check=GuardCheck.MINUTES_QUOTA, passed=False,
+                               reason="metering_unavailable", details={"minutes_state": "unavailable"})
 
         # Round this call's minutes UP (carriers bill per started minute).
         est_minutes = -(-(estimated_duration_seconds or 60) // 60)  # ceil division
@@ -1162,21 +1185,32 @@ class CallGuard:
 
         redis = getattr(self, "_redis", None)
         over = used + reserved + est_minutes > allocated
+        requires_store = policy.atomic_reservation
+        if requires_store and not over and (redis is None or est_minutes < 1):
+            return CheckResult(check=GuardCheck.MINUTES_QUOTA, passed=False,
+                               reason="metering_unavailable", details={"minutes_state": "unavailable"})
         if redis is not None and not over:
             # Atomic per-tenant check-and-reserve: concurrent evaluations
             # before any calls row exists must not all pass the same room.
             try:
-                from app.domain.services.minutes_quota import reserve_outbound_minutes
+                if requires_store:
+                    from app.domain.services.appsumo.reservations import reserve_deal_minutes as reserve_minutes
+                else:
+                    from app.domain.services.minutes_quota import reserve_outbound_minutes as reserve_minutes
                 # The dialer and the bridge re-check both pass the lead, so one
                 # call keeps one reservation across the two evaluations.
                 member = str(kwargs.get("lead_id") or kwargs.get("call_id")
                              or kwargs.get("job_id") or uuid4())
-                over = not await reserve_outbound_minutes(
+                over = not await reserve_minutes(
                     redis, str(tenant_id), member, used=used,
                     reserved_inflight=reserved, est_minutes=est_minutes,
                     allocated=allocated,
                 )
             except Exception as exc:
+                if requires_store:
+                    logger.warning("deal_minutes_reservation_unavailable error_type=%s", type(exc).__name__)
+                    return CheckResult(check=GuardCheck.MINUTES_QUOTA, passed=False,
+                                       reason="metering_unavailable", details={"minutes_state": "unavailable"})
                 logger.warning(
                     "minutes_reservation_unavailable tenant=%s error_type=%s; using non-atomic check",
                     tenant_id, type(exc).__name__)
@@ -1227,12 +1261,21 @@ class CallGuard:
                 reason="business_hours_not_enforced",
             )
 
+        start = tenant_limits.business_hours_start
+        end = tenant_limits.business_hours_end
+        if start is None or end is None:
+            return CheckResult(
+                check=GuardCheck.BUSINESS_HOURS,
+                passed=False,
+                reason=f"{_CHECK_ERROR_BLOCKED}: incomplete_business_hours",
+            )
+
         # `datetime` is imported at module level (line 41); re-importing
         # locally would shadow test patches on the module namespace.
         import pytz
         from app.domain.services.phone_timezone import resolve_timezone
 
-        tenant_tz = tenant_limits.business_hours_timezone or "UTC"
+        tenant_tz = tenant_limits.business_hours_timezone
         # Resolve callee's tz; falls back to tenant's if unknown so the
         # check never accidentally skips because of a lookup failure.
         callee_tz_name = await resolve_timezone(
@@ -1248,40 +1291,39 @@ class CallGuard:
                 tz = pytz.timezone(tenant_tz)
                 tz_used = tenant_tz
             except pytz.UnknownTimeZoneError:
-                tz = pytz.UTC
-                tz_used = "UTC"
+                return CheckResult(
+                    check=GuardCheck.BUSINESS_HOURS,
+                    passed=False,
+                    reason=f"{_CHECK_ERROR_BLOCKED}: unknown_business_hours_zone",
+                )
 
         now = datetime.now(tz)
         current_time = now.time()
 
-        start = tenant_limits.business_hours_start
-        end = tenant_limits.business_hours_end
+        if start <= end:
+            # Normal range (e.g., 9 AM to 5 PM)
+            in_business_hours = start <= current_time <= end
+        else:
+            # Overnight range (e.g., 10 PM to 6 AM)
+            in_business_hours = current_time >= start or current_time <= end
 
-        if start and end:
-            if start <= end:
-                # Normal range (e.g., 9 AM to 5 PM)
-                in_business_hours = start <= current_time <= end
-            else:
-                # Overnight range (e.g., 10 PM to 6 AM)
-                in_business_hours = current_time >= start or current_time <= end
-
-            if not in_business_hours:
-                return CheckResult(
-                    check=GuardCheck.BUSINESS_HOURS,
-                    passed=False,
-                    reason="outside_business_hours",
-                    details={
-                        "current_time": current_time.isoformat(),
-                        "business_hours": f"{start.isoformat()}-{end.isoformat()}",
-                        "timezone": tz_used,
-                        "tz_source": (
-                            "callee"
-                            if tz_used == callee_tz_name and callee_tz_name != tenant_tz
-                            else "tenant_fallback"
-                        ),
-                        "phone_number": phone_number,
-                    },
-                )
+        if not in_business_hours:
+            return CheckResult(
+                check=GuardCheck.BUSINESS_HOURS,
+                passed=False,
+                reason="outside_business_hours",
+                details={
+                    "current_time": current_time.isoformat(),
+                    "business_hours": f"{start.isoformat()}-{end.isoformat()}",
+                    "timezone": tz_used,
+                    "tz_source": (
+                        "callee"
+                        if tz_used == callee_tz_name and callee_tz_name != tenant_tz
+                        else "tenant_fallback"
+                    ),
+                    "phone_number": phone_number,
+                },
+            )
 
         return CheckResult(
             check=GuardCheck.BUSINESS_HOURS,
@@ -1346,7 +1388,13 @@ class CallGuard:
         if not phone_number.startswith("+"):
             return None
 
-        # Simplified mapping - in production, use phonenumbers library
+        # A shared prefix alone cannot distinguish Canada from the US, or
+        # Kazakhstan from Russia. Prefer the full number's validated region.
+        region = region_of_e164(phone_number)
+        if region:
+            return region
+
+        # Preserve historical prefix-only lookups for incomplete numbers.
         country_mappings = {
             "+1": "US",  # US/Canada
             "+44": "GB",  # UK
@@ -1403,11 +1451,7 @@ class CallGuard:
             if phone_number.startswith(prefix):
                 return country_mappings[prefix]
 
-        # Not in the table: ask the phonenumbers library rather than treating
-        # the country as unknown (which let any other country through).
-        from app.domain.services.phone_number_normalizer import region_of_e164
-
-        return region_of_e164(phone_number)
+        return None
 
     async def _plan_concurrent_calls(self, tenant_id: str) -> Optional[int]:
         """Simultaneous calls sold with the tenant's plan.
@@ -1434,30 +1478,49 @@ class CallGuard:
             return value
         return None
 
+    @staticmethod
+    def _policy_revision(row) -> Optional[str]:
+        if not row or row.get("id") is None or row.get("updated_at") is None:
+            return None
+        return f"{row['id']}:{row['updated_at'].isoformat()}"
+
     async def _get_tenant_limits(self, tenant_id: str) -> Optional[TenantCallLimits]:
-        """Fetch tenant limits from cache or database."""
+        """Only reuse a complete snapshot of the current active policy."""
         cache_key = f"callguard:limits:tenant:{tenant_id}"
 
-        # Try cache first
+        candidate = None
+        revision = None
         if self._redis:
             try:
                 cached = await self._redis.get(cache_key)
                 if cached:
                     data = json.loads(cached)
-                    # The hours travel as ISO strings. An entry without them
-                    # predates their caching; trusting it would switch the
-                    # business-hours check off, so reload it instead.
-                    if not data.get("respect_business_hours") or "business_hours_start" in data:
-                        for key in ("business_hours_start", "business_hours_end"):
-                            if data.get(key):
-                                data[key] = time.fromisoformat(data[key])
-                        return TenantCallLimits(**data)
+                    revision = data.pop("policy_revision", None)
+                    if revision and data.keys() == TenantCallLimits.__dataclass_fields__.keys():
+                        for name in ("business_hours_start", "business_hours_end"):
+                            if data[name] is not None:
+                                data[name] = time.fromisoformat(data[name])
+                        candidate = TenantCallLimits(**data)
             except Exception:
-                pass
+                candidate = None
 
-        # Fetch from database
         try:
             async with acquire_with_tenant(self._db_pool, str(tenant_id)) as conn:
+                if candidate is not None:
+                    # An edit can replace the row or update it in place. A
+                    # delayed cache write from an earlier call cannot undo it.
+                    current = await conn.fetchrow(
+                        """
+                        SELECT id, updated_at
+                        FROM tenant_call_limits
+                        WHERE tenant_id = $1 AND is_active = TRUE
+                        ORDER BY effective_from DESC
+                        LIMIT 1
+                        """,
+                        tenant_id,
+                    )
+                    if revision == self._policy_revision(current):
+                        return candidate
                 row = await conn.fetchrow(
                     """
                     SELECT *
@@ -1536,6 +1599,7 @@ class CallGuard:
                     60,
                     json.dumps(
                         {
+                            "policy_revision": self._policy_revision(row),
                             "calls_per_minute": limits.calls_per_minute,
                             "calls_per_hour": limits.calls_per_hour,
                             "calls_per_day": limits.calls_per_day,

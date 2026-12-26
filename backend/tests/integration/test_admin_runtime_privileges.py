@@ -81,9 +81,12 @@ async def privilege_db():
                 owner.terminate()
 
 
-async def test_real_catalog_restricted_session_reports_exact_missing_insert_then_passes_explicit_grants(privilege_db):
+@pytest.mark.parametrize("include_licenses", [False, True])
+async def test_real_catalog_restricted_session_reports_exact_missing_insert_then_passes_explicit_grants(
+    privilege_db, include_licenses,
+):
     owner, conn, role = privilege_db
-    manifest = gate.contract()
+    manifest = gate.contract(appsumo=include_licenses)
     heads = _repository_scripts(gate.BACKEND_ROOT).get_heads()
     # Grant only the documented operations, intentionally omitting the new
     # incident writer permission to reproduce a split migration/runtime owner.
@@ -95,6 +98,16 @@ async def test_real_catalog_restricted_session_reports_exact_missing_insert_then
     assert all(snapshot["role"][key] is False for key in (
         "rolsuper", "rolbypassrls", "session_rolsuper", "session_rolbypassrls"))
     result = gate.evaluate_catalog(snapshot, manifest, heads, require_admin=True)
+    if include_licenses:
+        assert set(result["failures"]) == {
+            "missing:incidents:INSERT", "default_sequence_usage_missing:billing_ledger:id",
+            "default_sequence_usage_missing:inbound_audit_events:id",
+        }
+        sequence = await owner.fetchval("SELECT pg_get_serial_sequence('public.billing_ledger','id')")
+        assert sequence == "public.billing_ledger_id_seq"
+        await owner.execute(f'GRANT USAGE ON SEQUENCE public.billing_ledger_id_seq TO "{role}"')
+        snapshot = await gate.inspect_connection(conn, manifest)
+        result = gate.evaluate_catalog(snapshot, manifest, heads, require_admin=True)
     assert set(result["failures"]) == {"missing:incidents:INSERT",
         "default_sequence_usage_missing:inbound_audit_events:id"}, result["failures"]
     # A table INSERT grant alone does not authorize its SERIAL default. Keep
@@ -111,6 +124,27 @@ async def test_real_catalog_restricted_session_reports_exact_missing_insert_then
     result = gate.evaluate_catalog(snapshot, manifest, heads, require_admin=True)
     assert result["status"] == "passed", result["failures"]
     assert result["warnings"] == []
+    if include_licenses:
+        assert set(gate.APPSUMO_FUNCTIONS) <= {row["function_name"] for row in snapshot["functions"]}
+        # Deliberately broaden this disposable runtime identity and verify read-only detection.
+        for privilege, table, operation in (
+            ("INSERT", "appsumo_tiers", "INSERT"),
+            ("UPDATE (refund)", "appsumo_events", "UPDATE"),
+            ("TRUNCATE", "appsumo_claims", "TRUNCATE"),
+            ("INSERT", "supplier_charge_statements", "INSERT"),
+            ("INSERT (ordinal)", "tenant_supplier_charges", "INSERT"),
+        ):
+            await owner.execute(f'GRANT {privilege} ON public."{table}" TO "{role}"')
+            broad = await gate.inspect_connection(conn, manifest)
+            result = gate.evaluate_catalog(broad, manifest, heads, require_admin=True)
+            assert result["failures"] == [f"unexpected_runtime_privilege:{table}:{operation}"]
+            await owner.execute(f'REVOKE {privilege} ON public."{table}" FROM "{role}"')
+        narrow = await gate.inspect_connection(conn, manifest)
+        assert gate.evaluate_catalog(narrow, manifest, heads, require_admin=True)["status"] == "passed"
+        await owner.execute(f'REVOKE SELECT ON public.tenant_supplier_charges FROM "{role}"')
+        without_costs = await gate.inspect_connection(conn, manifest)
+        result = gate.evaluate_catalog(without_costs, manifest, heads, require_admin=True)
+        assert result["failures"] == ["missing:tenant_supplier_charges:SELECT"]
 
 
 async def test_real_catalog_owner_access_cannot_masquerade_as_runtime_rls_proof(privilege_db):

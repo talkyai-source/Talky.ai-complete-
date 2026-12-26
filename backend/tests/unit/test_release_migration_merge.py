@@ -45,7 +45,8 @@ OUTBOUND_NOTICE = "0106_outbound_notice_placement"
 STAFF_SUSPENSION = "0107_staff_suspension"
 TELEPHONY_NUMBER_REQUESTS = "0108_telephony_number_requests"
 PLAN_RETENTION_LINE = "0109_plan_retention_line"
-HEAD = "0110_privacy_notice"
+PRIVACY_NOTICE = "0110_privacy_notice"
+HEAD = "0111_appsumo_licenses"
 
 
 def test_release_exposes_one_head_containing_both_existing_histories():
@@ -58,7 +59,8 @@ def test_release_exposes_one_head_containing_both_existing_histories():
     # 0084 (hand-run call-failure/lead-signal columns, QA F14-02) sits on 0083
     # (pay as you go), on 0082 (support system), which sits on the payment
     # merge that joins both histories.
-    assert SCRIPTS.get_revision(HEAD).down_revision == PLAN_RETENTION_LINE
+    assert SCRIPTS.get_revision(HEAD).down_revision == PRIVACY_NOTICE
+    assert SCRIPTS.get_revision(PRIVACY_NOTICE).down_revision == PLAN_RETENTION_LINE
     assert SCRIPTS.get_revision(PLAN_RETENTION_LINE).down_revision == TELEPHONY_NUMBER_REQUESTS
     assert SCRIPTS.get_revision(TELEPHONY_NUMBER_REQUESTS).down_revision == STAFF_SUSPENSION
     assert SCRIPTS.get_revision(STAFF_SUSPENSION).down_revision == OUTBOUND_NOTICE
@@ -130,7 +132,7 @@ def test_upgrade_plan_runs_only_the_missing_branch(start, required, already_pres
         "0070_trunk_soft_delete", "0071_connector_lifecycle",
         "0072_admin_incidents", "0073_alertmanager_incidents", "0074_contact_enquiry_revision",
         "0075_admin_user_review", "0076_admin_user_operations", ADMIN, PAID,
-        PREVIOUS_HEAD, SUPPLIER, ALLOWANCE, SUPPLIER_ALLOWANCE, PAYMENT, HEAD,
+        PREVIOUS_HEAD, SUPPLIER, ALLOWANCE, SUPPLIER_ALLOWANCE, PAYMENT, PRIVACY_NOTICE, HEAD,
     } <= head_revisions
     assert already_present not in head_revisions
 
@@ -227,4 +229,4 @@ def test_upgrade_after_the_payment_merge_runs_only_support_pay_as_you_go_then_th
                          RECEIPT_DISMISSED, CONTACT_LIST_PERMISSION, WIZARD_PLAN_LINE, CALLS_CHANGED_SINCE,
                          CLEAN_INSTALL_TABLES, FORCE_LEGAL_ACCEPTANCE, PAYPAL_RECEIPTS, PAYPAL_PLANS, RECORDING_NOTICE,
                          PAYPAL_REVIEW_DISMISSED, LIST_CONSENT_COMPLETE, OUTBOUND_NOTICE, STAFF_SUSPENSION,
-                         TELEPHONY_NUMBER_REQUESTS, PLAN_RETENTION_LINE, HEAD]
+                         TELEPHONY_NUMBER_REQUESTS, PLAN_RETENTION_LINE, PRIVACY_NOTICE, HEAD]

@@ -1,6 +1,8 @@
 "use client";
 
 import Link from "next/link";
+import { DealBillingCard } from "@/components/billing/appsumo-card";
+import { isDealPlan } from "@/lib/appsumo";
 import { useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { z } from "zod";
@@ -252,7 +254,9 @@ export function BillingOverview({ topupSlot, scope }: { topupSlot?: ReactNode; s
 
   return (
     <div className="space-y-6">
-      <PlanDisplay subscription={subscription} />
+      {isDealPlan(subscription?.plan_id)
+        ? <DealBillingCard key={scope} scope={scope} topupSlot={topupSlot} />
+        : <PlanDisplay subscription={subscription} />}
       <OverageAlertsCard
         alerts={overage}
         usage={usage}
@@ -260,7 +264,7 @@ export function BillingOverview({ topupSlot, scope }: { topupSlot?: ReactNode; s
         error={overageQ.error}
         onRetry={() => void overageQ.refetch()}
       />
-      {topupSlot}
+      {!isDealPlan(subscription?.plan_id) && topupSlot}
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
         <MinutesTracker usage={usage} />
         <CallStats

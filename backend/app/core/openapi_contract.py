@@ -18,10 +18,12 @@ _PUBLIC = {
         "/api/v1/healthz/deep", "/api/v1/healthz/workers", "/api/v1/healthz/watch", "/api/v1/plans/", "/api/v1/plans/payg",
         "/api/v1/plans/subscriber-bundles",
         "/api/v1/billing/plans", "/api/v1/billing/config", "/api/v1/connectors/providers",
+        "/api/v1/auth/appsumo/redeem", "/api/v1/auth/appsumo/callback",
         "/api/v1/connectors/callback", "/api/v1/auth/verify-email", "/api/v1/auth/legal-versions", "/api/v1/ask-ai/greeting",
     )
 } | {
     ("post", path) for path in (
+        "/api/v1/auth/appsumo/logout",
         "/api/v1/auth/login", "/api/v1/auth/register", "/api/v1/auth/signup/start",
         "/api/v1/auth/signup/verify-code", "/api/v1/auth/signup/complete",
         "/api/v1/auth/passkey-check", "/api/v1/auth/forgot-password", "/api/v1/auth/reset-password",
@@ -35,6 +37,7 @@ _HEADER_SCHEMES = {
     "MetricsToken": ("X-Metrics-Token", "Dedicated metrics credential; not a user access token."),
     "InternalServiceToken": ("X-Internal-Service-Token", "Configured internal-service credential; not a user session."),
     "WebhookSignature": ("X-Webhook-Signature", "Tenant HMAC signature. Timestamp freshness and required webhook headers also apply."),
+    "AppSumoSignature": ("X-Appsumo-Signature", "HMAC-SHA256 of the X-Appsumo-Timestamp and exact request bytes. The timestamp must be within five minutes."),
     "StripeSignature": ("Stripe-Signature", "Stripe webhook signature over the original request body."),
     "PayPalTransmissionSig": ("PAYPAL-TRANSMISSION-SIG", "PayPal webhook signature, verified with PayPal over the original request body."),
     "TwilioSignature": ("X-Twilio-Signature", "Provider signature over the configured callback URL and form fields."),
@@ -42,6 +45,7 @@ _HEADER_SCHEMES = {
 _SIGNED = {
     ("get", "/metrics"): "MetricsToken",
     ("get", "/api/v1/health/detailed"): "InternalServiceToken",
+    ("post", "/api/v1/billing/appsumo/webhooks"): "AppSumoSignature",
     ("post", "/api/v1/billing/webhooks"): "StripeSignature",
     ("post", "/api/v1/billing/paypal/webhooks"): "PayPalTransmissionSig",
     ("post", "/api/v1/webhooks/call/goal-achieved"): "WebhookSignature",

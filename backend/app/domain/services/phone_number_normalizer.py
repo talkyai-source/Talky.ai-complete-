@@ -35,6 +35,13 @@ def phone_number_error(raw: str, country: str | None) -> str:
     return "Invalid phone number for the selected country"
 
 
+def validate_dial_prefix(value: str) -> str:
+    """Match international destinations from the leading plus sign."""
+    if not isinstance(value, str) or not re.fullmatch(r"\+[1-9][0-9]{0,14}", value):
+        raise ValueError("Use international prefixes such as +1900")
+    return value
+
+
 def validate_country(value: str) -> str:
     """Validate an explicit ISO alpha-2 libphonenumber region."""
     import phonenumbers

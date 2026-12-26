@@ -20,6 +20,7 @@ from app.api.v1.endpoints.campaign_test_ws import router as campaign_test_ws_rou
 from app.api.v1.endpoints.assistant_config import router as assistant_config_router
 from app.api.v1.endpoints.assistant_voice_ws import router as assistant_voice_ws_router
 from app.api.v1.endpoints.assistant_ws import router as assistant_ws_router
+from app.api.v1.endpoints.appsumo import router as appsumo_router
 from app.api.v1.endpoints.auth import router as auth_router
 from app.api.v1.endpoints.billing import router as billing_router
 from app.api.v1.endpoints.billing_paypal import router as billing_paypal_router
@@ -96,6 +97,7 @@ from app.api.v1.endpoints.emergency_access import router as emergency_access_rou
 
 # Include all routers
 api_router.include_router(auth_router)
+api_router.include_router(appsumo_router)
 api_router.include_router(campaigns_router)
 api_router.include_router(inbound_campaigns_router)
 api_router.include_router(campaign_knowledge_router)

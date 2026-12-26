@@ -10,6 +10,7 @@ from __future__ import annotations
 
 from typing import Any, Optional
 
+from app.domain.services.appsumo import is_grant_plan
 from app.domain.services.subscription_status import (
     ACTIVE,
     INACTIVE,
@@ -34,7 +35,7 @@ def displayed_subscription_status(stored: Any, plan_id: Any) -> Optional[str]:
     stored value (suspended, past_due, ...) is returned unchanged. Inbound
     routing still reads the stored value; that is not changed here.
     """
-    if plan_id == PAYG_PLAN_ID and canonical(stored) in ("", INACTIVE):
+    if (plan_id == PAYG_PLAN_ID or is_grant_plan(plan_id)) and canonical(stored) in ("", INACTIVE):
         return ACTIVE
     return stored
 
@@ -84,11 +85,19 @@ async def tenant_purchase_audience(conn, tenant_id: str) -> str:
             "This account cannot buy minutes. Contact support.",
         )
     row = await conn.fetchrow(
-        "SELECT stripe_subscription_id, subscription_status FROM tenants WHERE id = $1::uuid",
+        "SELECT stripe_subscription_id, subscription_status, plan_id FROM tenants WHERE id = $1::uuid",
         str(tenant_id),
     )
     if row is None:
         raise PurchaseRefused("account_cannot_buy_minutes", "This account cannot buy minutes. Contact support.")
+    if is_grant_plan(row.get("plan_id")):
+        allowed = await conn.fetchval(
+            """SELECT d.allow_topups FROM appsumo_licenses l JOIN LATERAL public.appsumo_read_terms(l.version) d ON true
+               WHERE l.tenant_id=$1::uuid AND l.state='active' AND $2='appsumo-'||d.version""",
+            str(tenant_id), row["plan_id"],
+        )
+        if not allowed:
+            raise PurchaseRefused("topups_unavailable", "This AppSumo tier does not include top-up purchases.")
     reference = row["stripe_subscription_id"]
     if not reference:
         from app.domain.services.paypal_subscriptions import held_subscription_exists

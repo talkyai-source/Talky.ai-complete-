@@ -17,6 +17,8 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 from typing import Any
 
+from app.infrastructure.metrics.provider_attempt_totals import COMPONENTS, OUTCOMES, bucket
+
 TTL_SECONDS = 600
 MAX_RECORDS = 128
 MAX_PENDING_WRITES = 32
@@ -24,13 +26,13 @@ IO_TIMEOUT_SECONDS = 0.25
 RECORDS_KEY = "talky:{provider-observations}:records:v1"
 INDEX_KEY = "talky:{provider-observations}:index:v1"
 _pending: set[asyncio.Task] = set()
-_COMPONENTS = frozenset({"stt", "llm", "tts", "realtime"})
-_OUTCOMES = frozenset({"completed", "recognized", "failed", "cancelled", "incomplete", "connected"})
+_COMPONENTS = COMPONENTS
+_OUTCOMES = OUTCOMES
 _ERRORS = frozenset({"authentication", "rate_limit", "timeout", "transport", "provider", "request", "none"})
 _SAFE_NAME = re.compile(r"[a-z][a-z0-9_-]{0,39}\Z")
 _REFERENCE = re.compile(r"[0-9a-f]{32}\Z")
 
-# Both keys share a Redis cluster slot. Reject older deliveries, expire records
+# All three keys share a Redis cluster slot. Reject older deliveries, expire records
 # individually and cap the complete store, including its index, in one command.
 _WRITE = """
 local clock = redis.call('TIME')
@@ -57,6 +59,8 @@ if excess > 0 then
 end
 redis.call('EXPIRE', KEYS[1], ttl)
 redis.call('EXPIRE', KEYS[2], ttl)
+redis.call('HINCRBY', KEYS[3], ARGV[6], 1)
+redis.call('EXPIRE', KEYS[3], ttl + 60)
 return 1
 """
 
@@ -135,9 +139,12 @@ class ProviderObservation:
 
 async def _write_observation(client, observation: ProviderObservation) -> None:
     try:
+        if observation.component not in _COMPONENTS or observation.outcome not in _OUTCOMES:
+            return
         await asyncio.wait_for(client.eval(
-            _WRITE, 2, RECORDS_KEY, INDEX_KEY, observation.reference,
+            _WRITE, 3, RECORDS_KEY, INDEX_KEY, bucket(observation.observed_at_us), observation.reference,
             observation.observed_at_us, observation.to_json(), TTL_SECONDS, MAX_RECORDS,
+            observation.component + ":" + observation.outcome,
         ), IO_TIMEOUT_SECONDS)
     except Exception:
         # Do not log provider keys, exception bodies or request/response content.

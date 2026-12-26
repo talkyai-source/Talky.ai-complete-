@@ -471,11 +471,11 @@ def pcm_to_alaw(pcm_data: bytes) -> bytes:
 def _linear_to_alaw(sample) -> int:
     """Convert a single 16-bit linear sample to 8-bit A-law."""
     sample = int(sample)  # Ensure Python int to avoid numpy overflow
-    # Get sign bit
-    sign = 0
-    if sample < 0:
-        sign = 0x80
-        sample = -sample
+    # G.711 A-law sets the sign bit for zero and positive samples.
+    # Negative intervals mirror [0, 15] as [-16, -1], including at segment edges.
+    sign = 0x80 if sample >= 0 else 0
+    if not sign:
+        sample = -1 - sample
     
     # Clip to valid range
     if sample > ALAW_CLIP:
@@ -541,10 +541,7 @@ def _alaw_to_linear(alaw_byte) -> int:
     else:
         sample = ((mantissa << 4) + 0x108) << (exponent - 1)
     
-    if sign:
-        sample = -sample
-    
-    return sample
+    return sample if sign else -sample
 
 
 def convert_for_rtp(

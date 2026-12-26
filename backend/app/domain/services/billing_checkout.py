@@ -14,6 +14,8 @@ import asyncpg
 
 from app.core.config import get_settings
 from app.core.db_utils import acquire_with_tenant
+from app.domain.services.stripe_mutation import StripeMutation
+from app.domain.services.appsumo import SUBSCRIPTION_MESSAGE, is_grant_plan
 
 logger = logging.getLogger(__name__)
 
@@ -130,7 +132,7 @@ class CheckoutAttempts:
         try:
             async with acquire_with_tenant(self.pool, tenant_id) as conn:
                 tenant = await conn.fetchrow(
-                    "SELECT id,status,subscription_status,stripe_customer_id,stripe_subscription_id FROM tenants WHERE id=$1::uuid FOR UPDATE",
+                    "SELECT id,status,subscription_status,stripe_customer_id,stripe_subscription_id,plan_id FROM tenants WHERE id=$1::uuid FOR UPDATE",
                     str(tenant_id),
                 )
                 # The tenant lock serializes different request IDs; same-ID replays
@@ -144,6 +146,8 @@ class CheckoutAttempts:
                         raise CheckoutError("tenant_unavailable", "Billing account is unavailable.", 403, request_not_started=True)
                     if tenant["subscription_status"] == "suspended":
                         raise CheckoutError("tenant_suspended", "This account is suspended and cannot buy a plan. Contact support.", 403, request_not_started=True)
+                    if is_grant_plan(tenant.get("plan_id")):
+                        raise CheckoutError("subscription_exists", SUBSCRIPTION_MESSAGE, request_not_started=True)
                     active = await conn.fetchval(
                         """SELECT EXISTS(SELECT 1 FROM subscriptions WHERE tenant_id=$1::uuid
                            AND status NOT IN ('canceled','cancelled','incomplete_expired'))""", str(tenant_id),
@@ -379,7 +383,7 @@ class CheckoutAttempts:
             replacing = None if customer else row.get("stripe_customer_id")
             if customer is None:
                 customer = await self.billing._stripe_call(
-                    "Customer", "create", email=snapshot["email"], name=snapshot["business_name"],
+                    "Customer", StripeMutation.CREATE, email=snapshot["email"], name=snapshot["business_name"],
                     metadata={"tenant_id": tenant_id}, idempotency_key=f"subscription-customer:{request_id}",
                 )
             self._check_customer(customer, row)
@@ -387,7 +391,7 @@ class CheckoutAttempts:
             row["stripe_customer_id"] = customer["id"]
             meta = {"tenant_id": tenant_id, "plan_id": option["plan_id"], "price_option_id": price_option_id, "request_id": request_id}
             session = await self.billing._stripe_call(
-                "checkout.Session", "create", customer=customer["id"], mode="subscription",
+                "checkout.Session", StripeMutation.CREATE, customer=customer["id"], mode="subscription",
                 # Delayed payment-method completion/recovery belongs to CP03.
                 payment_method_types=["card"],
                 line_items=[{"price": option["stripe_price_id"], "quantity": 1}],
@@ -471,9 +475,10 @@ class CheckoutAttempts:
                 raise CheckoutError("payment_unconfirmed", "Subscription invoice payment is not confirmed.")
             validate_paid_invoice_lines(paid_invoice, option)
         async with self._connection(str(tenant_id), conn) as conn:
-            tenant = await conn.fetchrow("SELECT stripe_customer_id,stripe_subscription_id FROM tenants WHERE id=$1::uuid FOR UPDATE", str(tenant_id))
+            tenant = await conn.fetchrow("SELECT stripe_customer_id,stripe_subscription_id,plan_id FROM tenants WHERE id=$1::uuid FOR UPDATE", str(tenant_id))
             saved = await conn.fetchrow("SELECT status,stripe_session_id FROM billing_checkout_attempts WHERE id=$1::uuid AND tenant_id=$2::uuid FOR UPDATE", str(request_id), str(tenant_id))
             if (not tenant or not saved or tenant["stripe_customer_id"] != row["stripe_customer_id"]
+                    or is_grant_plan(tenant.get("plan_id"))
                     or tenant["stripe_subscription_id"] not in {None, subscription["id"]}
                     or (checkout_session is not None and saved["stripe_session_id"] not in {None, checkout_session["id"]})):
                 raise CheckoutError("purchase_binding_changed", "Billing account changed; reconciliation is required.")

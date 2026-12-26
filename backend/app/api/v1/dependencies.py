@@ -96,6 +96,7 @@ def get_db_read_pool() -> asyncpg.Pool:
 
 
 from app.core.postgres_adapter import Client
+from app.api.v1.resource_client import ResourceClient
 
 
 def _assert_db_env_configured() -> None:
@@ -123,7 +124,7 @@ def get_db_client(pool: asyncpg.Pool = Depends(get_db_pool)) -> Client:
         except RuntimeError:
             _assert_db_env_configured()
             raise
-    return Client(pool)
+    return ResourceClient(pool)
 
 
 def get_db_read_client(pool: asyncpg.Pool = Depends(get_db_read_pool)) -> Client:

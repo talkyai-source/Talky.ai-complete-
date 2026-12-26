@@ -88,6 +88,21 @@ test("telephony tab: while the person is loading there is no note and no telepho
 
 // The Buy Now card (components/settings/telephony-buy-card.tsx) is for every signed-in person.
 const buyCard = () => document.querySelector<HTMLElement>("[data-telephony-buy-card]");
+for (const role of ["readonly", "tenant_admin"]) {
+    test(`telephony tab: ${role} sees carrier costs and setup help before requesting a number`, () => {
+        mount(role);
+        const note = screen.getByText(/telephone \(PSTN \/ SIP\) usage is not included in AI minutes/i);
+        assert.match(note.textContent ?? "", /check rates with your carrier/i);
+        const help = screen.getByRole("link", { name: "Phone setup guide (opens in a new tab)" });
+        assert.equal(help.getAttribute("href"), "/docs/settings-and-security/#telephony");
+        assert.equal(help.getAttribute("target"), "_blank");
+        assert.equal(help.getAttribute("rel"), "noopener noreferrer");
+        const buy = screen.getByRole("button", { name: "Buy Now" });
+        assert.ok(note.closest('[role="tabpanel"]')?.contains(buy));
+        assert.ok(note.compareDocumentPosition(buy) & Node.DOCUMENT_POSITION_FOLLOWING);
+    });
+}
+
 const isLastInTheTab = (card: HTMLElement) => card.nextElementSibling === null && card.parentElement?.nextElementSibling === null && card.parentElement?.parentElement?.getAttribute("role") === "tabpanel";
 
 for (const role of ["readonly", "user", "agent", "billing_user", "campaign_manager"]) {

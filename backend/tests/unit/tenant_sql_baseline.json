@@ -9326,7 +9326,7 @@
       "category": "not_database_sql"
     },
     {
-      "id": "98867f96af44858491931f6f04be12cff40493d24a715ddebec2c6d3dc46e4b8",
+      "id": "1dd1bbc486b4ee238d5f0755cf6b9fa749198d6b618cc0c6461c555f2e56cdc9",
       "file": "app/api/v1/endpoints/call_limits.py",
       "function": "list_dnc_entries",
       "line": 515,
@@ -9503,21 +9503,6 @@
       "count": 1,
       "reason": "public_contact_enquiries is platform-only anonymous intake. Validation precedes the INSERT; a duplicate request ID must match the normalized payload hash before returning only its acceptance receipt. No tenant exists at this public-contact boundary. Exact reviewed operation: fetchrow; app/domain/services/contact_enquiry_service.py:106.",
       "category": "platform_public_intake"
-    },
-    {
-      "id": "c61753e7ebe1884ac03acc5de198c4ceb2f1057e7dea57f85463aba1338ae57f",
-      "file": "app/domain/services/billing_service.py",
-      "function": "BillingService.create_topup_checkout_session",
-      "line": 270,
-      "method": "_stripe_call",
-      "tables": [],
-      "sql": "create",
-      "scoped": false,
-      "unresolved": true,
-      "bypass": null,
-      "count": 1,
-      "reason": "The string selects a Stripe SDK operation. It is not SQL or a database identifier. Exact reviewed operation: _stripe_call; app/domain/services/billing_service.py:270.",
-      "category": "not_database_sql"
     },
     {
       "id": "69211fc2ffc8f3f313f8145647bb03f7484c7cc320a7d31404496d4ea830d5d0",
@@ -9734,21 +9719,6 @@
       "count": 1,
       "reason": "Platform-admin membership configuration (route dependency line 487) locks the global user identity and inserts the selected target tenant; this is an administrator assigning tenant ownership, not a tenant-user lookup. Exact reviewed operation: execute; app/api/v1/endpoints/admin/users.py:534.",
       "category": "platform_admin"
-    },
-    {
-      "id": "8311187126d0af7a401b27ab96140170ce20c3690753ee150c5cd9fc4dc453eb",
-      "file": "app/domain/services/billing_service.py",
-      "function": "BillingService.create_or_get_customer",
-      "line": 151,
-      "method": "_stripe_call",
-      "tables": [],
-      "sql": "create",
-      "scoped": false,
-      "unresolved": true,
-      "bypass": null,
-      "count": 1,
-      "reason": "The string selects a Stripe SDK operation. It is not SQL or a database identifier. Exact reviewed operation: _stripe_call; app/domain/services/billing_service.py:151.",
-      "category": "not_database_sql"
     },
     {
       "id": "7459fdd7276340d966cb214db133d6477d8212fe06fa9429d93cd2df145d91d8",
@@ -10298,21 +10268,6 @@
       "count": 1,
       "reason": "This helper is exposed by scripts/reconcile_billing_webhooks.py, an operator CLI rather than a tenant HTTP route. It observes or reconciles one verified provider event/notification across platform billing; inspect checks provider identity, account, mode and stored payload hash. Mutating CLI modes require explicit resource IDs and review inputs. Exact reviewed operation: execute; app/domain/services/billing_webhook_reconciliation.py:285.",
       "category": "operator_billing_reconciliation"
-    },
-    {
-      "id": "edacdf1539d66c760d9b85c38fdebac32a1ade581040c1ee75f0b5a2a7221119",
-      "file": "app/domain/services/billing_service.py",
-      "function": "BillingService.cancel_subscription",
-      "line": 451,
-      "method": "_stripe_call",
-      "tables": [],
-      "sql": "update",
-      "scoped": false,
-      "unresolved": true,
-      "bypass": null,
-      "count": 1,
-      "reason": "The string selects a Stripe SDK operation. It is not SQL or a database identifier. Exact reviewed operation: _stripe_call; app/domain/services/billing_service.py:444.",
-      "category": "not_database_sql"
     },
     {
       "id": "90e252ca44e7bb967874f7420cae295f7e00e6c0df59b6184fcae34b5893ee8c",
@@ -11085,21 +11040,6 @@
       "category": "platform_admin"
     },
     {
-      "id": "02dac0091947a73b0697c35c465f9d0e1a43adb1742c77474acb52d1a6435d7a",
-      "file": "app/domain/services/billing_checkout.py",
-      "function": "CheckoutAttempts.create",
-      "line": 381,
-      "method": "_stripe_call",
-      "tables": [],
-      "sql": "create",
-      "scoped": false,
-      "unresolved": true,
-      "bypass": null,
-      "count": 2,
-      "reason": "The string selects a Stripe SDK operation. It is not SQL or a database identifier. Exact reviewed operation: _stripe_call; app/domain/services/billing_checkout.py:381.",
-      "category": "not_database_sql"
-    },
-    {
       "id": "be780d2c28c64c80d666989fa93323cf84332feee6080b1a5c8ba47eabdc80f8",
       "file": "app/api/v1/endpoints/admin/supplier_evidence.py",
       "function": "import_statement",
@@ -11838,21 +11778,6 @@
       "count": 1,
       "reason": "CRM retry worker discovers due tenant_id/call_id pairs across tenants; this is its only cross-tenant read. The exclusion joins calls by both call_id and tenant_id. drain_crm_deliveries then sets each returned tenant before sync_call. Source: crm_delivery_store.py:181-200; crm_sync_service.py:809-825. Exact reviewed operation: fetch; app/services/crm_delivery_store.py:188.",
       "category": "individually_reviewed"
-    },
-    {
-      "id": "34fa1c2da7e079b377157db56f874fe3d00594cc07343cda10eb0024ea35e35c",
-      "file": "app/domain/services/billing_service.py",
-      "function": "BillingService.create_portal_session",
-      "line": 343,
-      "method": "_stripe_call",
-      "tables": [],
-      "sql": "create",
-      "scoped": false,
-      "unresolved": true,
-      "bypass": null,
-      "count": 1,
-      "reason": "The string selects a Stripe SDK operation. It is not SQL or a database identifier. Exact reviewed operation: _stripe_call; app/domain/services/billing_service.py:343.",
-      "category": "not_database_sql"
     },
     {
       "id": "f32846a642b8f6b6add2c5ca2de1c88b366e986af5871ea8b0ddd4f34c540bcc",

@@ -1,0 +1,282 @@
+import { afterEach, beforeEach, test } from "node:test";
+import assert from "node:assert/strict";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import type { QueryClient } from "@tanstack/react-query";
+import { PathnameContext } from "next/dist/shared/lib/hooks-client-context.shared-runtime";
+
+import { api as client } from "@/lib/api";
+import { AuthProvider } from "@/lib/auth-context";
+import { ApiClientError, type HttpRequestOptions } from "@/lib/http-client";
+import { parseDealView, dealError, isDealPlan, type DealAccount } from "@/lib/appsumo";
+import { renderWithQueryClient } from "@/test-utils/render";
+import { DealBillingPanel } from "@/components/billing/appsumo-card";
+import { Activation, Review } from "./activation";
+
+const tenant = "795f3868-bb57-4903-babe-e51bde74c385";
+const profile = {
+  id: "50ca6cb6-0463-4081-b5de-d5184bd59d95", email: "owner@example.invalid",
+  tenant_id: tenant, business_name: "Meadow Studio", role: "tenant_admin", minutes_remaining: 0, minutes_state: "known",
+};
+const terms = {
+  version: "summer-1", tier: 1, partner_plan_name: "Example", minutes: 60, agents: 1,
+  users: 3, campaigns: 4, concurrent_calls: 2, allow_topups: true,
+};
+const pending: DealAccount = {
+  enabled: true, tenant_id: tenant, workspace: profile.business_name, status: "none", current: null,
+  recent_sign_in: true, owner: true, pending_problem: null, window_start: null, renews_at: null, usage: null,
+  pending: { ...terms, expires_at: "2027-01-01T12:15:00+00:00" },
+};
+const active: DealAccount = {
+  ...pending, status: "active", pending: null, current: { ...terms, bound_at: "2027-01-01T12:00:00Z" },
+  window_start: "2027-01-01T12:00:00Z", renews_at: "2027-02-01T12:00:00Z",
+  usage: { included_minutes_left: 42, purchased_minutes_left: 9, used_minutes: 18, remaining_minutes: 51 },
+};
+const paused: DealAccount = {
+  ...pending, pending: null, status: "paused",
+  usage: { included_minutes_left: 0, purchased_minutes_left: 9, used_minutes: 0, remaining_minutes: 9 },
+};
+const original = { me: client.getMe, request: client.request, fetch: globalThis.fetch };
+let qc: QueryClient | undefined;
+let data = pending;
+let writes: HttpRequestOptions[];
+let fail: Error | undefined;
+
+function mount(result = "confirm") {
+  const view = renderWithQueryClient(
+    <PathnameContext.Provider value="/appsumo/"><AuthProvider><Activation result={result} /></AuthProvider></PathnameContext.Provider>,
+  );
+  qc = view.qc;
+  return view;
+}
+
+beforeEach(() => {
+  localStorage.clear();
+  sessionStorage.clear();
+  data = pending;
+  writes = [];
+  fail = undefined;
+  globalThis.fetch = async () => { throw new Error("Network disabled for this test."); };
+  client.getMe = (async () => profile) as typeof client.getMe;
+  client.request = (async (req: HttpRequestOptions) => {
+    if (req.path === "/billing/appsumo") return data;
+    writes.push(req);
+    if (fail) throw fail;
+    if (req.path === "/billing/appsumo/code") {
+      data = { ...pending, code_redemption: true };
+      return { result: "review" };
+    }
+    if (req.path === "/billing/appsumo/claim") {
+      data = active;
+      return { result: "bound" };
+    }
+    if (req.path === "/billing/appsumo/resume") {
+      data = { ...pending, pending: null };
+      return { result: "resumed" };
+    }
+    throw new Error("Unexpected purchase request");
+  }) as typeof client.request;
+});
+afterEach(() => {
+  cleanup();
+  qc?.clear();
+  qc = undefined;
+  client.getMe = original.me;
+  client.request = original.request;
+  globalThis.fetch = original.fetch;
+  localStorage.clear();
+  sessionStorage.clear();
+});
+
+test("license reads reject the wrong tenant, mismatched balances and incomplete terms", () => {
+  assert.deepEqual(parseDealView(active, tenant), active);
+  assert.deepEqual(parseDealView({ enabled: false, leaked: "private" }, tenant), { enabled: false });
+  for (const invalid of [
+    { ...active, tenant_id: profile.id }, { ...active, current: null }, { ...active, renews_at: null },
+    { ...active, renews_at: active.window_start }, { ...active, usage: { ...active.usage, remaining_minutes: 0 } },
+    { ...pending, pending: { ...pending.pending, minutes: -1 } }, { ...pending, owner: false },
+    { ...paused, usage: active.usage }, { ...active, current: { ...active.current, allow_topups: "false" } },
+  ]) assert.throws(() => parseDealView(invalid, tenant));
+  assert.ok(isDealPlan("appsumo-example") && isDealPlan("appsumo:paused"));
+  for (const id of ["basic", "payg", null, undefined]) assert.equal(isDealPlan(id), false);
+});
+
+test("signed-out buyers get both safe return paths even after a normal unauthorized profile read", async () => {
+  client.getMe = async () => { throw new ApiClientError({ status: 401, code: "unauthorized",
+    message: "sign in", method: "GET", url: "/auth/me" }); };
+  mount();
+  const login = await screen.findByRole("link", { name: "Sign in" });
+  for (const [link, path] of [[login, "/auth/login"], [screen.getByRole("link", { name: "Create an account" }), "/auth/register"]] as const) {
+    const target = new URL(link.getAttribute("href")!, "https://example.invalid");
+    assert.equal(target.origin, "https://example.invalid");
+    assert.equal(target.pathname.replace(/\/$/, ""), path);
+    assert.equal(target.search, "?next=%2Fappsumo%2F");
+  }
+  assert.equal(writes.length, 0);
+});
+
+test("a query string cannot supply a grant or manufacture a success state", async () => {
+  data = { ...pending, pending: null };
+  mount("success");
+  await screen.findByText("Start from your AppSumo purchase");
+  assert.equal(screen.queryByText("Your license is active"), null);
+  assert.equal(writes.length, 0);
+});
+
+test("a code is submitted once in a protected body and the tier still needs confirmation", async () => {
+  data = { ...pending, code_redemption: true, pending: null };
+  mount("");
+  const input = (await screen.findByLabelText("Redemption code")) as HTMLInputElement;
+  assert.equal(input.type, "password");
+  assert.equal(input.name, "");
+  const synthetic = "TL" + "A".repeat(32);
+  fireEvent.change(input, { target: { value: " " + synthetic + " " } });
+  const review = screen.getByRole("button", { name: "Review license" });
+  fireEvent.click(review);
+  fireEvent.click(review);
+  const grant = (await screen.findByRole("button", { name: "Activate license" })) as HTMLButtonElement;
+  assert.ok(grant.disabled);
+  assert.equal(writes.length, 1);
+  assert.equal(writes[0]?.method, "POST");
+  assert.equal(writes[0]?.path, "/billing/appsumo/code");
+  assert.deepEqual(writes[0]?.body, { tenant_id: tenant, redemption_code: synthetic });
+  assert.ok(!document.body.innerHTML.includes(synthetic));
+  assert.ok(!JSON.stringify([localStorage, sessionStorage, qc?.getQueryCache().getAll().map(q => q.state.data)]).includes(synthetic));
+  fireEvent.click(screen.getByRole("checkbox"));
+  fireEvent.click(grant);
+  await screen.findByText("Your license is active");
+  assert.equal(writes.length, 2);
+  assert.deepEqual(writes[1]?.body, { tenant_id: tenant, version: terms.version });
+});
+
+test("expired and invalid codes allow a retry without echoing the submitted value", async () => {
+  data = { ...pending, code_redemption: true, pending: null, pending_problem: "invalid_ticket" };
+  mount("");
+  const input = (await screen.findByLabelText("Redemption code")) as HTMLInputElement;
+  const button = screen.getByRole("button", { name: "Review license" });
+  fireEvent.change(input, { target: { value: "expired" } });
+  fireEvent.click(button);
+  await screen.findByRole("alert");
+  assert.equal(writes.length, 0);
+  const sensitive = "TL" + "B".repeat(32);
+  fail = new ApiClientError({ status: 409, code: "invalid_code", message: sensitive, method: "POST", url: "/billing/appsumo/code" });
+  fireEvent.change(input, { target: { value: sensitive } });
+  fireEvent.click(button);
+  await screen.findByText(/already been used/i);
+  assert.equal(input.value, "");
+  assert.ok(!document.body.innerHTML.includes(sensitive));
+  assert.equal(writes.length, 1);
+});
+
+test("an older session cannot send a private code", async () => {
+  data = { ...pending, recent_sign_in: false, code_redemption: true, pending: null };
+  mount("");
+  await screen.findByText("Sign in again to confirm");
+  assert.equal(screen.queryByLabelText("Redemption code"), null);
+  assert.equal(writes.length, 0);
+});
+
+test("a buyer confirms only the displayed version and tenant before any grant", async () => {
+  mount();
+  const action = await screen.findByRole("button", { name: "Activate license" });
+  assert.ok(screen.getByText(profile.business_name));
+  assert.ok(screen.getByText(profile.email));
+  assert.ok(screen.getByText(/60 included AI minutes/));
+  assert.ok((action as HTMLButtonElement).disabled);
+  assert.equal(writes.length, 0);
+  fireEvent.click(screen.getByRole("checkbox"));
+  fireEvent.click(action);
+  await screen.findByText("Your license is active");
+  assert.equal(writes.length, 1);
+  assert.equal(writes[0]?.path, "/billing/appsumo/claim");
+  assert.deepEqual(writes[0]?.body, { tenant_id: tenant, version: terms.version });
+  assert.equal(writes[0]?.method, "POST");
+  assert.ok(screen.getByText("51 min"));
+  assert.equal(screen.queryByRole("checkbox"), null);
+});
+
+test("a stale session must sign in again", async () => {
+  data = { ...pending, recent_sign_in: false };
+  mount();
+  await screen.findByText("Sign in again to confirm");
+  assert.equal(screen.queryByRole("checkbox"), null);
+  assert.equal(writes.length, 0);
+});
+
+test("a member does not see the license or confirmation control", async () => {
+  client.getMe = (async () => ({ ...profile, role: "user" })) as typeof client.getMe;
+  mount();
+  await screen.findByText("A workspace administrator is needed");
+  assert.equal(screen.queryByRole("checkbox"), null);
+  assert.equal(screen.queryByText(/included AI minutes/), null);
+  assert.equal(writes.length, 0);
+});
+
+test("a failed confirmation requires a manual refresh and never echoes a server failure", async () => {
+  fail = new Error("sensitive-synthetic");
+  mount();
+  fireEvent.click(await screen.findByRole("checkbox"));
+  fireEvent.click(screen.getByRole("button", { name: "Activate license" }));
+  await screen.findByRole("alert");
+  assert.equal(screen.queryByText(/sensitive-synthetic/), null);
+  assert.equal(writes.length, 1);
+  data = active;
+  fireEvent.click(screen.getByRole("button", { name: "Refresh details" }));
+  await screen.findByText("Your license is active");
+  assert.equal(writes.length, 1);
+});
+
+test("an active workspace has a direct setup path and a support fallback without making a call", async () => {
+  data = active;
+  mount();
+  await screen.findByText("Your license is active");
+  for (const [name, path] of [
+    ["Create a campaign", "/campaigns/new"], ["Settings", "/settings"],
+    ["Read the campaign guide", "/docs/outbound-campaigns"], ["Phone setup guide", "/docs/settings-and-security"],
+    ["Contact support", "/contact"],
+  ]) {
+    const link = screen.getByRole("link", { name });
+    assert.equal(link.getAttribute("href")?.replace(/\/$/, ""), path);
+  }
+  assert.ok(screen.getByText(/separate carrier charges/));
+  assert.ok(screen.getByText(/permission and calling hours/));
+  assert.equal(writes.length, 0);
+});
+
+test("a refund keeps paid minutes separate and requires deliberate opt-in", async () => {
+  data = paused;
+  mount("");
+  const button = await screen.findByRole("button", { name: "Enable prepaid calling" });
+  assert.ok((button as HTMLButtonElement).disabled);
+  assert.ok(screen.getByText("9 min"));
+  assert.equal(writes.length, 0);
+  fireEvent.click(screen.getByRole("checkbox"));
+  fireEvent.click(button);
+  await screen.findByText("Prepaid calling is enabled");
+  assert.deepEqual(writes.map(({ path, body }) => ({ path, body })), [
+    { path: "/billing/appsumo/resume", body: { tenant_id: tenant } },
+  ]);
+});
+
+test("billing shows actual reset and paid balance and gates top-ups on tier approval", () => {
+  const slot = <button>Purchase more minutes</button>;
+  const { rerender } = render(<DealBillingPanel account={active} topupSlot={slot} />);
+  assert.ok(screen.getByText(/Feb 1, 2027/));
+  assert.equal(screen.getByRole("progressbar").getAttribute("value"), "42");
+  assert.ok(screen.getByText("9 min"));
+  assert.ok(screen.getByRole("button", { name: "Purchase more minutes" }));
+  rerender(<DealBillingPanel account={{ ...active, current: { ...active.current!, allow_topups: false } }} topupSlot={slot} />);
+  assert.equal(screen.queryByRole("button", { name: "Purchase more minutes" }), null);
+  rerender(<DealBillingPanel account={paused} topupSlot={slot} />);
+  assert.equal(screen.queryByRole("progressbar"), null);
+  assert.ok(screen.getByRole("link", { name: "Review prepaid calling" }));
+});
+
+test("disabled controls do not send a request and unsafe error codes stay private", async () => {
+  let count = 0;
+  render(<Review account={pending} email={profile.email} disabled onConfirm={() => { count++; }} />);
+  fireEvent.click(screen.getByRole("checkbox"));
+  fireEvent.click(screen.getByRole("button", { name: "Activate license" }));
+  await waitFor(() => assert.equal(count, 0));
+  const err = new ApiClientError({ status: 409, code: "constructor", message: "private", url: "/", method: "POST" });
+  assert.ok(!dealError(err, true).includes("private"));
+});

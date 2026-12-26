@@ -48,6 +48,9 @@ import pytest
 
 # Pre-authentication flows: the user is creating their session.
 _AUTH_FLOWS = {
+    "GET /api/v1/auth/appsumo/redeem": "Starts a one-time sign-in challenge, with no workspace access",
+    "GET /api/v1/auth/appsumo/callback": "Browser state and partner proof create a ticket only, never an account grant",
+    "POST /api/v1/auth/appsumo/logout": "A signed subject event invalidates only outstanding partner confirmations",
     "POST /api/v1/auth/login": "session-creating; can't require session",
     "POST /api/v1/auth/register": "registration creates the user",
     "POST /api/v1/auth/passkey-check": "passkey availability probe (anon)",
@@ -69,6 +72,7 @@ _AUTH_FLOWS = {
 # Webhook callbacks from third parties / internal — these use payload
 # signature verification or short-lived state tokens, NOT session auth.
 _WEBHOOKS = {
+    "POST /api/v1/billing/appsumo/webhooks": "Timestamp and body signature are verified before any event is applied",
     "POST /api/v1/webhooks/alertmanager": (
         "Alertmanager intake; dedicated write-only Bearer secret verified inline "
         "before body/database access, without user or internal-service authority"
@@ -286,6 +290,45 @@ def test_known_public_routes_actually_exist():
         "KNOWN_PUBLIC_ROUTES has stale entries (remove or correct these):\n  "
         + "\n  ".join(sorted(stale))
     )
+
+
+def test_appsumo_public_entry_points_do_not_authorize_a_workspace_or_staff_operation():
+    from app.api.v1.dependencies import require_platform_admin
+    from app.api.v1.endpoints import appsumo
+    from app.main import app
+
+    entry_points = {
+        "GET /api/v1/auth/appsumo/redeem": appsumo.redeem,
+        "GET /api/v1/auth/appsumo/callback": appsumo.callback,
+        "POST /api/v1/auth/appsumo/logout": appsumo.partner_logout,
+        "POST /api/v1/billing/appsumo/webhooks": appsumo.receive_event,
+    }
+    protected = {
+        "GET /api/v1/billing/appsumo": appsumo.read_billing,
+        "POST /api/v1/billing/appsumo/code": appsumo.change_billing,
+        "POST /api/v1/billing/appsumo/claim": appsumo.change_billing,
+        "POST /api/v1/billing/appsumo/resume": appsumo.change_billing,
+        "GET /api/v1/admin/billing/appsumo/{tenant_id}": require_platform_admin,
+    }
+    assert {k for k in KNOWN_PUBLIC_ROUTES if "/appsumo" in k} == set(entry_points)
+    found = set()
+    for path, route in _collect_api_routes(app.routes):
+        if "/appsumo" not in path:
+            continue
+        for method in route.methods - {"HEAD"}:
+            key = _norm_route_key(method, path)
+            assert key not in found
+            found.add(key)
+            guards = [dep.call for dep in route.dependant.dependencies]
+            if key in entry_points:
+                assert route.endpoint is entry_points[key]
+                assert appsumo.partner_settings in guards
+            else:
+                assert key in protected and key not in KNOWN_PUBLIC_ROUTES
+                assert _route_level_auth(route) and protected[key] in guards
+                if method == "POST":
+                    assert appsumo.partner_settings in guards
+    assert found == set(entry_points) | set(protected)
 
 
 def test_contact_intake_exception_does_not_exempt_admin_read_or_update():

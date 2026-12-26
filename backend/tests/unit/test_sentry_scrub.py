@@ -70,6 +70,42 @@ def test_url_query_keeps_keys_scrubs_values():
     assert "name=bob" in out
 
 
+@pytest.mark.parametrize("action", ["callback", "callback/", "redeem"])
+def test_licensing_handoff_scrubs_partner_fields_in_errors_and_transactions(action):
+    detail = "syntheticBuyerConfirmation"
+    url = f"https://example.invalid/api/v1/auth/appsumo/{action}"
+    query = f"iss=issuer&state={detail}&code={detail}&appsumo_redemption={detail}"
+    handoff = {"request": {"url": url + "?" + query, "query_string": query, "method": "GET"},
+               "extra": {"prevLicenseKey": detail, "appsumoPrivateKey": detail,
+                         "appSumoRedemption": detail, "license_key": detail,
+                         "__Host-talklee-as-claim": detail, "code_verifier": detail,
+                         "logout_token": detail,
+                         "status_code": 303, "call_state": "connected"},
+               "message": "GET " + url + "?other=" + detail}
+    for scrubber in (scrub_event, scrub_transaction):
+        result = scrubber(handoff)
+        assert result and detail not in json.dumps(result)
+        assert result["request"]["url"].startswith(url)
+        assert result["extra"]["status_code"] == 303
+        assert result["extra"]["call_state"] == "connected"
+        assert detail in handoff["request"]["url"]
+    for fields in (query, {"code": detail}, [["state", detail]], "other=" + detail):
+        result = scrub_event({"request": {"url": url, "query_string": fields}})
+        assert detail not in json.dumps(result)
+
+
+def test_partner_breadcrumb_removes_authorization_values_and_retains_other_fields():
+    value = "syntheticBrowserChallenge"
+    crumb = scrub_breadcrumb({"category": "http", "data": {
+        "url": "https://appsumo.com/oauth2/authorize?client_id=example&nonce=" + value,
+        "registration": "/api/v1/auth/appsumo/redeem?appsumo_redemption=" + value,
+        "appsumo_redemption": value, "parent_license_key": value, "X-Appsumo-Signature": value,
+        "code_verifier": value, "count": 4,
+    }})
+    assert crumb and value not in json.dumps(crumb)
+    assert crumb["data"]["count"] == 4
+
+
 @pytest.mark.parametrize(
     "text",
     [

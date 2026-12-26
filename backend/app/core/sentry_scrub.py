@@ -42,6 +42,12 @@ _SENSITIVE_TERMS = (
     "password", "passwords", "passwd", "secret", "secrets", "token", "tokens",
     "authorization", "cookie", "cookies", "set_cookie", "api_key", "apikey",
     "dsn", "signature", "credential", "credentials", "session_id", "sessionid",
+    "license_key",
+    "appsumo_private_key",
+    "app_sumo_private_key",
+    "code_verifier",
+    "redemption_code", "appsumo_redemption", "app_sumo_redemption", "talklee_as_claim", "talklee_as_session",
+    "code_challenge", "authorization_code", "oidc_nonce", "logout_token",
     "otp",
     "transcript", "transcripts", "utterance", "utterances", "user_text",
     "assistant_text", "prompt", "prompts", "system_prompt", "messages",
@@ -99,6 +105,10 @@ _PLACEHOLDER = re.compile(
 )
 _URL_USERINFO = re.compile(r"([A-Za-z][A-Za-z0-9+.\-]*://)[^\s/?#@]+@")
 _URL_QUERY = re.compile(r"([?&])([A-Za-z0-9_.\-\[\]%]+)=([^&#\s'\"]*)")
+_PARTNER_QUERY = re.compile(
+    r"(/auth/appsumo/(?:callback|redeem)/?|https://appsumo\.com/oauth2/authorize/?)\?[^\s\"']*",
+    re.IGNORECASE,
+)
 _JWT = re.compile(r"\beyJ[A-Za-z0-9_\-]+\.[A-Za-z0-9_\-]+\.[A-Za-z0-9_\-]*")
 _BEARER = re.compile(r"\b(?:Bearer|Basic)\s+[A-Za-z0-9._~+/=\-]{6,}", re.IGNORECASE)
 _KEYS = re.compile(
@@ -151,6 +161,12 @@ def _scrub_plain(s: str) -> str:
 def scrub_string(s: str) -> str:
     if len(s) > MAX_STR:
         s = s[:MAX_STR]
+    # The redirect can carry one-time proofs under plain keys such as code and state.
+    # Withhold its entire query without hiding status codes or call state elsewhere.
+    if "tl" in s.lower():
+        s = re.sub(r"(?i)TL[A-Z2-7]{32}", _REDACTED, s)
+    if "appsumo" in s.lower():
+        s = _PARTNER_QUERY.sub(lambda match: match.group(1) + "?" + _REDACTED, s)
     s = _SPEECH.sub(lambda m: f"{m.group(1)}={_REDACTED}", s)
     s = _SPEECH_UNQUOTED.sub(lambda m: f"{m.group(1)}={_REDACTED}", s)
     s = _URL_USERINFO.sub(lambda m: f"{m.group(1)}{_REDACTED}@", s)
@@ -274,9 +290,14 @@ _HEADER_ALLOW = frozenset({"user-agent", "content-type", "accept", "x-request-id
 def _scrub_request(req: Any) -> Any:
     if not isinstance(req, Mapping):
         return _walk(req, 1)
+    url = req.get("url")
+    handoff = isinstance(url, str) and "/auth/appsumo/" in url[:MAX_STR].lower()
     out: dict = {}
     for k, v in itertools.islice(req.items(), MAX_ITEMS):
         lk = str(k).lower()
+        if handoff and lk in {"query_string", "query", "params"}:
+            out[str(k)] = _REDACTED
+            continue
         if lk in ("cookies", "data", "env"):
             continue
         if lk == "headers":

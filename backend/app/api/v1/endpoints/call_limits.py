@@ -14,13 +14,17 @@ Routes:
 """
 
 from __future__ import annotations
+
+import re
+from datetime import time
+
 from app.core.error_handlers import safe_exception_message
 
 from typing import Any, Dict, List, Optional
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
-from pydantic import BaseModel, Field, validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 from app.api.v1.dependencies import (
     get_db_client,
     require_platform_admin,
@@ -29,6 +33,7 @@ from app.api.v1.dependencies import (
 )
 from app.core.db_utils import acquire_with_tenant
 from app.domain.services.audit_logger import AuditEvent, AuditLogger
+from app.domain.services.phone_number_normalizer import validate_country, validate_dial_prefix
 from app.core.postgres_adapter import Client
 
 # PLATFORM-WIDE router — platform_admin only. Every route here is an operator
@@ -76,10 +81,47 @@ class TenantCallLimitsSchema(BaseModel):
     features_enabled: Dict[str, Any] = Field(default_factory=dict)
     features_disabled: Dict[str, Any] = Field(default_factory=dict)
     respect_business_hours: bool = False
-    business_hours_start: Optional[str] = None  # "HH:MM" format
-    business_hours_end: Optional[str] = None
+    business_hours_start: Optional[time] = None
+    business_hours_end: Optional[time] = None
     business_hours_timezone: str = "UTC"
     is_active: bool = True
+
+    @field_validator("business_hours_start", "business_hours_end", mode="before")
+    @classmethod
+    def _local_time(cls, value: Any) -> Optional[time]:
+        if value is None or (isinstance(value, time) and value.tzinfo is None):
+            return value
+        # Accept a form value or a time returned by the settings read.
+        if not isinstance(value, str) or not re.fullmatch(r"[0-9]{1,2}:[0-9]{2}(?::[0-9]{2}(?:\.[0-9]{1,6})?)?", value):
+            raise ValueError("Use a local time such as 09:00")
+        hour, rest = value.split(":", 1)
+        return time.fromisoformat(hour.zfill(2) + ":" + rest)
+
+    @field_validator("allowed_country_codes", "blocked_country_codes")
+    @classmethod
+    def _regions(cls, values: List[str]) -> List[str]:
+        try:
+            return [validate_country(value) for value in values]
+        except ValueError as exc:
+            raise ValueError("Use a supported two-letter country code") from exc
+
+    @field_validator("blocked_prefixes")
+    @classmethod
+    def _prefixes(cls, values: List[str]) -> List[str]:
+        return [validate_dial_prefix(value) for value in values]
+
+    @model_validator(mode="after")
+    def _complete_window(self) -> TenantCallLimitsSchema:
+        if self.respect_business_hours:
+            import pytz
+
+            if self.business_hours_start is None or self.business_hours_end is None:
+                raise ValueError("Both local calling times are required when the schedule is enabled")
+            try:
+                pytz.timezone(self.business_hours_timezone)
+            except pytz.UnknownTimeZoneError as exc:
+                raise ValueError("Choose a known fallback time zone") from exc
+        return self
 
 
 class PartnerLimitsSchema(BaseModel):
@@ -175,19 +217,14 @@ async def update_tenant_call_limits(
 ):
     """Update call limits for a tenant. Requires admin privileges."""
     import json
-    from datetime import time
-
-    # Parse business hours
-    business_start = None
-    business_end = None
-    if limits.business_hours_start:
-        hour, minute = map(int, limits.business_hours_start.split(":"))
-        business_start = time(hour, minute)
-    if limits.business_hours_end:
-        hour, minute = map(int, limits.business_hours_end.split(":"))
-        business_end = time(hour, minute)
 
     async with acquire_with_tenant(db_client.pool, str(tenant_id)) as conn:
+        # Two first saves have no previous row to lock. Serialize the entire
+        # replacement so only one set of restrictions can remain active.
+        await conn.execute(
+            "SELECT pg_advisory_xact_lock(hashtext('tenant_call_limits:' || $1::text))",
+            str(tenant_id),
+        )
         # Deactivate existing limits
         await conn.execute(
             """
@@ -247,8 +284,8 @@ async def update_tenant_call_limits(
             json.dumps(limits.features_enabled),
             json.dumps(limits.features_disabled),
             limits.respect_business_hours,
-            business_start,
-            business_end,
+            limits.business_hours_start,
+            limits.business_hours_end,
             limits.business_hours_timezone,
             True,
         )

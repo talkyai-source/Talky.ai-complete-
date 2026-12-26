@@ -58,6 +58,7 @@ from app.domain.services.paypal_client import (
 )
 from app.domain.services.payment_reviews import _RECURRING_RULES
 from app.domain.services.paypal_mode import PAYPAL_UNAVAILABLE, paypal_env, paypal_provider_mode
+from app.domain.services.appsumo import SUBSCRIPTION_MESSAGE, is_grant_plan
 from app.domain.services.payg import PAYG_PLAN_ID
 from app.domain.services.plan_end import end_plan
 from app.domain.services.subscription_status import (
@@ -114,7 +115,7 @@ _HELD_SQL = "('active', 'past_due', 'suspended')"
 
 # One spelling of every statement: the unit-test fake matches on these.
 _Q_TENANT_LOCK = (
-    "SELECT id, status, subscription_status, stripe_subscription_id FROM tenants "
+    "SELECT id, status, subscription_status, stripe_subscription_id, plan_id FROM tenants "
     "WHERE id = $1::uuid FOR UPDATE"
 )
 _Q_ROW_BY_ID = "SELECT * FROM paypal_subscriptions WHERE id = $1::uuid AND tenant_id = $2::uuid"
@@ -580,6 +581,8 @@ class PayPalSubscriptionService:
                 existing = await conn.fetchrow(_Q_ROW_BY_ID, request_id, tenant_id)
                 if existing is not None:
                     return "existing", dict(existing)
+                if is_grant_plan(tenant.get("plan_id")):
+                    raise CheckoutError("subscription_exists", SUBSCRIPTION_MESSAGE, request_not_started=True)
                 exists = CheckoutError(
                     "subscription_exists", "You already have a subscription. Manage it on the billing page.",
                     request_not_started=True)
@@ -891,7 +894,8 @@ class PayPalSubscriptionService:
         """Another purchase of this tenant stands in the way of granting this plan."""
         tenant_id = str(locked["tenant_id"])
         return bool(
-            tenant["stripe_subscription_id"]
+            is_grant_plan(tenant.get("plan_id"))
+            or tenant["stripe_subscription_id"]
             or await conn.fetchval(_Q_STRIPE_SUB_EXISTS, tenant_id) is not None
             or await conn.fetchval(_Q_STRIPE_ATTEMPT_EXISTS, tenant_id) is not None
             or await conn.fetchval(_Q_OTHER_LIVE_EXISTS, tenant_id, str(locked["id"])) is not None)

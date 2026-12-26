@@ -12,8 +12,9 @@ TABLES = ("privacy_notice_dismissals", "privacy_notice_emails")
 SCRIPTS = ScriptDirectory(str(Path(__file__).resolve().parents[2] / "Alembic"))
 
 
-def test_privacy_notice_is_the_single_head_after_the_plan_retention_line():
-    assert SCRIPTS.get_heads() == [REVISION]
+def test_privacy_notice_follows_the_plan_retention_line_before_deal_licenses():
+    assert SCRIPTS.get_heads() == ["0111_appsumo_licenses"]
+    assert SCRIPTS.get_revision("0111_appsumo_licenses").down_revision == REVISION
     revision = SCRIPTS.get_revision(REVISION)
     assert len(revision.revision) <= 32
     assert revision.down_revision == PARENT

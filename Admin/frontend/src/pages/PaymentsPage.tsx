@@ -6,6 +6,7 @@ import { NOT_AVAILABLE, PAYMENT_KINDS, PaymentsTable } from '../components/Payme
 import { formatMinorAmount } from '../lib/money-format';
 import { api, type BillingConfig, type BillingReconciliation } from '../lib/api';
 import { useAdminRead } from '../lib/use-admin-read';
+import { AppSumoReviewCard } from '../components/AppSumoReviewCard';
 import { PaymentReviewsCard } from '../components/PaymentReviewsCard';
 import { useAuthGeneration } from '../lib/use-auth-generation';
 
@@ -35,8 +36,7 @@ const MODE_SENTENCES: Record<string, string> = {
     unconfigured: 'Payments are not set up: no one can pay.',
 };
 
-function ModeBanner() {
-    const config = useAdminRead(loadConfig, 60000, validConfig);
+function ModeBanner({ config }: { config: ReturnType<typeof useAdminRead<BillingConfig>> }) {
     if (config.error || (!config.loading && !config.data)) {
         return <div className="error-banner inline" role="status" data-testid="payment-mode"><p>The payment mode could not be read.</p><button onClick={() => void config.refresh()}>Retry</button></div>;
     }
@@ -65,6 +65,7 @@ export function PaymentsPage() {
 }
 
 function PaymentsContent() {
+    const config = useAdminRead(loadConfig, 60000, validConfig);
     const [fromDate, setFromDate] = useState('');
     const [toDate, setToDate] = useState('');
     const [kindFilter, setKindFilter] = useState('');
@@ -84,9 +85,10 @@ function PaymentsContent() {
                         </div>
                     </div>
 
-                    <ModeBanner />
+                    <ModeBanner config={config} />
 
                     <PaymentReviewsCard />
+                    {!config.error && config.data?.appsumo_review_enabled === true && <AppSumoReviewCard />}
 
                     <div className="table-toolbar">
                         <div className="date-filter-group">
