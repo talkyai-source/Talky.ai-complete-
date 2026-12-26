@@ -26,6 +26,18 @@ from app.realtime.prompt_config import prepare_realtime_prompt
 from app.realtime.tools import realtime_voice_action_tools
 from app.realtime.xai import XAIRealtimeSession
 
+# The bridge imports these on first use. The application loads the heavy ones at
+# start-up, before any call. Without this, the first replay in a new process loads
+# about ninety modules (numpy included) inside the two-second limits in drain().
+import app.domain.services.caller_assertions  # noqa: E402,F401
+import app.domain.services.end_session_action  # noqa: E402,F401
+import app.domain.services.explicit_secrets  # noqa: E402,F401
+import app.domain.services.voice_pipeline.identity_disposition  # noqa: E402,F401
+import app.domain.services.voice_pipeline.speech_guard  # noqa: E402,F401
+import app.realtime.opening_notice  # noqa: E402,F401
+import app.realtime.profile  # noqa: E402,F401
+import app.utils.audio_utils  # noqa: E402,F401
+
 
 def _digest(value) -> str:
     return hashlib.sha256(json.dumps(value, sort_keys=True, ensure_ascii=False).encode()).hexdigest()

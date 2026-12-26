@@ -18,6 +18,11 @@ loader._load = function (id, ...args) {
     if (id.includes("components/calls/dial-again-button")) return { DialAgainButton: nothing };
     if (id.includes("lib/queries/inbound-queries")) return { useEffectivePermissions: () => ({ isSuccess: true, isError: false, data: { permissions: [] } }) };
     if (id.endsWith("lib/auth-context")) return { useAuth: () => ({ user: { id: "user-a", tenant_id: "tenant-a" } }) };
+    // Lead types and notes have their own tests (workflow-persistence.test.tsx). Left in, every visible
+    // row sends a real request to a port nothing listens on, and each failure redraws the whole page.
+    if (id.endsWith("lib/use-call-history-workflow")) {
+        return { useCallHistoryWorkflow: () => ({ workflow: {}, update() {}, retry() {}, busy: false, failed: false, backupUnavailable: false }) };
+    }
     return originalLoad.call(this, id, ...args);
 };
 let Page: React.ComponentType;
@@ -81,8 +86,23 @@ beforeEach(() => {
     window.Element.prototype.scrollIntoView = () => {};
 });
 
-afterEach(() => {
+/** Unmount, then empty jsdom's selector cache. For each selector text its engine
+ *  (nwsapi) keeps the element it was last asked from and the elements it found,
+ *  and any one of those keeps the whole unmounted page of 50 rows in memory. */
+function unmountPage() {
     cleanup();
+    const impl = Object.getOwnPropertySymbols(document).find((key) => key.description === "impl");
+    const owner = impl && (document as unknown as Record<symbol, { _nwsapi?: { configure: (options: object, clear: boolean) => void } }>)[impl];
+    owner?._nwsapi?.configure({}, true);
+    // The engine also remembers the last element it searched; make that the document.
+    document.querySelector("body");
+    // React's development build adds a timing record for each changed component,
+    // and Node keeps every one until it is cleared.
+    performance.clearMeasures();
+}
+
+afterEach(() => {
+    unmountPage();
     dashboardApi.listCallsCursor = originalListCalls;
     window.requestAnimationFrame = originalRequestAnimationFrame;
     window.cancelAnimationFrame = originalCancelAnimationFrame;
@@ -192,7 +212,7 @@ test("a reload or a shared link shows the same page and filters", async () => {
         assert.equal(screen.queryByText("Showing 51 to 100 of 120 calls") !== null, true);
     }, { timeout: 30_000 });
     assert.equal(rowIds()[0], "call-50");
-    cleanup();
+    unmountPage();
 
     const shared = new URLSearchParams({ filter: "issues", direction: "inbound", search: FAR_PHONE, did: FAR_DID, inbound_campaign_id: "inb-far" });
     window.history.replaceState(null, "", `/calls?${shared.toString()}`);
