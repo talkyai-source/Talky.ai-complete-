@@ -2,6 +2,7 @@ import { useCallback, useRef, useState } from 'react';
 import { api } from '../lib/api';
 import { isLicenseReview, observedCost, type LicenseReview } from '../lib/appsumo-review';
 import { useAdminRead } from '../lib/use-admin-read';
+import { AppSumoLicenseSearch } from './AppSumoLicenseSearch';
 import { TenantFilter } from './TenantFilter';
 import './AppSumoReviewCard.css';
 
@@ -23,6 +24,7 @@ export function AppSumoReviewCard() {
         </div>
         <div className="card-body" id="license-review" hidden={!open}>
             {open && <>
+                <AppSumoLicenseSearch onOpen={setTenant} />
                 <TenantFilter value={tenant} onChange={setTenant} selectId="license-workspace" includeArchived
                     label="License workspace" searchLabel="Search license workspaces" emptyLabel="Select a workspace" />
                 {tenant && <Workspace key={tenant} tenant={tenant} />}

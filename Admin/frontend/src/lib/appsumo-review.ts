@@ -25,6 +25,11 @@ export type LicenseReview = {
     movements: Movement[]; history: History[]; next_offset: number | null; costs: Costs | null;
 };
 
+export type LicenseMatch = {
+    state: 'inactive' | 'active' | 'deactivated'; replaced: boolean; refunded: boolean; tier: number;
+    partner_plan_name: string; purchased_at: string; tenant_id: string | null; workspace: string | null;
+};
+
 const record = (v: unknown): v is Record<string, unknown> => Boolean(v) && typeof v === 'object' && !Array.isArray(v);
 const text = (v: unknown): v is string => typeof v === 'string' && v.trim().length > 0;
 const count = (v: unknown): v is number => typeof v === 'number' && Number.isSafeInteger(v) && v >= 0;
@@ -96,6 +101,18 @@ export function isLicenseReview(v: unknown, tenantId: string, offset: number): v
     return v.license.state === 'deactivated' && v.current === null && v.window_start === null && v.renews_at === null
         && ((v.status === 'none' && v.usage === null)
             || (v.status === 'paused' && usage(v.usage) && v.usage.included_minutes_left === 0));
+}
+
+export function isLicenseSearch(v: unknown): v is { enabled: true; match: LicenseMatch | null } {
+    if (!record(v) || v.enabled !== true) return false;
+    const match = v.match;
+    if (match === null) return true;
+    return record(match) && text(match.state) && ['inactive', 'active', 'deactivated'].includes(match.state)
+        && typeof match.replaced === 'boolean' && typeof match.refunded === 'boolean'
+        && (!match.refunded || match.state === 'deactivated')
+        && positive(match.tier) && text(match.partner_plan_name) && date(match.purchased_at)
+        && ((match.tenant_id === null && match.workspace === null)
+            || (uuid(match.tenant_id) && text(match.workspace) && match.state !== 'inactive'));
 }
 
 export function observedCost(cost: Costs): string {

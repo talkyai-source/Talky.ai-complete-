@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { C, act, dom, el, find, click, render, response, settle, state, text } from './bh-harness.mjs';
-import { isLicenseReview, observedCost } from '../src/lib/appsumo-review.ts';
+import { isLicenseReview, isLicenseSearch, observedCost } from '../src/lib/appsumo-review.ts';
 
 const primary = '20000000-0000-4000-8000-000000000001';
 const other = '20000000-0000-4000-8000-000000000002';
@@ -168,4 +168,67 @@ test('a delayed report cannot overwrite a different workspace selection', async 
     assert.match(text(), /Other workspace/);
     assert.doesNotMatch(text(), /Sample workspace/);
     assert.equal(reads().length, 2);
+});
+
+const match = { state: 'active', replaced: false, refunded: false, tier: 1, partner_plan_name: 'Sample',
+    purchased_at: begin, tenant_id: primary, workspace: 'Sample workspace' };
+const sample = '30000000-0000-4000-8000-000000000003';
+
+async function findLicense(value, answer) {
+    await draw(request => request.path.endsWith('/lookup') ? answer : response(data));
+    await click('Review workspace');
+    await settle();
+    await act(async () => {
+        const field = find('#license-search');
+        field.value = value;
+        field.form.dispatchEvent(new dom.window.Event('submit', { bubbles: true, cancelable: true }));
+    });
+    await settle(40);
+}
+const lookups = () => reads().filter(req => req.path.endsWith('/lookup'));
+
+test('a key leads support to its workspace and stays out of the address and the page', async () => {
+    await findLicense(` ${sample} `, response({ enabled: true, match }));
+    assert.equal(lookups().length, 1);
+    assert.equal(lookups()[0].method, 'POST');
+    assert.equal(lookups()[0].path, '/api/v1/admin/billing/appsumo/lookup');
+    assert.match(JSON.stringify(lookups()[0]), new RegExp(sample));
+    assert.match(text(), /Linked to Sample workspace/);
+    assert.match(text(), /Each search is recorded with your account/);
+    assert.equal(find('#license-search').value, '');
+    assert.doesNotMatch(state.host.innerHTML, new RegExp(sample));
+    await click('Open license record');
+    await settle(40);
+    assert.equal(reads().at(-1).path, '/api/v1/admin/billing/appsumo/' + primary + '?offset=0');
+    assert.match(text(), /License history/);
+});
+
+for (const [name, answer, expected] of [
+    ['no match', { enabled: true, match: null }, /No license matches this key or code/],
+    ['not linked', { enabled: true, match: { ...match, tenant_id: null, workspace: null } }, /Not linked to a workspace yet/],
+    ['refund and replacement', { enabled: true, match: { ...match, state: 'deactivated', refunded: true, replaced: true } },
+        /Refunded.*replaced by a newer one/],
+]) test(`support sees the plain outcome: ${name}`, async () => {
+    await findLicense(sample, response(answer));
+    assert.match(text(), expected);
+    assert.doesNotMatch(text(), /could not be completed/);
+});
+
+for (const [name, answer, expected] of [
+    ['malformed key', () => response({ detail: 'x' }, 422), /Enter the full license key or code/],
+    ['server failure', () => response({ detail: 'private-detail' }, 503), /could not be completed/],
+    ['connection off', () => response({ enabled: false }), /could not be completed/],
+    ['inconsistent answer', () => response({ enabled: true, match: { ...match, workspace: null } }), /could not be completed/],
+]) test(`a search without a valid answer is never shown as no license: ${name}`, async () => {
+    await findLicense(sample, answer());
+    assert.match(text(), expected);
+    assert.doesNotMatch(text(), /No license matches|private-detail/);
+});
+
+test('a match must agree with itself before support can act on it', () => {
+    assert.equal(isLicenseSearch({ enabled: true, match }), true);
+    assert.equal(isLicenseSearch({ enabled: true, match: null }), true);
+    for (const wrong of [{ state: 'inactive' }, { refunded: true }, { tenant_id: 'x' }, { tier: 0 }, { tenant_id: null }])
+        assert.equal(isLicenseSearch({ enabled: true, match: { ...match, ...wrong } }), false, JSON.stringify(wrong));
+    assert.equal(isLicenseSearch({ enabled: true }), false);
 });

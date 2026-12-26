@@ -2472,6 +2472,12 @@ class ApiClient {
             { timeoutMs: 15_000 });
     }
 
+    // In the body, so the key never reaches an address, a browser history or a web server log.
+    async searchAppSumoLicense(licenseKey: string) {
+        return this.request<unknown>('/admin/billing/appsumo/lookup',
+            { method: 'POST', body: { license_key: licenseKey }, timeoutMs: 15_000 });
+    }
+
     // Marks one as handled. The server takes the operator from the signed-in admin; none is sent.
     async closePaymentReview(body: { provider: 'stripe' | 'paypal'; event_id: string; seen_attempt_count: number; reason: string }) {
         return this.request<unknown>('/admin/billing/payment-reviews/close', { method: 'POST', body, timeoutMs: 20_000 });
