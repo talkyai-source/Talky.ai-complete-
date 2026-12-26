@@ -7,10 +7,11 @@ import { PathnameContext } from "next/dist/shared/lib/hooks-client-context.share
 import { api as client } from "@/lib/api";
 import { AuthProvider } from "@/lib/auth-context";
 import { ApiClientError, type HttpRequestOptions } from "@/lib/http-client";
-import { parseDealView, dealError, isDealPlan, type DealAccount } from "@/lib/appsumo";
+import { parseDealView, dealError, dealRefused, isDealPlan, type DealAccount, type DealOffer } from "@/lib/appsumo";
 import { renderWithQueryClient } from "@/test-utils/render";
 import { DealBillingPanel } from "@/components/billing/appsumo-card";
 import { Activation, Review } from "./activation";
+import { Landing } from "./landing";
 
 const tenant = "795f3868-bb57-4903-babe-e51bde74c385";
 const profile = {
@@ -40,10 +41,11 @@ let qc: QueryClient | undefined;
 let data = pending;
 let writes: HttpRequestOptions[];
 let fail: Error | undefined;
+let offer: DealOffer | Error;
 
 function mount(result = "confirm") {
   const view = renderWithQueryClient(
-    <PathnameContext.Provider value="/appsumo/"><AuthProvider><Activation result={result} /></AuthProvider></PathnameContext.Provider>,
+    <PathnameContext.Provider value="/appsumo/"><AuthProvider><Activation result={result} /><Landing result={result} /></AuthProvider></PathnameContext.Provider>,
   );
   qc = view.qc;
   return view;
@@ -55,10 +57,15 @@ beforeEach(() => {
   data = pending;
   writes = [];
   fail = undefined;
+  offer = { open: true, code_redemption: false, tiers: [] };
   globalThis.fetch = async () => { throw new Error("Network disabled for this test."); };
   client.getMe = (async () => profile) as typeof client.getMe;
   client.request = (async (req: HttpRequestOptions) => {
     if (req.path === "/billing/appsumo") return data;
+    if (req.path === "/auth/appsumo/offer") {
+      if (offer instanceof Error) throw offer;
+      return offer;
+    }
     writes.push(req);
     if (fail) throw fail;
     if (req.path === "/billing/appsumo/code") {
@@ -387,4 +394,182 @@ test("lost administrator access still blocks the prepaid recovery screen", async
   await screen.findByText("You need admin access");
   assert.equal(screen.queryByText("Check your prepaid balance"), null);
   assert.equal(writes.length, 1);
+});
+
+function signedOut() {
+  client.getMe = async () => { throw new ApiClientError({ status: 401, code: "unauthorized",
+    message: "sign in", method: "GET", url: "/auth/me" }); };
+}
+
+const resumed: DealAccount = { ...pending, pending: null, intake_open: true, prepaid_resumed: true };
+
+for (const useCodes of [true, false]) {
+  test(`a reload still shows the saved prepaid choice (codes ${useCodes})`, async () => {
+    data = { ...resumed, code_redemption: useCodes, recent_sign_in: false };
+    mount("");
+    await screen.findByText("Prepaid calling is enabled");
+    assert.equal(screen.queryByText("Sign in again to confirm"), null);
+    assert.equal(screen.queryByText("Start from your AppSumo purchase"), null);
+    assert.equal(screen.queryByText("Enter your AppSumo code"), null);
+    assert.equal(writes.length, 0);
+  });
+
+  test(`the saved choice settles an uncertain result (codes ${useCodes})`, async () => {
+    await interruptResume(useCodes);
+    data = { ...resumed, code_redemption: useCodes };
+    fireEvent.click(screen.getByRole("button", { name: "Refresh details" }));
+    await screen.findByText("Prepaid calling is enabled");
+    assert.equal(screen.queryByText("Check your prepaid balance"), null);
+    assert.equal(writes.length, 1);
+  });
+}
+
+test("a buyer with prepaid calling can still enter a new code after a fresh sign-in", async () => {
+  data = { ...resumed, code_redemption: true };
+  mount("");
+  await screen.findByLabelText("Redemption code");
+  assert.ok(screen.getByText(/Prepaid calling is enabled for this workspace/));
+  assert.equal(screen.getByRole("link", { name: "View billing" }).getAttribute("href")?.replace(/\/$/, ""), "/billing");
+});
+
+test("a definite refusal is never shown as an uncertain result", async () => {
+  data = paused;
+  fail = new ApiClientError({ status: 409, code: "plan_conflict", message: "x", url: "/", method: "POST" });
+  mount("");
+  fireEvent.click(await screen.findByRole("checkbox"));
+  fireEvent.click(screen.getByRole("button", { name: "Enable prepaid calling" }));
+  await screen.findByText(/already has a plan or a purchase in progress/);
+  data = { ...pending, pending: null };
+  fireEvent.click(screen.getByRole("button", { name: "Refresh details" }));
+  await screen.findByText("Start from your AppSumo purchase");
+  assert.equal(screen.queryByText("Check your prepaid balance"), null);
+});
+
+test("only an answered refusal counts as definite", () => {
+  const error = (status?: number) => new ApiClientError({ status, code: "x", message: "x", url: "/", method: "POST" });
+  for (const status of [400, 401, 403, 404, 409, 422, 429]) assert.equal(dealRefused(error(status)), true, String(status));
+  for (const status of [undefined, 408, 500, 502, 503]) assert.equal(dealRefused(error(status)), false, String(status));
+  assert.equal(dealRefused(new Error("network")), false);
+});
+
+test("leaving before the answer still marks Billing for a new read", async () => {
+  for (const outcome of ["saved", "lost"]) {
+    data = paused;
+    writes = [];
+    const { qc: cache, unmount } = mount("");
+    const key = ["billing", "usage", tenant];
+    cache.setQueryData(key, { minutes: 0 });
+    const normal = client.request;
+    let answer!: () => void;
+    client.request = (async (req: HttpRequestOptions) => {
+      if (req.path !== "/billing/appsumo/resume") return normal.call(client, req);
+      await new Promise<void>((resolve) => { answer = resolve; });
+      if (outcome === "lost") throw new Error("connection lost");
+      return { result: "resumed" };
+    }) as typeof client.request;
+    fireEvent.click(await screen.findByRole("checkbox"));
+    fireEvent.click(screen.getByRole("button", { name: "Enable prepaid calling" }));
+    await waitFor(() => assert.equal(typeof answer, "function"));
+    unmount();
+    assert.equal(cache.getQueryState(key)?.isInvalidated, false);
+    answer();
+    await waitFor(() => assert.equal(cache.getQueryState(key)?.isInvalidated, true, outcome));
+    client.request = normal;
+    cleanup();
+  }
+});
+
+test("a paused buyer with an expired purchase link can still use paid minutes", async () => {
+  data = { ...paused, pending_problem: "invalid_ticket" };
+  mount("");
+  await screen.findByRole("button", { name: "Enable prepaid calling" });
+  assert.ok(screen.getByText(/Your confirmation expired/));
+  assert.equal(writes.length, 0);
+});
+
+test("closed activations hide every way in but keep the purchase message", async () => {
+  offer = { open: false, code_redemption: false, tiers: [] };
+  signedOut();
+  mount("");
+  await screen.findByText("New activations are paused");
+  assert.ok(screen.getByText(/purchase stays valid/));
+  assert.equal(screen.queryByRole("link", { name: "Create an account" }), null);
+  assert.equal(screen.queryByText("How to activate"), null);
+  const target = new URL(screen.getByRole("link", { name: "Sign in to Billing" }).getAttribute("href")!, "https://example.invalid");
+  assert.equal(target.pathname.replace(/\/$/, "") + target.search, "/auth/login?next=%2Fbilling%2F");
+});
+
+for (const useCodes of [true, false]) {
+  test(`a signed-in buyer cannot start or confirm while activations are closed (codes ${useCodes})`, async () => {
+    for (const view of [pending, { ...pending, pending: null }]) {
+      data = { ...view, code_redemption: useCodes, intake_open: false };
+      const { unmount } = mount("");
+      await screen.findByText("New activations are paused");
+      assert.equal(screen.queryByRole("button", { name: "Activate license" }), null);
+      assert.equal(screen.queryByLabelText("Redemption code"), null);
+      unmount();
+    }
+    assert.equal(writes.length, 0);
+  });
+}
+
+test("closed activations leave an active license and paid minutes in reach", async () => {
+  data = { ...active, intake_open: false };
+  const first = mount("");
+  await screen.findByText("Your license is active");
+  first.unmount();
+  data = { ...paused, intake_open: false };
+  const second = mount("");
+  await screen.findByRole("button", { name: "Enable prepaid calling" });
+  second.unmount();
+  data = { ...resumed, intake_open: false };
+  mount("");
+  await screen.findByText("Prepaid calling is enabled");
+  assert.equal(screen.queryByText(/Bought a new deal/), null);
+});
+
+test("a visitor sees the steps, the approved tiers and where to get help", async () => {
+  offer = { open: true, code_redemption: false, tiers: [
+    { ...terms, partner_plan_name: "Starter" }, { ...terms, tier: 2, partner_plan_name: "Growth", minutes: 1200, allow_topups: false },
+  ] };
+  signedOut();
+  mount("");
+  await screen.findByRole("heading", { name: "How to activate" });
+  assert.ok(screen.getByText(/Select Redeem next to Talk-Lee/));
+  assert.ok(screen.getByRole("heading", { name: "Tier 1 · Starter" }));
+  assert.ok(screen.getByRole("heading", { name: "Tier 2 · Growth" }));
+  assert.ok(screen.getByText("1,200 AI minutes each month"));
+  assert.ok(screen.getByText("Extra minutes are not available on this tier."));
+  assert.ok(screen.getByRole("link", { name: "Create an account" }));
+  assert.ok(screen.getByRole("link", { name: "Contact support" }));
+});
+
+test("code buyers are told to copy a code and no terms are invented without approved tiers", async () => {
+  offer = { open: true, code_redemption: true, tiers: [] };
+  signedOut();
+  mount("");
+  await screen.findByText("Copy your code");
+  assert.equal(screen.queryByText("What each tier includes"), null);
+});
+
+test("an unreadable offer keeps sign-in available and shows no terms", async () => {
+  offer = new Error("private-offer-failure");
+  signedOut();
+  mount("");
+  await screen.findByRole("link", { name: "Create an account" });
+  await screen.findByRole("heading", { name: "How to activate" });
+  assert.equal(screen.queryByText(/private-offer-failure/), null);
+  assert.equal(screen.queryByText("What each tier includes"), null);
+});
+
+test("a signed-in buyer and a returned result do not get the visitor sections", async () => {
+  data = pending;
+  const { unmount } = mount("");
+  await screen.findByText("Confirm your workspace");
+  assert.equal(screen.queryByText("How to activate"), null);
+  unmount();
+  signedOut();
+  mount("closed");
+  await screen.findByText("New activations are paused");
+  assert.equal(screen.queryByText("How to activate"), null);
 });

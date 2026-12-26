@@ -6,14 +6,18 @@ import { useQueryClient } from "@tanstack/react-query";
 import { ArrowRight, CheckCircle2, Loader2, LockKeyhole, RefreshCw } from "lucide-react";
 import { useAuth } from "@/lib/auth-context";
 import { isApiClientError } from "@/lib/http-client";
-import { confirmDeal, dealDate, dealError, requestCodeReview, type Confirmation, type DealAccount } from "@/lib/appsumo";
+import { confirmDeal, dealDate, dealError, dealRefused, requestCodeReview, type Confirmation, type DealAccount } from "@/lib/appsumo";
 import { DealBalance, DealLimits, useDealAccount } from "@/components/billing/appsumo-card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { signInHref, signUpHref } from "@/app/auth/register/register-next";
+import { useDealOffer } from "./landing";
 
 const RETURN_PATH = "/appsumo/";
+const CLOSED: [string, string] = ["New activations are paused", "Your AppSumo purchase stays valid. Open it again when activations reopen, or contact support if you need it sooner."];
+const EXPIRED = "Your confirmation expired. Return to your purchase in AppSumo and choose Redeem again.";
 const results: Record<string, [string, string]> = {
+  closed: CLOSED,
   invalid: ["We couldn’t verify the link", "Return to your purchases in AppSumo and select Redeem again in this browser."],
   missing: ["This link has no license", "The link may have been used or expired. Open the purchase in AppSumo and select Redeem again."],
   cancelled: ["Activation cancelled", "You can return to your AppSumo purchase whenever you’re ready to continue."],
@@ -24,7 +28,7 @@ const results: Record<string, [string, string]> = {
 
 function Heading({ title, children }: { title: string; children: ReactNode }) {
   return <div className="space-y-2">
-    <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">{title}</h1>
+    <h2 className="text-2xl font-semibold tracking-tight">{title}</h2>
     <div className="text-sm leading-6 text-muted-foreground">{children}</div>
   </div>;
 }
@@ -72,8 +76,18 @@ function SignIn({ recent = false }: { recent?: boolean }) {
   </>;
 }
 
+function PrepaidEnabled({ children }: { children?: ReactNode }) {
+  return <>
+    <Heading title="Prepaid calling is enabled">Your purchased balance is available. Previously blocked calls stay stopped.</Heading>
+    {children}
+    <div><BillingLink /></div>
+  </>;
+}
+
 export function Activation({ result }: { result: string }) {
   const { user, status, profileReadError, refreshUser } = useAuth();
+  const settled = status !== "loading" && status !== "uninitialized";
+  const offer = useDealOffer(!user && settled && !result);
   const notice = Object.prototype.hasOwnProperty.call(results, result) ? results[result] : undefined;
   if (notice) return <>
     <Heading title={notice[0]}>{notice[1]}</Heading>
@@ -82,13 +96,24 @@ export function Activation({ result }: { result: string }) {
       <Button asChild variant="ghost"><Link href="/contact">Contact support</Link></Button>
     </div>
   </>;
-  if (status === "loading" || status === "uninitialized") return <Loading />;
+  if (!settled) return <Loading />;
   const anonymous = isApiClientError(profileReadError) && (profileReadError.status === 401 || profileReadError.code === "unauthorized");
   if (profileReadError && !anonymous && !user) return <>
     <Heading title="We couldn’t load your account">Check your connection and try again before you continue.</Heading>
     <Button onClick={() => void refreshUser()}>Try again</Button>
   </>;
-  if (!user) return <SignIn />;
+  if (!user) {
+    // A buyer without an account must not create one for an activation the server would refuse.
+    if (offer.isLoading) return <Loading />;
+    if (offer.data?.open === false) return <>
+      <Heading title={CLOSED[0]}>{CLOSED[1]}</Heading>
+      <div className="flex flex-wrap gap-3">
+        <Button asChild variant="outline"><Link href={signInHref("/billing/")}>Sign in to Billing</Link></Button>
+        <Button asChild variant="ghost"><Link href="/contact">Contact support</Link></Button>
+      </div>
+    </>;
+    return <SignIn />;
+  }
   if (!user.tenant_id || !user.id || user.role !== "tenant_admin") return <>
     <Heading title="A workspace administrator is needed">Sign in as the verified admin for the workspace where you want to use this license.</Heading>
     <Button asChild><Link href={signInHref(RETURN_PATH)} prefetch={false}>Switch account</Link></Button>
@@ -137,6 +162,10 @@ function CodeEntry({ account, disabled, onReview }: {
 
   return <>
     <Steps current={2} />
+    {account.prepaid_resumed && <p role="status" className="rounded-xl bg-muted/70 p-4 text-sm leading-6">
+      Prepaid calling is enabled for this workspace. Enter a code only if you made a new purchase.
+      {" "}<Link className="font-medium underline underline-offset-4" href="/billing/">View billing</Link>
+    </p>}
     <Heading title="Enter your AppSumo code">
       {account.pending_problem ? "Your last review has expired. " : ""}
       Check the tier and included minutes before linking your purchase to{" "}
@@ -188,16 +217,20 @@ function Workspace({ scope, email }: { scope: string; email: string }) {
     setResumeState(action.kind === "resume" ? "unconfirmed" : "idle");
     try {
       await confirmDeal(tenantId, action, () => alive.current);
-      if (!alive.current) return;
+      if (!alive.current) {
+        void cache.invalidateQueries({ queryKey: ["billing"], refetchType: "none" });
+        return;
+      }
       if (action.kind === "resume") setResumeState("confirmed");
       await Promise.all([
         cache.invalidateQueries({ queryKey: ["billing"] }),
         refreshUser({ silent: true }),
       ]);
     } catch (error) {
+      // The server may have committed before the response failed. Leave the next read to the buyer.
+      void cache.invalidateQueries({ queryKey: ["billing"], refetchType: "none" });
       if (alive.current) {
-        // The server may have committed before the response failed. Leave the next read to the buyer.
-        void cache.invalidateQueries({ queryKey: ["billing"], refetchType: "none" });
+        if (dealRefused(error)) setResumeState("idle");
         setProblem(dealError(error, true));
       }
     } finally {
@@ -216,14 +249,21 @@ function Workspace({ scope, email }: { scope: string; email: string }) {
       <Link className="text-sm underline underline-offset-4" href={signInHref(RETURN_PATH)}>Sign in again</Link>
     </div>
   </>;
-  const view = query.data;
-  if (!view.enabled) return <Heading title="Activation isn’t open">Contact support if you received a purchase confirmation.</Heading>;
-  if (!view.owner) return <Heading title="You need admin access">Ask the verified workspace administrator to complete activation.</Heading>;
-  if (view.code_redemption && !view.pending && view.status === "none" && resumeState === "idle") {
+  const saved = query.data;
+  if (!saved.enabled) return <Heading title="Activation isn’t open">Contact support if you received a purchase confirmation.</Heading>;
+  if (!saved.owner) return <Heading title="You need admin access">Ask the verified workspace administrator to complete activation.</Heading>;
+  const open = saved.intake_open !== false;
+  const view = open ? saved : { ...saved, pending: null, pending_problem: null };
+  // The saved choice decides. This page's own memory is gone after a reload or a new sign-in.
+  const resumed = view.status === "none" && view.prepaid_resumed === true;
+  if (open && view.code_redemption && !view.pending && view.status === "none" && resumeState === "idle"
+    && (view.recent_sign_in || !resumed)) {
     if (!view.recent_sign_in) return <SignIn recent />;
     return <CodeEntry account={view} disabled={query.isFetching} onReview={() => query.refetch()} />;
   }
-  if (view.pending_problem && !view.code_redemption) return <>
+  const expired = view.pending_problem === "invalid_ticket" && !view.code_redemption
+    ? <p role="status" className="rounded-xl bg-muted/70 p-4 text-sm leading-6">{EXPIRED}</p> : null;
+  if (view.pending_problem && !view.code_redemption && !(expired && (resumed || view.status === "paused"))) return <>
     <Heading title={view.pending_problem === "already_bound" ? "This license belongs to another workspace" : "Your confirmation expired"}>
       {view.pending_problem === "already_bound"
         ? "Sign in to the original workspace to review its license. You can’t transfer a license here."
@@ -233,8 +273,11 @@ function Workspace({ scope, email }: { scope: string; email: string }) {
   </>;
   if (view.pending || view.status === "paused") {
     if (!view.recent_sign_in) return <SignIn recent />;
-    return <Review key={view.pending?.version ?? "resume"} account={view} email={email}
-      disabled={query.isFetching} onConfirm={(action) => void submit(view.tenant_id, action)} />;
+    return <>
+      {expired}
+      <Review key={view.pending?.version ?? "resume"} account={view} email={email}
+        disabled={query.isFetching} onConfirm={(action) => void submit(view.tenant_id, action)} />
+    </>;
   }
   if (view.current) return <>
     <Steps current={3} />
@@ -248,7 +291,7 @@ function Workspace({ scope, email }: { scope: string; email: string }) {
       <BillingLink />
     </div>
     <section aria-labelledby="first-call" className="space-y-3 border-t pt-5 text-sm leading-6">
-      <h2 id="first-call" className="text-base font-semibold">Before your first call</h2>
+      <h3 id="first-call" className="text-base font-semibold">Before your first call</h3>
       <ol className="list-decimal space-y-2 pl-5 text-muted-foreground marker:font-medium marker:text-foreground">
         <li>Choose an agent name and voice, add instructions and save your campaign.
           {" "}<Link className="font-medium text-foreground underline underline-offset-4" href="/docs/outbound-campaigns/">Read the campaign guide</Link>.</li>
@@ -263,7 +306,7 @@ function Workspace({ scope, email }: { scope: string; email: string }) {
         {" "}with the time of the issue and what you tried. Leave out codes and customer details.</p>
     </section>
   </>;
-  if (resumeState === "unconfirmed" && view.status === "none") {
+  if (resumeState === "unconfirmed" && view.status === "none" && !resumed) {
     if (!view.recent_sign_in) return <SignIn recent />;
     return <>
       <Heading title="Check your prepaid balance">
@@ -275,9 +318,20 @@ function Workspace({ scope, email }: { scope: string; email: string }) {
       </div>
     </>;
   }
-  if (resumeState === "confirmed" && view.status === "none") return <>
-    <Heading title="Prepaid calling is enabled">Your purchased balance is available. Previously blocked calls stay stopped.</Heading>
-    <BillingLink />
+  if (resumed || (resumeState === "confirmed" && view.status === "none")) return <PrepaidEnabled>
+    {expired}
+    {open && resumeState === "idle" && !expired && <p className="text-sm leading-6 text-muted-foreground">
+      {view.code_redemption
+        ? <>Bought a new deal? <Link className="font-medium text-foreground underline underline-offset-4" href={signInHref(RETURN_PATH)} prefetch={false}>Sign in again</Link> to enter its code.</>
+        : "Bought a new deal? Open it in AppSumo and select Redeem."}
+    </p>}
+  </PrepaidEnabled>;
+  if (!open) return <>
+    <Heading title={CLOSED[0]}>{CLOSED[1]}</Heading>
+    <div className="flex flex-wrap gap-3">
+      <BillingLink />
+      <Button asChild variant="ghost"><Link href="/contact">Contact support</Link></Button>
+    </div>
   </>;
   return <>
     <Heading title="Start from your AppSumo purchase">Open the purchase in AppSumo and select Redeem. Use this browser to sign in and confirm the workspace.</Heading>
@@ -306,7 +360,7 @@ export function Review({ account, email, disabled, onConfirm }: {
     </div>
     {plan ? <div className="space-y-4">
       <div>
-        <h2 className="break-words text-lg font-semibold">Tier {plan.tier} · {plan.partner_plan_name}</h2>
+        <h3 className="break-words text-lg font-semibold">Tier {plan.tier} · {plan.partner_plan_name}</h3>
         <p className="mt-1 text-sm">{plan.minutes.toLocaleString("en")} included AI minutes each month</p>
       </div>
       <DealLimits plan={plan} />

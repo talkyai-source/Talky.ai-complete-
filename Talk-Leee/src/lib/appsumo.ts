@@ -7,8 +7,7 @@ const positive = z.number().int().positive().safe();
 const count = z.number().int().nonnegative().safe();
 const dateTime = z.string().datetime({ offset: true });
 const version = z.string().regex(/^[a-z0-9][a-z0-9_-]{0,31}$/);
-const terms = z.object({
-  version,
+const limits = z.object({
   partner_plan_name: z.string().trim().min(1).max(150),
   tier: positive,
   minutes: positive,
@@ -18,6 +17,8 @@ const terms = z.object({
   concurrent_calls: positive,
   allow_topups: z.boolean(),
 });
+const terms = limits.extend({ version });
+const offer = z.object({ open: z.boolean(), code_redemption: z.boolean(), tiers: z.array(limits).max(50) });
 const usage = z.object({
   remaining_minutes: count,
   used_minutes: count,
@@ -30,6 +31,8 @@ const account = z.object({
   workspace: z.string().trim().min(1),
   owner: z.boolean(),
   code_redemption: z.boolean().optional(),
+  intake_open: z.boolean().optional(),
+  prepaid_resumed: z.boolean().optional(),
   recent_sign_in: z.boolean(),
   status: z.enum(["none", "active", "paused"]),
   current: terms.extend({ bound_at: dateTime }).nullable(),
@@ -41,7 +44,8 @@ const account = z.object({
 });
 const schema = z.discriminatedUnion("enabled", [z.object({ enabled: z.literal(false) }), account]);
 
-export type DealTerms = z.infer<typeof terms>;
+export type DealTerms = z.infer<typeof limits>;
+export type DealOffer = z.infer<typeof offer>;
 export type DealAccount = z.infer<typeof account>;
 export type DealView = z.infer<typeof schema>;
 export type Confirmation = { kind: "claim"; version: string } | { kind: "resume" };
@@ -71,6 +75,13 @@ export async function readDeal(tenantId: string, signal?: AbortSignal) {
   return parseDealView(data, tenantId);
 }
 
+/** Public. Shows approved terms only while the server accepts new activations. */
+export async function readOffer(signal?: AbortSignal): Promise<DealOffer> {
+  return offer.parse(await api.request({
+    path: "/auth/appsumo/offer", signal, timeoutMs: 6_000, skipAuthRefresh: true,
+  }));
+}
+
 export async function requestCodeReview(tenantId: string, redemptionCode: string, ownsOperation: () => boolean) {
   const result = await api.request({
     path: "/billing/appsumo/code", method: "POST",
@@ -94,6 +105,7 @@ export async function confirmDeal(tenantId: string, action: Confirmation, ownsOp
 }
 
 const explanations: Record<string, string> = {
+  activation_closed: "New activations are paused. Your purchase stays valid, so you can activate it when they reopen.",
   already_bound: "This license is already linked. Use its original workspace or contact support.",
   owner_required: "Sign in as a verified workspace administrator.",
   recent_login_required: "Sign in again before confirming this change.",
@@ -111,6 +123,12 @@ const explanations: Record<string, string> = {
   prepaid_unavailable: "Your balance is preserved. Prepaid calling is temporarily unavailable.",
   no_paused_license: "This workspace has no paused license. Check the latest billing details.",
 };
+
+/** The server answered and changed nothing. Any other failure may have saved the change. */
+export function dealRefused(error: unknown): boolean {
+  return isApiClientError(error) && typeof error.status === "number"
+    && error.status >= 400 && error.status < 500 && error.status !== 408;
+}
 
 export function dealError(error: unknown, writing = false): string {
   if (isApiClientError(error)) {
