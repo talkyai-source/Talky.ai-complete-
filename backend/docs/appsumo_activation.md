@@ -57,6 +57,77 @@ python -m pytest -q -p no:cacheprovider tests/integration/test_appsumo_buyer.py
 
 Confirm the test passes. A skip leaves this check open. The test exercises two workspaces through ASGI. It simulates partner responses, the mailbox, document enrichment, voice generation, carrier readiness and Redis. It sends silent audio through the browser gateway and verifies transcripts after a disconnect and a normal hang-up. The phone call and recording are fixtures. Discard the isolated database after the run. Use separate release checks for mailbox delivery, partner callbacks, live phone routing and stored audio.
 
+## Rehearse license recovery on PostgreSQL 15
+
+Run `tests/integration/test_appsumo_restore.py` alone. Two synthetic buyers activate one-time codes. Their database is then dumped and restored three times: after activation, after a withdrawal and after the owner resumes prepaid service. Every stage starts a new process with an empty simulated cache and signs both buyers in again. The CI job `License recovery (PostgreSQL 15)` runs the same steps.
+
+| After | First buyer | Second buyer |
+|---|---|---|
+| Activation | 10 included and 3 purchased minutes | 10 included |
+| Withdrawal | 3 purchased minutes, paused | 10 included |
+| The owner's own choice to resume | 3 purchased minutes, usable | 10 included |
+
+**Match the production version.** Production runs PostgreSQL 15. Use a version 15 server with `pg_dump` and `pg_restore` 15. The test accepts newer tools, so check the versions yourself. A pass on version 16 does not establish the version 15 result.
+
+**Use a server that serves nothing else.** The test creates and drops databases and roles. It removes only what it created and can identify, but a name alone never proves ownership. Start a separate temporary server on `127.0.0.1` with synthetic data only. Work in a clean checkout without an environment file. Leave provider, mail, carrier and billing settings unset.
+
+The commands below are for a POSIX shell in the backend directory, with the project's Python packages installed. `PG15_BIN` is the folder with the version 15 programs. `RECOVERY_DIR` is a new private folder outside the checkout.
+
+1. Start the server and confirm the three versions. Stop if one is not 15.
+
+```sh
+export RECOVERY_DIR="$(mktemp -d)" PGHOST=127.0.0.1 PGPORT=45415 PGUSER=recovery
+"$PG15_BIN/initdb" -D "$RECOVERY_DIR/server" -U "$PGUSER" -A trust -E UTF8 --no-locale
+"$PG15_BIN/pg_ctl" -D "$RECOVERY_DIR/server" -l "$RECOVERY_DIR/server.log" -w \
+  -o "-p $PGPORT -c listen_addresses=127.0.0.1 -c unix_socket_directories=" start
+"$PG15_BIN/psql" -d postgres -Atc "SHOW server_version"
+"$PG15_BIN/pg_dump" --version
+"$PG15_BIN/pg_restore" --version
+```
+
+2. Create the empty database from the project's schema and migrations. One schema grant needs the `authenticated` role, which cannot sign in.
+
+```sh
+DATABASE="launch_buyer_$(python -c 'import uuid; print(uuid.uuid4().hex)')_test"
+"$PG15_BIN/psql" -d postgres -q -v ON_ERROR_STOP=1 \
+  -c "CREATE ROLE authenticated NOLOGIN NOSUPERUSER NOBYPASSRLS" \
+  -c "CREATE DATABASE $DATABASE TEMPLATE template0"
+"$PG15_BIN/psql" -d "$DATABASE" -q -v ON_ERROR_STOP=1 -f database/complete_schema.sql
+export DATABASE_URL="postgresql://$PGUSER@$PGHOST:$PGPORT/$DATABASE"
+alembic stamp 0008_tenant_voice_tuning
+alembic upgrade head
+```
+
+3. Run both tests. All four database settings must be the same local URL without parameters. The signing secret is random and lasts for this run.
+
+```sh
+export TEST_DATABASE_URL="$DATABASE_URL" TEST_BUYER_DATABASE_URL="$DATABASE_URL"
+export MIGRATION_DATABASE_URL="$DATABASE_URL" TALKY_BACKUP_PG_BIN="$PG15_BIN" ENVIRONMENT=test
+export JWT_SECRET="$(python -c 'import secrets; print(secrets.token_hex(48))')"
+python -m pytest -q -s --tb=line -p no:cacheprovider tests/integration/test_appsumo_restore.py
+```
+
+4. Require `2 passed` with nothing skipped. Allow four to eight minutes on a laptop. A skip names the missing setting or tool and leaves this check open. The summary shows three restores, six sign-ins and counts only. The supplied database is only read and stays empty, so it can be used again.
+
+5. Confirm nothing was left. This must list only your own database.
+
+```sh
+"$PG15_BIN/psql" -d postgres -Atc "SELECT datname FROM pg_database WHERE datname LIKE 'launch_buyer_%'"
+"$PG15_BIN/psql" -d postgres -Atc "SELECT count(*) FROM pg_roles WHERE rolname ~ '^(buyer|restored)_http_'"
+```
+
+The second answer must be 0. Then stop this one server and remove its folder. Check the printed path first, because this deletes the folder.
+
+```sh
+"$PG15_BIN/pg_ctl" -D "$RECOVERY_DIR/server" -m fast -w stop
+echo "$RECOVERY_DIR"
+rm -r "$RECOVERY_DIR"
+```
+
+**If it fails,** keep the server running and read the last line. It gives the stage, the place in the test and the status codes, never codes, passwords or rows. An interrupted run can leave copies behind. They disappear with this server, so do not search other servers for similar names. Keep activation closed until the cause is known.
+
+This rehearsal simulates Redis, mail and voice, and the database owner performs the operator steps. It does not test the production service account, the backup storage or a restore of real data.
+
 ## Rehearse one-time codes privately
 
 Use this option only when the marketplace agrees to code redemption and its refund process. Keep both switches off by default. Automatic activation uses `APPSUMO_ENABLED` alone. Code mode needs both `APPSUMO_ENABLED=true` and `APPSUMO_CODE_REDEMPTION_ENABLED=true`, an exact `APPSUMO_PRODUCT_ID`, and the published catalog. In code mode, partner sign-in and webhook activation are disabled. Choose the route before distributing anything. Changing modes with outstanding licenses or refunds needs a separate reconciliation plan.
