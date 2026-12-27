@@ -187,3 +187,16 @@ async def test_public_offer_uses_the_newest_terms_in_force(shop):
     ])
     first = [tier for tier in (await _offer(shop))["tiers"] if tier["tier"] == 1]
     assert [tier["minutes"] for tier in first] == [25]
+
+
+async def test_public_offer_lists_every_plan_name_a_buyer_could_get(shop):
+    """A grant is looked up by plan name and tier, so a shared tier number must not hide a plan."""
+    from datetime import UTC, datetime, timedelta
+
+    from app.domain.services.appsumo.licenses import publish
+    from tests.integration.test_appsumo_pg import _tier
+
+    await publish(shop.conn, [_tier(1, version="other", partner_plan_name="Another plan", minutes=77,
+                                    effective_from=datetime.now(UTC) - timedelta(minutes=1))])
+    first = {tier["partner_plan_name"]: tier["minutes"] for tier in (await _offer(shop))["tiers"] if tier["tier"] == 1}
+    assert first == {"Sample 1": 10, "Another plan": 77}

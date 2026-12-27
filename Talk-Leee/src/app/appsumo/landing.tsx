@@ -55,7 +55,7 @@ export function Landing({ result }: { result: string }) {
     {tiers.length > 0 && <section aria-labelledby="deal-tiers">
       <h2 id="deal-tiers" className="text-xl font-semibold tracking-tight">What each tier includes</h2>
       <ul className="mt-4 space-y-4">
-        {tiers.map((tier) => <li key={tier.tier} className="rounded-2xl border bg-card p-5 text-card-foreground">
+        {tiers.map((tier) => <li key={tier.tier + ":" + tier.partner_plan_name} className="rounded-2xl border bg-card p-5 text-card-foreground">
           <h3 className="break-words font-semibold">Tier {tier.tier} · {tier.partner_plan_name}</h3>
           <p className="mt-1 mb-4 text-sm">{tier.minutes.toLocaleString("en")} AI minutes each month</p>
           <DealLimits plan={tier} />

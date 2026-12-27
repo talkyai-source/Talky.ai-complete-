@@ -412,8 +412,10 @@ def _catalog_routines():
     )
     _routine(
         "appsumo_current_offers()", "SETOF public.appsumo_tiers",
-        """RETURN QUERY SELECT DISTINCT ON (d.tier) d.* FROM public.appsumo_tiers d
-             WHERE d.effective_from<=now() ORDER BY d.tier,d.effective_from DESC,d.version;""",
+        # By plan name and tier, like appsumo_offer_at: a shared tier number must not hide a plan.
+        """RETURN QUERY SELECT DISTINCT ON (d.tier,d.partner_plan_name) d.* FROM public.appsumo_tiers d
+             WHERE d.effective_from<=now()
+             ORDER BY d.tier,d.partner_plan_name,d.effective_from DESC,d.version;""",
     )
     _routine(
         "appsumo_publish(text,text,integer,timestamptz,integer,integer,integer,integer,integer,boolean)",
