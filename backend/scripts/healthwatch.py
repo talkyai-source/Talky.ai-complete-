@@ -587,7 +587,8 @@ def fingerprint(name, value):
             return (f"{base}:{_count(value['bundles_unfinished'])}+{_count(value['plans_unconfirmed'])}"
                     f"+{_count(value['bundles_repaired_24h'])}")
         if name == "appsumo_events":
-            return f"{base}:{_count(value['failed'])}" + ("+signature" if value["signature_refused"] is True else "")
+            return (f"{base}:{_count(value['failed'])}" + ("+signature" if value["signature_refused"] is True else "")
+                    + ("+settings" if value.get("settings_missing") is True else ""))
         if name == "units":
             failed = sorted(value["failed"])
             if failed and all(_UNIT_NAME.match(unit) and ":" not in unit for unit in failed):

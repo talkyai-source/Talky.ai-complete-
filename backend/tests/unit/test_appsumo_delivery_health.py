@@ -17,12 +17,19 @@ from scripts.healthwatch_appsumo import check_appsumo_deliveries
 from tests.unit.test_appsumo_webhook import PATH, _payload, _post, _sign, site as site
 
 
+def _connect(monkeypatch, **changes):
+    values = {"APPSUMO_ENABLED": "true", "APPSUMO_PRODUCT_ID": "39", "APPSUMO_PRIVATE_KEY": secrets.token_urlsafe(32),
+              "APPSUMO_CODE_REDEMPTION_ENABLED": "", **changes}
+    for name, value in values.items():
+        monkeypatch.setenv(name, value)
+
+
 @pytest.fixture
 def store(monkeypatch):
     server = FakeServer()
     redis = FakeRedis(server=server, decode_responses=True)
     monkeypatch.setattr(routes, "get_container", lambda: SimpleNamespace(redis=redis))
-    monkeypatch.setenv("APPSUMO_ENABLED", "true")
+    _connect(monkeypatch)
     return server
 
 
@@ -41,11 +48,11 @@ async def test_failed_refund_is_reported_until_the_same_message_succeeds(site, s
     assert _post(site, payload).status_code == 503
     assert _post(site, payload).status_code == 503
     result, stored = await _check(store)
-    assert result == {"status": "alert", "failed": 1, "signature_refused": False}
+    assert result == {"status": "alert", "failed": 1, "signature_refused": False, "settings_missing": False}
     assert payload["license_key"] not in stored
     site.apply.side_effect = None
     assert _post(site, {**payload, "event_timestamp": payload["event_timestamp"] + 9000}).status_code == 200
-    assert (await _check(store))[0] == {"status": "ok", "failed": 0, "signature_refused": False}
+    assert (await _check(store))[0] == {"status": "ok", "failed": 0, "signature_refused": False, "settings_missing": False}
 
 
 async def test_every_signed_failure_counts_once_including_rejected_and_unexpected_ones(site, store):
@@ -65,7 +72,7 @@ async def test_wrong_signing_key_is_reported_but_one_stray_request_is_not(site, 
     for count in range(1, health.REFUSED_ALERT_COUNT + 1):
         assert site.client.post(PATH, content=raw, headers=wrong).status_code == 401
         assert (await _check(store))[0]["signature_refused"] is (count == health.REFUSED_ALERT_COUNT)
-    assert (await _check(store))[0] == {"status": "alert", "failed": 0, "signature_refused": True}
+    assert (await _check(store))[0] == {"status": "alert", "failed": 0, "signature_refused": True, "settings_missing": False}
 
 
 async def test_a_missing_store_never_changes_the_answer_to_the_partner(site, monkeypatch):
@@ -102,8 +109,28 @@ async def test_no_check_and_no_alert_while_the_partner_is_not_connected(monkeypa
 
 
 async def test_unreadable_store_is_reported_as_unknown_not_as_healthy(monkeypatch):
-    monkeypatch.setenv("APPSUMO_ENABLED", "true")
+    _connect(monkeypatch)
     assert (await check_appsumo_deliveries(None))["appsumo_events"]["status"] == "unavailable"
+
+
+@pytest.mark.parametrize("changes,missing", [
+    ({"APPSUMO_PRIVATE_KEY": " "}, True),
+    ({"APPSUMO_PRODUCT_ID": ""}, True),
+    ({"APPSUMO_PRIVATE_KEY": "", "APPSUMO_CODE_REDEMPTION_ENABLED": "true"}, False),
+    ({"APPSUMO_PRODUCT_ID": "", "APPSUMO_CODE_REDEMPTION_ENABLED": "true"}, True),
+])
+async def test_a_connection_without_its_settings_is_reported(store, monkeypatch, changes, missing):
+    """The API answers 503 to every message then, before anything can be counted."""
+    _connect(monkeypatch, **changes)
+    result, _ = await _check(store)
+    assert result["status"] == ("alert" if missing else "ok")
+    unreadable = (await check_appsumo_deliveries(None))["appsumo_events"]
+    assert unreadable["status"] == ("alert" if missing else "unavailable")
+    if missing:
+        detail = watch.fingerprint("appsumo_events", result)
+        assert detail == "appsumo_events:alert:0+settings" and _valid_detail(detail)
+        sentence = _sentences(detail)[0]
+        assert "product number or signing key is missing" in sentence and "not applied" not in sentence
 
 
 @pytest.mark.parametrize("failed,signature,evidence,expected", [
@@ -118,4 +145,5 @@ def test_alert_text_reaches_the_team_in_plain_words(failed, signature, evidence,
     sentence = _sentences(detail)[0]
     assert expected in sentence
     assert ("not applied" in sentence) is bool(failed)
+    assert ("somebody else is sending messages" in sentence) is signature
     assert "could not be checked" in _sentences("appsumo_events:unavailable")[0]

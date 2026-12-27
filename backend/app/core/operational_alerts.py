@@ -109,8 +109,11 @@ _SENTENCES = {
     "appsumo_events": lambda status, ev: (
         (f"{_n(ev, 0)} AppSumo license {_plural(_n(ev, 0), 'message was', 'messages were')} not applied. "
          "A refund, tier change or activation may be waiting. " if _n(ev, 0) != "0" else "")
-        + ("AppSumo messages are being refused because their signature does not match. Check the signing key. "
+        + ("AppSumo messages are being refused because their signature does not match. "
+           "Check the signing key. If it is right, somebody else is sending messages. "
            if "signature" in (ev or "").split("+")[1:] else "")
+        + ("The AppSumo product number or signing key is missing on the server, so every message is refused. "
+           if "settings" in (ev or "").split("+")[1:] else "")
         + "See the AppSumo guide for the next steps."
         if status == "alert" else "The AppSumo license messages could not be checked."),
     "call_usage": lambda status, ev: (
