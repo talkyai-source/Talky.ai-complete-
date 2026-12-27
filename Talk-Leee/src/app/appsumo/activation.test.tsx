@@ -452,6 +452,22 @@ test("only an answered refusal counts as definite", () => {
   assert.equal(dealRefused(new Error("network")), false);
 });
 
+test("a refusal without a known reason says that nothing changed", () => {
+  const error = (status?: number, code = "x") => new ApiClientError({ status, code, message: "private", url: "/", method: "POST" });
+  for (const status of [400, 404, 409, 422]) assert.match(dealError(error(status), true), /^Nothing was changed\./, String(status));
+  for (const status of [undefined, 408, 500, 503]) assert.match(dealError(error(status), true), /couldn’t confirm the result/, String(status));
+  assert.match(dealError(error(409, "deal_unavailable"), true), /could not be matched/);
+  assert.match(dealError(error(404)), /couldn’t load the license/);
+});
+
+test("the prepaid message never promises a balance the page has not read", async () => {
+  data = { ...resumed, usage: null };
+  mount("");
+  await screen.findByText("Prepaid calling is enabled");
+  assert.equal(screen.queryByText(/balance is available/), null);
+  assert.ok(screen.getByText(/See how many are left in Billing/));
+});
+
 test("leaving before the answer still marks Billing for a new read", async () => {
   for (const outcome of ["saved", "lost"]) {
     data = paused;
@@ -550,6 +566,31 @@ test("code buyers are told to copy a code and no terms are invented without appr
   mount("");
   await screen.findByText("Copy your code");
   assert.equal(screen.queryByText("What each tier includes"), null);
+});
+
+test("a server without this feature shows the closed page, not a way in", async () => {
+  offer = new ApiClientError({ status: 404, code: "not_found", message: "x", url: "/auth/appsumo/offer", method: "GET" });
+  signedOut();
+  mount("");
+  await screen.findByText("New activations are paused");
+  assert.equal(screen.queryByRole("link", { name: "Create an account" }), null);
+  assert.equal(screen.queryByText("How to activate"), null);
+});
+
+test("two plans may share a tier number", async () => {
+  offer = { open: true, code_redemption: false, tiers: [
+    { ...terms, partner_plan_name: "Starter" }, { ...terms, partner_plan_name: "Growth" },
+  ] };
+  const problems: unknown[][] = [];
+  const normal = console.error;
+  console.error = (...args: unknown[]) => { problems.push(args); };
+  try {
+    signedOut();
+    mount("");
+    await screen.findByRole("heading", { name: "Tier 1 · Starter" });
+    assert.ok(screen.getByRole("heading", { name: "Tier 1 · Growth" }));
+  } finally { console.error = normal; }
+  assert.equal(problems.filter((args) => String(args[0]).includes("same key")).length, 0);
 });
 
 test("an unreadable offer keeps sign-in available and shows no terms", async () => {

@@ -78,7 +78,7 @@ function SignIn({ recent = false }: { recent?: boolean }) {
 
 function PrepaidEnabled({ children }: { children?: ReactNode }) {
   return <>
-    <Heading title="Prepaid calling is enabled">Your purchased balance is available. Previously blocked calls stay stopped.</Heading>
+    <Heading title="Prepaid calling is enabled">Calls use your purchased minutes. See how many are left in Billing. Previously blocked calls stay stopped.</Heading>
     {children}
     <div><BillingLink /></div>
   </>;

@@ -77,9 +77,15 @@ export async function readDeal(tenantId: string, signal?: AbortSignal) {
 
 /** Public. Shows approved terms only while the server accepts new activations. */
 export async function readOffer(signal?: AbortSignal): Promise<DealOffer> {
-  return offer.parse(await api.request({
-    path: "/auth/appsumo/offer", signal, timeoutMs: 6_000, skipAuthRefresh: true,
-  }));
+  try {
+    return offer.parse(await api.request({
+      path: "/auth/appsumo/offer", signal, timeoutMs: 6_000, skipAuthRefresh: true,
+    }));
+  } catch (error) {
+    // The website can go live before the server has this feature. Nobody can activate there yet.
+    if (isApiClientError(error) && error.status === 404) return { open: false, code_redemption: false, tiers: [] };
+    throw error;
+  }
 }
 
 export async function requestCodeReview(tenantId: string, redemptionCode: string, ownsOperation: () => boolean) {
@@ -122,6 +128,7 @@ const explanations: Record<string, string> = {
   terms_changed: "Your tier changed. Check the updated limits before you confirm.",
   prepaid_unavailable: "Your balance is preserved. Prepaid calling is temporarily unavailable.",
   no_paused_license: "This workspace has no paused license. Check the latest billing details.",
+  deal_unavailable: "Your license could not be matched to the workspace plan. Contact support.",
 };
 
 /** The server answered and changed nothing. Any other failure may have saved the change. */
@@ -137,6 +144,7 @@ export function dealError(error: unknown, writing = false): string {
     if (error.status === 403) return "A workspace administrator with billing access must confirm this change.";
     if (error.status === 429) return "Too many attempts. Wait a minute, then try again.";
   }
+  if (writing && dealRefused(error)) return "Nothing was changed. Refresh your license details or contact support.";
   return writing
     ? "We couldn’t confirm the result. Refresh your license details before trying again."
     : "We couldn’t load the license for this workspace. Try again or contact support.";
