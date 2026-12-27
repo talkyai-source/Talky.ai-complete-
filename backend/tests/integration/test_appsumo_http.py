@@ -4,6 +4,7 @@ The external AppSumo transport, invite cache, signed-in principal and pool lease
 Real signatures, redirects, browser cookies, database policies and meter reads are exercised.
 """
 from contextlib import asynccontextmanager
+from ipaddress import IPv4Address
 import json
 import secrets
 from types import SimpleNamespace
@@ -112,7 +113,8 @@ async def shop(deal, monkeypatch):
             await db.execute("INSERT INTO campaigns(tenant_id,name,status) VALUES ($1,'Test','running')", state.tenant)
         return {"ok": True}
 
-    addr = ("192.0.2." + str(1 + state.admin.int % 250), 8000)
+    # Request limits count per address, so tests in one process must not share one.
+    addr = (str(IPv4Address((10 << 24) + state.admin.int % (1 << 24))), 8000)
     async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app, client=addr), base_url=API) as http:
         state.http = http
         yield state
