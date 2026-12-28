@@ -560,7 +560,7 @@ function AIOptionsEditor({ scope }: { scope: string }) {
                         {latencyWarnings.length > 0 && (
                             <motion.div initial={{ opacity: 0, y: -8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -8 }} className="space-y-2">
                                 {latencyWarnings.map((w, i) => (
-                                    <div key={i} className="flex items-start gap-2 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-sm text-amber-600 dark:text-amber-300"><span className="mt-0.5 shrink-0">⚠</span><span>{w}</span></div>
+                                    <div key={i} className="flex items-start gap-2 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-sm text-amber-700 dark:text-amber-300"><span className="mt-0.5 shrink-0">⚠</span><span>{w}</span></div>
                                 ))}
                             </motion.div>
                         )}

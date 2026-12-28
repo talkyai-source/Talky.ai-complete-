@@ -246,14 +246,14 @@ export function SmartCsvImport({
                         <button
                             type="button"
                             onClick={() => { setTab("csv"); setParseError(null); }}
-                            className={`rounded-md px-3 py-1 font-medium ${tab === "csv" ? "bg-emerald-600 text-white" : "text-muted-foreground hover:text-foreground"}`}
+                            className={`rounded-md px-3 py-1 font-medium ${tab === "csv" ? "bg-emerald-700 text-white" : "text-muted-foreground hover:text-foreground"}`}
                         >
                             Upload CSV
                         </button>
                         <button
                             type="button"
                             onClick={() => { setTab("paste"); setParseError(null); }}
-                            className={`rounded-md px-3 py-1 font-medium ${tab === "paste" ? "bg-emerald-600 text-white" : "text-muted-foreground hover:text-foreground"}`}
+                            className={`rounded-md px-3 py-1 font-medium ${tab === "paste" ? "bg-emerald-700 text-white" : "text-muted-foreground hover:text-foreground"}`}
                         >
                             Paste numbers
                         </button>

@@ -581,7 +581,7 @@ function CampaignDetailScope({ campaignId }: { campaignId: string }) {
                                     title={`${minutes.used_minutes} AI minutes used in the current usage period`}
                                     className={`hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-sm font-medium border ${
                                         outOfMinutes
-                                            ? "bg-red-500/10 text-red-600 dark:text-red-400 border-red-500/20"
+                                            ? "bg-red-500/10 text-red-700 dark:text-red-400 border-red-500/20"
                                             : minutes.remaining_minutes <= 30
                                               ? "bg-yellow-500/10 text-yellow-700 dark:text-yellow-400 border-yellow-500/20"
                                               : "bg-muted/40 text-muted-foreground border-border"
