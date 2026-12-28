@@ -161,7 +161,11 @@ export function EventStream({
         () => (Object.entries(grouped) as [TimeGroup, StreamEvent[]][]).find(([, items]) => items.length > 0)?.[0] ?? null,
         [grouped],
     );
-    const details = useMemo(() => events.find((e) => e.id === detailsId) || null, [detailsId, events]);
+    // The open event as last seen: new events can push it off the list while it is being read.
+    const listed = useMemo(() => events.find((e) => e.id === detailsId) || null, [detailsId, events]);
+    const [lastSeen, setLastSeen] = useState<StreamEvent | null>(null);
+    if (listed && listed !== lastSeen) setLastSeen(listed);
+    const details = listed ?? (lastSeen?.id === detailsId ? lastSeen : null);
     const relatedCampaigns = useMemo(() => {
         if (!details?.relatedCampaignIds || details.relatedCampaignIds.length === 0) return [];
         const set = new Set(details.relatedCampaignIds);
@@ -325,6 +329,7 @@ export function EventStream({
                 title={details ? details.title : "Event details"}
                 description={details ? `${details.category} • ${new Date(details.createdAt).toLocaleString()}` : undefined}
                 size="lg"
+                showClose
             >
                 {details ? (
                     <div className="space-y-4">

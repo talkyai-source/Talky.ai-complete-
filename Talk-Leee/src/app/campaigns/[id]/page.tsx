@@ -34,7 +34,7 @@ import { CampaignControlNoticeBox } from "@/components/campaigns/campaign-contro
 import {
     campaignStartLabel,
     canStartCampaign,
-    contactsQueuedText,
+    startOutcomeNotice,
     outOfMinutesText,
     runCampaignPause,
     runCampaignStop,
@@ -396,7 +396,8 @@ function CampaignDetailScope({ campaignId }: { campaignId: string }) {
         onFinished: async (outcome) => {
             if (outcome.queued !== null) {
                 setStartError("");
-                setControlNotice({ kind: "success", lines: [contactsQueuedText(outcome.queued)] });
+                // Contacts held back for missing permission are said here too, as on the campaign list.
+                setControlNotice(startOutcomeNotice(outcome));
             } else if (outcome.notStarted.length > 0) {
                 // Shown in the page rather than an alert(): the quota figures next
                 // to it refresh underneath, so the reason stays readable beside the

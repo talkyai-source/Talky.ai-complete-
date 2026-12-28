@@ -131,7 +131,8 @@ export function PbxLineDialog({
     return (
         <Modal
             open={open}
-            onOpenChange={onOpenChange}
+            // Escape and the backdrop wait for the answer, as Cancel does: a refusal must find the typed form still here.
+            onOpenChange={(next) => { if (next || !saving) onOpenChange(next); }}
             title={mode === "create" ? "Connect your PBX" : "Edit your PBX connection"}
             description="Enter the details your provider or PBX gave you. We'll test the connection when you save."
             initialFocusRef={addressRef}

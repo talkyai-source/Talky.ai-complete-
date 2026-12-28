@@ -154,6 +154,7 @@ test("a refused delete shows the server's message in the delete dialog and leave
     fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Delete" }));
     const confirm = within(await screen.findByRole("dialog"));
     assert.equal(confirm.queryByText("Confirm delete") !== null, true);
+    assert.equal(confirm.queryByText("Delete “Spring push”?") !== null, true, "the campaign is named");
     fireEvent.click(confirm.getByRole("button", { name: "Delete" }));
 
     await waitFor(() => assert.equal(within(screen.getByRole("dialog")).queryByText("Stop the campaign before deleting it") !== null, true), { timeout: SLOW });
@@ -167,6 +168,59 @@ test("a refused delete shows the server's message in the delete dialog and leave
     // Cancel closes the dialog and clears the refusal.
     fireEvent.click(dialog.getByRole("button", { name: "Cancel" }));
     await waitFor(() => assert.equal(screen.queryByRole("dialog") === null, true), { timeout: SLOW });
+});
+
+async function deleteQuestion(names: string[]) {
+    await waitFor(() => assert.equal(screen.queryAllByRole("checkbox", { name: `Select ${names[0]}` }).length, 1), { timeout: SLOW });
+    await frames();
+    for (const name of names) fireEvent.click(screen.getByRole("checkbox", { name: `Select ${name}` }));
+    fireEvent.click(screen.getByRole("button", { name: "Delete Selected" }));
+    return within(await screen.findByRole("dialog"));
+}
+
+test("deleting several campaigns says how many, warns about live calls, and cannot be sent twice or closed half way", async () => {
+    let campaigns = [campaign, { ...campaign, id: "c-2", name: "Autumn push", status: "running" } as Campaign];
+    mock.method(dashboardApi, "listCampaigns", async () => ({ campaigns }));
+    let answer!: () => void;
+    const remove = mock.method(dashboardApi, "deleteCampaign", (id: string) => new Promise((resolve) => {
+        answer = () => { campaigns = campaigns.filter((c) => c.id !== id); resolve({ message: "ok" }); };
+    }) as never);
+    mountPage();
+    const question = await deleteQuestion(["Spring push", "Autumn push"]);
+    assert.equal(question.queryByText("Delete 2 selected campaigns?") !== null, true);
+    assert.equal(question.queryByText(/A running campaign is stopped first and its live calls end\./) !== null, true);
+    fireEvent.click(question.getByRole("button", { name: "Delete" }));
+    await waitFor(() => assert.equal((question.getByRole("button", { name: "Deleting…" }) as HTMLButtonElement).disabled, true), { timeout: SLOW });
+    assert.equal((question.getByRole("button", { name: "Cancel" }) as HTMLButtonElement).disabled, true);
+    fireEvent.click(question.getByRole("button", { name: "Deleting…" }));
+    fireEvent.keyDown(window, { key: "Escape" });
+    assert.equal(screen.queryByRole("dialog") !== null, true);
+    assert.equal(remove.mock.callCount(), 1, "one request at a time");
+    await act(async () => { answer(); });
+    await waitFor(() => assert.equal(remove.mock.callCount(), 2), { timeout: SLOW });
+    await act(async () => { answer(); });
+    await waitFor(() => assert.equal(screen.queryByRole("dialog") === null, true), { timeout: SLOW });
+    assert.deepEqual(remove.mock.calls.map((call) => call.arguments[0]), ["c-1", "c-2"]);
+});
+
+test("when one of several deletes is refused the others are still deleted, and trying again sends only the refused one", async () => {
+    let campaigns = [campaign, { ...campaign, id: "c-2", name: "Autumn push" } as Campaign];
+    mock.method(dashboardApi, "listCampaigns", async () => ({ campaigns }));
+    let refuse = true;
+    const remove = mock.method(dashboardApi, "deleteCampaign", async (id: string) => {
+        if (id === "c-1" && refuse) throw new Error("Try again later");
+        campaigns = campaigns.filter((c) => c.id !== id);
+        return { message: "ok" } as never;
+    });
+    mountPage();
+    const question = await deleteQuestion(["Spring push", "Autumn push"]);
+    fireEvent.click(question.getByRole("button", { name: "Delete" }));
+    await waitFor(() => assert.equal(question.queryByText("Spring push: Try again later") !== null, true), { timeout: SLOW });
+    assert.equal(question.queryByText("Delete “Spring push”?") !== null, true, "only the refused one is still asked about");
+    refuse = false;
+    fireEvent.click(question.getByRole("button", { name: "Delete" }));
+    await waitFor(() => assert.equal(screen.queryByRole("dialog") === null, true), { timeout: SLOW });
+    assert.deepEqual(remove.mock.calls.map((call) => call.arguments[0]), ["c-1", "c-2", "c-1"]);
 });
 
 // MERGE2 Task 2: the campaign table uses the shared ErrorState, with their

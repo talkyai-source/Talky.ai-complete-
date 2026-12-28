@@ -469,8 +469,32 @@ test("the command bar's pause acts only on running campaigns", async () => {
     });
     await mountPage("Romeo");
     await runCommand("/pause", /Pause all active campaigns/);
+    fireEvent.click(within(await screen.findByRole("dialog", { name: "Pause all active campaigns?" })).getByRole("button", { name: "Pause campaigns" }));
     await waitFor(() => assert.deepEqual(lines("campaign-list-notice"), ["2 live calls are still ending."]), { timeout: SLOW });
     assert.deepEqual(state.pauses, ["r"]);
+});
+
+test("the command bar asks before it pauses every running campaign, and says that live calls end", async () => {
+    const state = wire([camp("r", "Romeo", "running"), camp("s", "Sierra", "running"), camp("a", "Alpha", "paused")]);
+    await mountPage("Romeo");
+    await runCommand("/p", /Pause all active campaigns/);
+    const question = within(await screen.findByRole("dialog", { name: "Pause all active campaigns?" }));
+    assert.equal(question.queryByText("This pauses 2 running campaigns now and ends their live calls.") !== null, true);
+    assert.deepEqual(state.pauses, [], "nothing is paused before the answer");
+    fireEvent.click(question.getByRole("button", { name: "Cancel" }));
+    await waitFor(() => assert.equal(screen.queryByRole("dialog") === null, true), { timeout: SLOW });
+    assert.deepEqual(state.pauses, []);
+});
+
+test("a Stop that is refused after the quick view was closed is reported above the list, with the campaign's name", async () => {
+    let refuse!: (error: Error) => void;
+    wire([camp("r", "Romeo", "running")], { stop: () => new Promise((_resolve, reject) => { refuse = reject; }) });
+    await mountPage("Romeo");
+    fireEvent.click(await enabledButton(openDetails("Romeo"), "Stop"));
+    await waitFor(() => assert.equal(typeof refuse, "function"), { timeout: SLOW });
+    await closeDialogs();
+    await act(async () => { refuse(new Error("The campaign could not be stopped.")); });
+    await waitFor(() => assert.deepEqual(lines("campaign-list-notice"), ["Romeo: The campaign could not be stopped."]), { timeout: SLOW });
 });
 
 test("the details modal has Stop for a running campaign: Stopping while it runs, then the same notice as the detail page", async () => {

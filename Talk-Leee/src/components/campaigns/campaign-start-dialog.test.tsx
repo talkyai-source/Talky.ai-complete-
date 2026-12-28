@@ -46,6 +46,18 @@ test("a saved batch size of 5 is shown as 5", async () => {
     assert.equal((screen.getByLabelText("Calls at a time") as HTMLInputElement).value, "5");
 });
 
+test("the box can be emptied to type another number: 1, cleared, then 25 is 25", async () => {
+    await open(1);
+    const box = () => screen.getByLabelText("Calls at a time") as HTMLInputElement;
+    fireEvent.change(box(), { target: { value: "" } });
+    assert.equal(box().value, "", "nothing is put back while typing");
+    fireEvent.change(box(), { target: { value: `${box().value}25` } });
+    assert.equal(box().value, "25");
+    fireEvent.change(box(), { target: { value: "" } });
+    fireEvent.blur(box());
+    assert.equal(box().value, "1", "a box left empty shows the number that will be used");
+});
+
 // Plan item: Resume must respect the saved first-speaker setting. The backend
 // saves the choice in calling_config.first_speaker; the dialog opens on it and
 // sends what it shows.

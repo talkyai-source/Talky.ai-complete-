@@ -281,7 +281,10 @@ export function ContactLists({
     }
 
     async function handleCall(list: ContactList) {
-        if (list.id === UNGROUPED_LIST_ID || callingId || !readiness.ready) return;
+        if (list.id === UNGROUPED_LIST_ID || callingId) return;
+        // The route is read again every few seconds, so it can stop being ready
+        // while the question is open. Say so there; a silent close reads as "calling".
+        if (!readiness.ready) throw new Error(readiness.checking ? "The phone line is being checked. Try again in a moment." : readiness.reason ?? "The calling route is not ready.");
         setCallingId(list.id);
         try {
             const res = await dashboardApi.callContactList(list.id);
@@ -450,7 +453,7 @@ export function ContactLists({
             </div>
             <Modal
                 open={permissionTarget !== null}
-                onOpenChange={(open) => { if (!open) closePermissionDialog(); }}
+                onOpenChange={(open) => { if (!open && !savingPermission) closePermissionDialog(); }}
                 title="Confirm permission"
                 description={permissionTarget
                     ? `“${permissionTarget.name}”: ${permissionTarget.contact_count.toLocaleString()} contact${permissionTarget.contact_count === 1 ? "" : "s"}`
@@ -475,8 +478,9 @@ export function ContactLists({
                 {permissionNotice ? <p role="alert" className="mt-3 text-sm text-destructive">{permissionNotice}</p> : null}
                 {permissionStale ? <p className="mt-2 text-sm text-muted-foreground">Close this and open it again to confirm the contacts as they are now.</p> : null}
             </Modal>
-            {/* handleCall reports its own result as a toast and never rejects,
-                so the dialog closes once the request has answered. */}
+            {/* handleCall reports the request's result as a toast, so the dialog
+                closes once it has answered. It rejects only before anything was
+                sent (the route is not ready), and the dialog shows that reason. */}
             <ConfirmDialog
                 open={callTarget !== null}
                 onOpenChange={(open) => { if (!open) setCallTarget(null); }}

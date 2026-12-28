@@ -314,3 +314,47 @@ test("a failed ticket submission is retried with the same body: the form is lock
     assert.deepEqual(posts[1], posts[0], "the retry sent the same request_id and the same content");
     assert.match(document.body.textContent ?? "", /Your ticket was created/);
 });
+
+test("a ticket the server refuses can be corrected and sent again as a new request", async () => {
+    let attempts = 0;
+    ticketHandler = () => {
+        attempts += 1;
+        if (attempts === 1) return json({ error: { code: "validation_error", message: "Describe the problem in more words.", details: null, request_id: "r" } }, 422);
+        return json({
+            id: uuid, number: "SUP-000124", subject: "hello", category: "other", priority: "normal", status: "open",
+            created_at: "2026-10-30T10:00:00Z", updated_at: "2026-10-30T10:00:00Z",
+            requester: { id: null, name: null }, related: {}, messages: [], csat: null, allowed_actions: [],
+        }, 201);
+    };
+    messageHandler = () => json({ error: { code: "support_unavailable", message: "down", details: null, request_id: "r" } }, 503);
+    mountOpen();
+    await settle();
+    await sendHello();
+    const press = async (name: string) => {
+        await act(async () => { fireEvent.click(Array.from(document.querySelectorAll("button")).find((button) => button.textContent === name)!); });
+        await settle();
+    };
+    await press("Create a ticket instead");
+    await press("Send to support");
+    const form = () => document.querySelector<HTMLFormElement>("[data-support-ticket-form]")!;
+    assert.notEqual(document.querySelector("[role='alert']"), null, "the refusal is shown");
+    assert.equal(form().querySelector<HTMLTextAreaElement>("textarea")?.disabled, false, "nothing was saved, so the form is open again");
+    fireEvent.change(form().querySelector("textarea")!, { target: { value: "The import stops at row 200 every time." } });
+    await press("Send to support");
+    const posts = requests.filter((request) => request.path.endsWith("/support/tickets")).map((request) => request.body as { request_id: string; description: string });
+    assert.equal(posts.length, 2);
+    assert.notEqual(posts[1]!.request_id, posts[0]!.request_id, "changed content is a new request");
+    assert.equal(posts[1]!.description, "The import stops at row 200 every time.");
+    assert.match(document.body.textContent ?? "", /Your ticket was created/);
+});
+
+test("after a failed send, Talk to a person is not offered as if it worked; the failure itself offers a ticket", async () => {
+    messageHandler = () => json({ error: { code: "support_unavailable", message: "down", details: null, request_id: "r" } }, 503);
+    mountOpen();
+    await settle();
+    const person = () => document.querySelector<HTMLButtonElement>("[data-support-talk-to-person]")!;
+    assert.equal(person().disabled, false);
+    await sendHello();
+    assert.equal(person().disabled, true);
+    assert.equal(Array.from(document.querySelectorAll("button")).some((button) => button.textContent === "Create a ticket instead"), true);
+});

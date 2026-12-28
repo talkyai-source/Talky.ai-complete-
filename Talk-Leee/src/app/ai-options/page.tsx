@@ -691,10 +691,10 @@ function AIOptionsEditor({ scope }: { scope: string }) {
                             {(() => {
                                 const advice = temperatureAdvice(config.llm_temperature);
                                 const toneCls: Record<string, string> = {
-                                    good: "border-emerald-500/40 bg-emerald-500/10 text-emerald-300",
+                                    good: "border-emerald-500/40 bg-emerald-500/10 text-emerald-800 dark:text-emerald-300",
                                     ok: "border-border bg-muted/40 text-muted-foreground",
-                                    warn: "border-amber-500/40 bg-amber-500/10 text-amber-300",
-                                    bad: "border-red-500/40 bg-red-500/10 text-red-300",
+                                    warn: "border-amber-500/40 bg-amber-500/10 text-amber-800 dark:text-amber-300",
+                                    bad: "border-red-500/40 bg-red-500/10 text-red-700 dark:text-red-300",
                                 };
                                 return (
                                     <div className={`rounded-lg border p-2.5 text-xs ${toneCls[advice.tone]}`}>

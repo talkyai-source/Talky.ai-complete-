@@ -92,6 +92,23 @@ test('edit quota: cancel keeps the draft open and unchanged, confirm sends one P
     assert.equal(find('#minutes') === null, true, 'the saved quota closes the form'); assert.equal(refreshed, 1);
 });
 
+test('edit quota: Escape on the question closes the question only; the form keeps what was typed', async () => {
+    const tenant = { id: '10000000-0000-4000-8000-000000000001', business_name: 'Acme Ltd', plan_id: 'p1', plan_name: 'Pro',
+        minutes_used: 40, minutes_allocated: 500, status: 'active', user_count: 2, campaign_count: 1,
+        max_concurrent_calls: 5, created_at: null, updated_at: '2026-10-21T00:00:00Z' };
+    state.route = () => response([tenant]);
+    await render(el(C.TenantsTable, { tenants: [tenant], loading: false, onRefresh() {}, searchTerm: '', onSearchChange() {},
+        statusFilter: '', onStatusFilterChange() {} }));
+    const escape = async () => { await act(async () => { dom.window.document.dispatchEvent(new dom.window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); }); };
+    await act(async () => find('.action-menu-btn').click()); await click('Edit Quota');
+    await setInput(find('#minutes'), '750'); await click('Save Changes');
+    assert.ok(modal());
+    await escape();
+    noModal(); assert.equal(find('#minutes')?.value, '750', 'the quota form stays open with the typed number');
+    await escape();
+    assert.equal(find('#minutes') === null, true, 'the next Escape closes the form'); assert.equal(writes().length, 0);
+});
+
 test('incident acknowledge: cancel sends nothing, confirm sends one acknowledgement', async () => {
     const stamp = '2026-10-21T00:00:00Z';
     const item = (status = 'open') => ({ id: 'one', title: 'Incident one', severity: 'critical', status, description: 'Recorded condition',

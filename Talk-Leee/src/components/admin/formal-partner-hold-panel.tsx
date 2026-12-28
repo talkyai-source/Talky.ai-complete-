@@ -152,12 +152,14 @@ function PartnerHoldBody({partnerId,partnerName,operatorId,identityGeneration,on
             notifyChanged(result,firstAcceptance);
             if (owned()) await reload();
         } catch (error) {
-            if (!owned()) return;
-            setActionError(message(error));
             // A rejected audited mutation is distinct from a lost response.
             // Unknown requests are never resent from a refresh callback.
-            if (!(isApiClientError(error) && [400,401,403,404,409,422].includes(error.status ?? 0))) setUnknown(command);
-            else memory.unknown = undefined;
+            const refused = isApiClientError(error) && [400,401,403,404,409,422].includes(error.status ?? 0);
+            // Also when the panel was closed meanwhile: nothing was changed, so nothing is left to verify.
+            if (refused && memory.unknown === command) memory.unknown = undefined;
+            if (!owned()) return;
+            setActionError(message(error));
+            if (!refused) setUnknown(command);
         } finally {
             submitting.current = false;
             if (owned()) setBusy(false);

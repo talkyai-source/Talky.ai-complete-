@@ -49,6 +49,8 @@ export function ConversationHistory({
     const [rows, setRows] = useState<ConversationRow[] | null>(null);
     const [error, setError] = useState<string | null>(null);
     const [busyId, setBusyId] = useState<string | null>(null);
+    // The conversation whose bin was pressed; the question replaces its row.
+    const [askingId, setAskingId] = useState<string | null>(null);
 
     const load = useCallback(async () => {
         setError(null);
@@ -102,6 +104,7 @@ export function ConversationHistory({
     );
 
     const remove = useCallback(async (id: string) => {
+        setAskingId(null);
         setBusyId(id);
         setError(null);
         try {
@@ -134,10 +137,29 @@ export function ConversationHistory({
                     No conversations yet — say hi and one will appear here.
                 </p>
             )}
-            {rows.map((r) => (
+            {rows.map((r) => r.id === askingId ? (
+                <div key={r.id} role="group" aria-label="Delete this conversation?" className="flex items-center gap-2 rounded-lg border border-red-500/40 px-2.5 py-2">
+                    <span className="min-w-0 flex-1 text-xs text-foreground">Delete this conversation?</span>
+                    <button
+                        type="button"
+                        onClick={() => void remove(r.id)}
+                        className="rounded-md bg-red-600 px-2 py-1 text-xs font-medium text-white transition-colors hover:bg-red-700"
+                    >
+                        Delete
+                    </button>
+                    <button
+                        type="button"
+                        autoFocus
+                        onClick={() => setAskingId(null)}
+                        className="rounded-md border border-border px-2 py-1 text-xs font-medium text-foreground transition-colors hover:bg-muted"
+                    >
+                        Keep
+                    </button>
+                </div>
+            ) : (
                 <div
                     key={r.id}
-                    className={`group flex items-center gap-2 rounded-lg border px-2.5 py-2 transition-colors ${
+                    className={`flex items-center gap-2 rounded-lg border px-2.5 py-2 transition-colors ${
                         r.id === activeId
                             ? "border-cyan-500/40 bg-cyan-500/10"
                             : "border-border hover:bg-muted"
@@ -167,11 +189,11 @@ export function ConversationHistory({
                     </button>
                     <button
                         type="button"
-                        onClick={() => void remove(r.id)}
+                        onClick={() => setAskingId(r.id)}
                         disabled={busyId === r.id}
                         aria-label="Delete conversation"
                         title="Delete conversation"
-                        className="rounded-md p-1.5 -m-0.5 text-muted-foreground opacity-0 transition-opacity hover:bg-muted hover:text-red-500 group-hover:opacity-100"
+                        className="rounded-md p-1.5 -m-0.5 text-muted-foreground transition-colors hover:bg-muted hover:text-red-500"
                     >
                         <Trash2 className="h-3.5 w-3.5" />
                     </button>

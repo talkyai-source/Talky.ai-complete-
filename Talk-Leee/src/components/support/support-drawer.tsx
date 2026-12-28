@@ -82,7 +82,8 @@ export function SupportDrawer({ config, identity, pageContext }: { config: Suppo
     const writing = state.pending !== null && state.phase !== "failed";
     const typing = writing && (state.pending?.kind === "start" || state.pending?.kind === "message" || state.pending?.kind === "feedback" || state.pending?.kind === "escalate");
     const ended = state.phase === "submitted";
-    const canAskPerson = !ended && state.phase !== "submitting" && state.phase !== "drafting_ticket" && !writing && state.conversationId !== null;
+    // After a failure the message itself offers Retry and a ticket; the header link would do nothing.
+    const canAskPerson = !ended && state.phase !== "failed" && state.phase !== "submitting" && state.phase !== "drafting_ticket" && !writing && state.conversationId !== null;
     const failedWrite = state.phase === "failed" ? state.pending?.kind : undefined;
 
     let body: React.ReactNode;
@@ -145,7 +146,7 @@ export function SupportDrawer({ config, identity, pageContext }: { config: Suppo
                     onSubmit={chat.submitTicket}
                     onAppend={chat.appendToExisting}
                     busy={state.phase !== "drafting_ticket"}
-                    error={null}
+                    error={state.phase === "drafting_ticket" ? state.error : null}
                 />
             </div>
         );

@@ -168,3 +168,32 @@ test("call review opens as a pop-up and saves a thumbs-up through the review API
     cleanup();
     qc.clear();
 });
+
+test("closing the post-call form keeps what was typed", async () => {
+    const saved: CallHistoryFormData[] = [];
+    function Harness({ start }: { start: CallHistoryFormData }) {
+        const [value, setValue] = useState<CallHistoryFormData>(start);
+        return <CallHistoryFormButton value={value} onChange={(next) => { saved.push(next); setValue(next); }} callLabel="+15550001111" showLabel />;
+    }
+    const user = userEvent.setup({ document });
+    const contact = () => screen.getByLabelText(/contact or decision maker/i) as HTMLInputElement;
+
+    const first = render(<Harness start={{ ...EMPTY_CALL_HISTORY_FORM }} />);
+    await user.click(screen.getByRole("button", { name: /open form for/i }));
+    await user.type(contact(), "Ava");
+    await user.click(screen.getByRole("button", { name: "Close" }));
+    assert.deepEqual(saved, [{ ...EMPTY_CALL_HISTORY_FORM, contact: "Ava" }], "an unfinished form is saved as unfinished");
+    await user.click(screen.getByRole("button", { name: /open form for/i }));
+    assert.equal(contact().value, "Ava");
+    first.unmount();
+
+    // A completed form stays complete; the unfinished edit is still there on reopening.
+    saved.length = 0;
+    render(<Harness start={{ contact: "Ava", interest: "Pricing", nextStep: "Call back", completed: true }} />);
+    await user.click(screen.getByRole("button", { name: /completed form for/i }));
+    await user.type(contact(), " Reed");
+    await user.click(screen.getByRole("button", { name: "Close" }));
+    assert.deepEqual(saved, []);
+    await user.click(screen.getByRole("button", { name: /completed form for/i }));
+    assert.equal(contact().value, "Ava Reed");
+});

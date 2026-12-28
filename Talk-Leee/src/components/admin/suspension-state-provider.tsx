@@ -262,7 +262,7 @@ export function SuspensionBanner({ className }: { className?: string }) {
                 <div
                     className={cn(
                         "mt-0.5 flex h-9 w-9 items-center justify-center rounded-full border shrink-0",
-                        flagged ? "border-red-500/30 bg-red-500/20 text-red-100" : "border-amber-500/30 bg-amber-500/20 text-amber-100"
+                        flagged ? "border-red-500/30 bg-red-500/20 text-red-700 dark:text-red-100" : "border-amber-500/30 bg-amber-500/20 text-amber-800 dark:text-amber-100"
                     )}
                 >
                     {loading && !flagged ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : flagged ? <ShieldAlert className="h-4 w-4" aria-hidden /> : <AlertTriangle className="h-4 w-4" aria-hidden />}

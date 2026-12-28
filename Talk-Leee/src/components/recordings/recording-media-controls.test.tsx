@@ -113,7 +113,7 @@ test("delete retries retain one key and lock the audited reason", async () => {
     renderControls({ onDeleted: () => { deleted += 1; } });
     await user.click(screen.getByRole("button", { name: "Delete recording" }));
     const dialog = screen.getByRole("dialog");
-    const reason = within(dialog).getByLabelText("Reason (required)");
+    const reason = within(dialog).getByLabelText("Reason (required, at least 8 characters)");
     await user.type(reason, "Customer requested permanent erasure");
     await user.click(within(dialog).getByRole("button", { name: "Delete recording" }));
 
@@ -146,7 +146,7 @@ test("legal hold keeps the row and disables further deletion", async () => {
     renderControls({ onDeleted: () => { deleted += 1; } });
     await user.click(screen.getByRole("button", { name: "Delete recording" }));
     const dialog = screen.getByRole("dialog");
-    await user.type(within(dialog).getByLabelText("Reason (required)"), "Customer requested erasure");
+    await user.type(within(dialog).getByLabelText("Reason (required, at least 8 characters)"), "Customer requested erasure");
     await user.click(within(dialog).getByRole("button", { name: "Delete recording" }));
 
     await waitFor(() => {

@@ -153,6 +153,7 @@ export function CallHistoryFormButton({
 }) {
     const [open, setOpen] = useState(false);
     const [draft, setDraft] = useState<CallHistoryFormData>(value);
+    const [unsaved, setUnsaved] = useState(false);
     const [justCompleted, setJustCompleted] = useState(false);
     const formId = useId();
     const contactId = useId();
@@ -161,13 +162,19 @@ export function CallHistoryFormButton({
 
     const setOpenState = (next: boolean) => {
         if (next) {
-            setDraft(value);
+            if (!unsaved) setDraft(value);
             setJustCompleted(false);
+        } else if (unsaved && !value.completed) {
+            // An unfinished form is kept as unfinished. Edits to a completed one stay
+            // here until it is completed again, so closing never undoes "complete".
+            onChange(draft);
+            setUnsaved(false);
         }
         setOpen(next);
     };
 
     const updateDraft = (patch: Partial<CallHistoryFormData>) => {
+        setUnsaved(true);
         setJustCompleted(false);
         setDraft((current) => ({ ...current, ...patch, completed: false }));
     };
@@ -177,6 +184,7 @@ export function CallHistoryFormButton({
         if (!isCallHistoryFormComplete(draft)) return;
         const completed = { ...draft, completed: true };
         setDraft(completed);
+        setUnsaved(false);
         onChange(completed);
         setJustCompleted(true);
     };

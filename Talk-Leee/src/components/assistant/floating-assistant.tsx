@@ -114,6 +114,8 @@ export function FloatingAssistant() {
     const [voiceMode, setVoiceMode] = useState(false);
     const [status, setStatus] = useState<WsStatus>("idle");
     const [typing, setTyping] = useState(false);
+    // An answer was asked for and has not fully arrived on this socket.
+    const answeringRef = useRef(false);
     const [messages, setMessages] = useState<ChatMessage[]>([greetingMessage()]);
     // Conversation-thread management (proper per-conversation history):
     // showHistory swaps the body for the conversation list; conversationEpoch
@@ -211,6 +213,7 @@ export function FloatingAssistant() {
     // conversation_id, and the backend opens a new conversation row on
     // first persist.
     const startNewConversation = useCallback(() => {
+        answeringRef.current = false;
         setConversationIdEverywhere(null);
         setMessages([greetingMessage()]);
         setShowHistory(false);
@@ -221,6 +224,7 @@ export function FloatingAssistant() {
     // Resume a stored thread: rehydrate the transcript locally and re-bind
     // the socket so the backend loads the same history for the model.
     const openConversation = useCallback((id: string, stored: StoredMessage[]) => {
+        answeringRef.current = false;
         setConversationIdEverywhere(id);
         const mapped: ChatMessage[] = stored
             .filter(
@@ -411,8 +415,21 @@ export function FloatingAssistant() {
             switch (payload.type) {
                 case "connected":
                     // A fresh connection has no turn in flight; a reply that was
-                    // streaming on a previous socket is never coming.
+                    // streaming on a previous socket is never coming here. The
+                    // server finishes it and saves it, so say where it will be.
                     setTyping(false);
+                    if (answeringRef.current) {
+                        answeringRef.current = false;
+                        setMessages((prev) => [
+                            ...prev,
+                            {
+                                id: uid(),
+                                role: "system",
+                                content: "The chat was closed while I was still answering. The finished answer is kept in Conversation history (the clock button above).",
+                                ts: Date.now(),
+                            },
+                        ]);
+                    }
                     if (payload.conversation_id && payload.conversation_id !== "new") {
                         setConversationIdEverywhere(payload.conversation_id);
                     }
@@ -425,11 +442,13 @@ export function FloatingAssistant() {
                     }
                     break;
                 case "assistant_typing":
+                    answeringRef.current = Boolean(payload.content);
                     setTyping(Boolean(payload.content));
                     break;
                 // --- streaming (token-by-token) ---
                 case "assistant_message_start": {
                     const startId = typeof payload.id === "string" ? payload.id : uid();
+                    answeringRef.current = true;
                     setTyping(false);
                     setMessages((prev) => [
                         ...prev,
@@ -450,6 +469,7 @@ export function FloatingAssistant() {
                 }
                 case "assistant_message_end": {
                     const endId = typeof payload.id === "string" ? payload.id : null;
+                    answeringRef.current = false;
                     setTyping(false);
                     if (endId && typeof payload.content === "string") {
                         const finalText = payload.content;
@@ -460,6 +480,7 @@ export function FloatingAssistant() {
                     break;
                 }
                 case "assistant_message":
+                    answeringRef.current = false;
                     setTyping(false);
                     setMessages((prev) => [
                         ...prev,
@@ -474,6 +495,7 @@ export function FloatingAssistant() {
                 // --- edit proposal (diff accept/reject) ---
                 case "edit_proposal": {
                     const pid = typeof payload.proposal_id === "string" ? payload.proposal_id : uid();
+                    answeringRef.current = false;
                     setTyping(false);
                     setMessages((prev) => [
                         ...prev,
@@ -655,6 +677,7 @@ export function FloatingAssistant() {
         setTyping(true);
         try {
             ws.send(JSON.stringify({ type: "user_message", content: trimmed }));
+            answeringRef.current = true;
         } catch {
             setTyping(false);
             setMessages((prev) => [

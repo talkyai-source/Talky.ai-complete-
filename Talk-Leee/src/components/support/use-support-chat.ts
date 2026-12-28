@@ -37,6 +37,12 @@ function outcomeUnknown(error: unknown): boolean {
     return code === "network_error" || code === "timeout" || code === "aborted" || code === null;
 }
 
+/** The server read the ticket and saved nothing. A conflict, a timeout or a rate limit does not say that. */
+function ticketRefused(error: unknown): boolean {
+    const status = supportErrorStatus(error);
+    return status !== undefined && status >= 400 && status < 500 && ![408, 409, 425, 429].includes(status);
+}
+
 export function useSupportChat(input: { config: SupportConfig | null; identity: SupportIdentity | null; pageContext: () => PageContext }) {
     const state = useSupportDrawerState();
     const queryClient = useQueryClient();
@@ -141,6 +147,7 @@ export function useSupportChat(input: { config: SupportConfig | null; identity: 
                 }
             } catch (error) {
                 if (write.kind === "message" || write.kind === "feedback" || write.kind === "escalate") await reconcile(error);
+                else if (ticketRefused(error)) supportChatStore.dispatch({ type: "refused", message: describeSupportError(error) });
                 else fail(error);
             }
         }

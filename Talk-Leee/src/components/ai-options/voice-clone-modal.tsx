@@ -60,7 +60,8 @@ export function VoiceCloneModal({
             chunksRef.current = [];
             rec.ondataavailable = (e) => { if (e.data.size > 0) chunksRef.current.push(e.data); };
             rec.onstop = () => {
-                const blob = new Blob(chunksRef.current, { type: "audio/webm" });
+                // Safari records audio/mp4, not webm: keep the type the browser really used.
+                const blob = new Blob(chunksRef.current, { type: rec.mimeType || "audio/webm" });
                 if (sample) URL.revokeObjectURL(sample.url);
                 setSample({ blob, url: URL.createObjectURL(blob), label: "Recorded sample" });
                 stream.getTracks().forEach((t) => t.stop());
@@ -116,7 +117,8 @@ export function VoiceCloneModal({
     return (
         <Modal
             open={open}
-            onOpenChange={(o) => { if (!o) { reset(); onClose(); } }}
+            // Escape and the backdrop wait for the answer, as Cancel does: a second clone would use another voice slot.
+            onOpenChange={(o) => { if (!o && !submitting) { reset(); onClose(); } }}
             title="Clone a voice"
             description="Add a short sample, name it, and we'll create a custom voice you can use in any campaign."
             size="lg"

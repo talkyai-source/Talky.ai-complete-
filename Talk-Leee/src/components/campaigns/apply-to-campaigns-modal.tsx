@@ -9,7 +9,7 @@
  * Unselected campaigns keep their own engine.
  */
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { CheckSquare, Loader2, Square } from "lucide-react";
 
 import { Modal } from "@/components/ui/modal";
@@ -32,6 +32,8 @@ export function ApplyToCampaignsModal({
     const [applying, setApplying] = useState(false);
     const [error, setError] = useState<string | null>(null);
     const [doneCount, setDoneCount] = useState<number | null>(null);
+    // Closes the finished question by itself; dropped when it is closed sooner, so it never closes the next one.
+    const closeTimer = useRef<number | undefined>(undefined);
 
     useEffect(() => {
         if (!open) return;
@@ -39,12 +41,12 @@ export function ApplyToCampaignsModal({
         // Reset transient state each time the modal opens, then kick off the
         // async campaign fetch below — not derivable during render.
         // eslint-disable-next-line react-hooks/set-state-in-effect -- reset-on-open before an async fetch, not derived render state
-        setLoading(true); setError(null); setDoneCount(null); setSelected(new Set());
+        setLoading(true); setError(null); setDoneCount(null); setSelected(new Set()); setApplying(false);
         dashboardApi.listCampaigns()
             .then((r) => { if (!cancelled) setCampaigns(outboundCampaignsOnly(r.campaigns)); })
             .catch((e) => { if (!cancelled) setError(e instanceof Error ? e.message : "Failed to load campaigns"); })
             .finally(() => { if (!cancelled) setLoading(false); });
-        return () => { cancelled = true; };
+        return () => { cancelled = true; window.clearTimeout(closeTimer.current); };
     }, [open]);
 
     const allSelected = campaigns.length > 0 && selected.size === campaigns.length;
@@ -56,7 +58,7 @@ export function ApplyToCampaignsModal({
         setSelected(allSelected ? new Set() : new Set(campaigns.map((c) => c.id)));
 
     const currentOf = (c: Campaign) =>
-        (c.tts_provider || "global").toString();
+        (c.tts_provider || "account default").toString();
 
     const apply = async () => {
         setApplying(true); setError(null);
@@ -67,7 +69,8 @@ export function ApplyToCampaignsModal({
                 campaign_ids: [...selected],
             });
             setDoneCount(res.count);
-            setTimeout(onClose, 1200);
+            setApplying(false);
+            closeTimer.current = window.setTimeout(onClose, 1200);
         } catch (e) {
             setError(e instanceof Error ? e.message : "Failed to apply to campaigns");
             setApplying(false);
@@ -94,7 +97,8 @@ export function ApplyToCampaignsModal({
     return (
         <Modal
             open={open}
-            onOpenChange={(o) => { if (!o) onClose(); }}
+            // Escape and the backdrop wait for the answer, as Skip does.
+            onOpenChange={(o) => { if (!o && !applying) onClose(); }}
             title="Apply this voice to campaigns?"
             description={`Use ${label} (${provider}) for the campaigns you pick. Provider + voice are per-campaign, so anything you don't select keeps its own voice.`}
             size="md"

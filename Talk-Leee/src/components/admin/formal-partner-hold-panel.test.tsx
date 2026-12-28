@@ -502,3 +502,11 @@ test("successful partner status and unavailable enforcement remain separate obse
     assert.match(text(),/Account state at that read: active/);
     assert.doesNotMatch(text(),/Access at observation:|Current access:|confirmed · observed|Current account status could not be verified/);
 });
+test("a change refused after the panel was closed does not lock the panel when it is opened again",async()=>{
+    const pending=deferred<Response>();respond=request=>request.method==="POST"?pending.promise:route(request);
+    await draw();await draft();submit();click("Close");
+    await act(async()=>pending.resolve(json({detail:"reason category is not known"},422)));
+    view.rerender(panel());await loaded();
+    assert.doesNotMatch(text(),/request outcome is unverified/);
+    assert.equal((screen.getByRole("button",{name:"Create formal hold"}) as HTMLButtonElement).disabled,false);
+});

@@ -208,7 +208,8 @@ export function SmartCsvImport({
     return (
         <Modal
             open={open}
-            onOpenChange={(o) => { if (!o) { reset(); permission.reset(); onClose(); } }}
+            // Escape and the backdrop wait for the answer, as Cancel does, so the result is always seen.
+            onOpenChange={(o) => { if (!o && !importing) { reset(); permission.reset(); onClose(); } }}
             title="Import contacts"
             description="Upload a CSV or paste a list of numbers. We check every phone number, flag the bad ones, and dedupe before importing."
             size="xl"

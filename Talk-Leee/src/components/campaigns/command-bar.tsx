@@ -4,9 +4,11 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Modal } from "@/components/ui/modal";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import type { Campaign } from "@/lib/dashboard-api";
 import type { CampaignActions } from "@/lib/permissions";
 import { parseCommandInput, CommandResultCategory } from "@/lib/campaign-performance";
+import { campaignStatusLabel } from "@/lib/campaign-status";
 import { useRouter } from "next/navigation";
 import { cn } from "@/lib/utils";
 import { CampaignReadinessNotice, useCampaignReadiness } from "@/components/campaigns/campaign-readiness";
@@ -54,6 +56,8 @@ export function CommandBar({
     const [open, setOpen] = useState(false);
     const [value, setValue] = useState("");
     const [activeIndex, setActiveIndex] = useState(0);
+    // The running campaigns "Pause all" asked about; null while nothing is asked.
+    const [pausing, setPausing] = useState<Campaign[] | null>(null);
     const inputRef = useRef<HTMLInputElement | null>(null);
     const runningAction = useRef(false);
 
@@ -91,15 +95,15 @@ export function CommandBar({
         const q = parsed.query.trim();
         const base: Result[] = [
             { id: "nav-analytics", category: "Reports", title: "Analytics Dashboard", href: "/analytics" },
-            { id: "nav-settings", category: "Settings", title: "Settings", href: "/ai-options" },
-            { id: "nav-help", category: "Help Docs", title: "Getting Started", href: "/" },
+            { id: "nav-settings", category: "Settings", title: "Settings", href: "/settings" },
+            { id: "nav-help", category: "Help Docs", title: "Getting Started", href: "/docs/getting-started" },
         ];
 
         const campaignResults: Result[] = campaigns.map((c) => ({
             id: `camp-${c.id}`,
             category: "Campaigns",
             title: c.name,
-            subtitle: c.id,
+            subtitle: campaignStatusLabel(c.status),
             href: `/campaigns/${c.id}`,
         }));
 
@@ -114,6 +118,7 @@ export function CommandBar({
         }
 
         if (parsed.prefix === "/") {
+            const running = campaigns.filter((c) => (c.status || "").toLowerCase() === "running");
             const actions: Result[] = [
                 {
                     id: "action-export",
@@ -134,10 +139,11 @@ export function CommandBar({
                     id: "action-pause-active",
                     category: "Campaigns",
                     title: "Pause all active campaigns",
+                    subtitle: running.length === 0 ? "No campaign is running" : undefined,
+                    disabled: running.length === 0,
                     hidden: !allowed.update,
-                    action: async () => {
-                        await onPause(campaigns.filter((c) => (c.status || "").toLowerCase() === "running"));
-                    },
+                    // Pausing hangs up live calls, and Enter alone gets here: ask first.
+                    action: () => setPausing(running),
                 },
                 {
                     id: "action-resume-paused",
@@ -177,7 +183,7 @@ export function CommandBar({
             .map((x) => x.r);
 
         return scored;
-    }, [allowed.create, allowed.update, campaigns, onExport, onPause, onResume, parsed.prefix, parsed.query, router, resumeReadiness.ready, resumeReadiness.reason]);
+    }, [allowed.create, allowed.update, campaigns, onExport, onResume, parsed.prefix, parsed.query, router, resumeReadiness.ready, resumeReadiness.reason]);
 
     const runResult = async (r: Result) => {
         if (r.disabled || runningAction.current) return;
@@ -239,6 +245,7 @@ export function CommandBar({
                     setValue("");
                     setActiveIndex(0);
                 }}
+                showClose
                 title="Command Bar"
                 description="Search campaigns, navigate, and run actions."
                 size="lg"
@@ -288,6 +295,16 @@ export function CommandBar({
                     </div>
                 </div>
             </Modal>
+            <ConfirmDialog
+                open={pausing !== null}
+                onOpenChange={(next) => { if (!next) setPausing(null); }}
+                title="Pause all active campaigns?"
+                description=""
+                warningText={`This pauses ${pausing?.length ?? 0} running ${pausing?.length === 1 ? "campaign" : "campaigns"} now and ends ${pausing?.length === 1 ? "its" : "their"} live calls.`}
+                confirmLabel="Pause campaigns"
+                pendingLabel="Pausing…"
+                onConfirm={() => onPause(pausing ?? [])}
+            />
         </>
     );
 }

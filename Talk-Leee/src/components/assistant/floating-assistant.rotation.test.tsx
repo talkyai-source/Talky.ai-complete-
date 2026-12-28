@@ -110,3 +110,38 @@ test("a reconnect after a rotation authenticates with the latest token, and a fr
     await act(async () => { next.serverSays({ type: "connected", conversation_id: "new" }); });
     assert.ok(screen.queryByText(/Assistant is thinking/) === null, "the previous turn's typing indicator must not outlive its socket");
 });
+
+const savedNotice = () => screen.queryByText(/still answering/) !== null;
+async function closeAndReopen() {
+    fireEvent.click(screen.getByRole("button", { name: "Close assistant" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Open AI assistant" }));
+    await waitFor(() => assert.equal(FakeSocket.all.length, 2));
+    const next = FakeSocket.all[1];
+    await act(async () => { next.serverOpen(); next.serverSays({ type: "connected", conversation_id: "new" }); });
+}
+
+test("closing the assistant while it answers says, on reopening, where the answer will be", async () => {
+    tickets = ["ticket-1", "ticket-2"];
+    const socket = await openAssistant();
+    await act(async () => {
+        socket.serverSays({ type: "assistant_message_start", id: "m-1" });
+        socket.serverSays({ type: "assistant_token", id: "m-1", delta: "You have" });
+    });
+    await closeAndReopen();
+    assert.equal(savedNotice(), true);
+    assert.match(screen.getByText(/still answering/).textContent ?? "", /history/i);
+});
+
+test("closing the assistant after a finished answer adds no such line", async () => {
+    tickets = ["ticket-1", "ticket-2"];
+    const socket = await openAssistant();
+    await act(async () => {
+        socket.serverSays({ type: "assistant_typing", content: true });
+        socket.serverSays({ type: "assistant_message_start", id: "m-1" });
+        socket.serverSays({ type: "assistant_message_end", id: "m-1", content: "You have two campaigns." });
+        socket.serverSays({ type: "assistant_typing", content: false });
+    });
+    await closeAndReopen();
+    assert.equal(screen.queryByText("You have two campaigns.") !== null, true);
+    assert.equal(savedNotice(), false);
+});

@@ -213,8 +213,8 @@ export function SalesforceSettingsView({
                 {isLoading && !data ? <div className="h-4 w-1/2 animate-pulse rounded bg-foreground/10" /> : null}
 
                 {data && !data.server_configured ? (
-                    <div className="rounded-2xl border border-amber-500/30 bg-amber-500/10 p-4 text-sm text-amber-100">
-                        This server has no Salesforce Connected App configured (SALESFORCE_CLIENT_ID / SALESFORCE_CLIENT_SECRET). Connecting is disabled until an operator adds them.
+                    <div className="rounded-2xl border border-amber-500/30 bg-amber-500/10 p-4 text-sm text-amber-800 dark:text-amber-100">
+                        Salesforce is not available on this Talk-Lee service yet, so it cannot be connected. Contact support if you need it.
                     </div>
                 ) : null}
 

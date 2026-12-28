@@ -77,9 +77,11 @@ test("disconnected Salesforce shows guidance instead of settings", () => {
     assert.equal(screen.queryByTestId("salesforce-save"), null);
 });
 
-test("server without a Connected App explains what an operator must add", () => {
+test("a service without Salesforce says so in the customer's words, without server setting names", () => {
     renderView({ data: connectedData({ connected: false, status: "disconnected", server_configured: false }) });
-    assert.match(screen.getByTestId("salesforce-settings").textContent ?? "", /SALESFORCE_CLIENT_ID/);
+    const text = screen.getByTestId("salesforce-settings").textContent ?? "";
+    assert.match(text, /Salesforce is not available on this Talk-Lee service yet/);
+    assert.doesNotMatch(text, /SALESFORCE_CLIENT|operator/);
 });
 
 test("connected view shows masked webhook URLs and a Reveal button", () => {

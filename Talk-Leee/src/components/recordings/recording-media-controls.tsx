@@ -381,7 +381,7 @@ export function RecordingMediaControls({
                 showReasonInput
                 reasonValue={deleteReason}
                 onReasonChange={setDeleteReason}
-                reasonLabel="Reason (required)"
+                reasonLabel="Reason (required, at least 8 characters)"
                 reasonPlaceholder="Why must this recording be deleted?"
                 reasonMaxLength={1000}
                 reasonDisabled={deleteAttempted}
