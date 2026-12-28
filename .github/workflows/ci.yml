@@ -186,10 +186,6 @@ jobs:
         # runtime-invalid constructs; broaden it only as that debt is retired.
         run: ruff check app/ --select F --extend-ignore F401,F841
 
-      - name: Dependency vulnerability audit (pip-audit)
-        # Fails the build on every known vulnerability in production deps.
-        run: pip-audit -r requirements.lock --no-deps --disable-pip
-
       - name: SAST scan (bandit)
         # The repository has a reviewed medium-severity legacy backlog. Keep
         # HIGH findings blocking now; ratchet medium findings into the gate as
@@ -571,6 +567,13 @@ jobs:
           path: backend/test-artifacts/schema-parity/
           if-no-files-found: warn
 
+      - name: Dependency vulnerability audit (pip-audit)
+        # Fails the build on every known vulnerability in production deps.
+        # Runs last (and even after a failed check) so a notice published
+        # overnight cannot skip the tests.
+        if: ${{ !cancelled() }}
+        run: pip-audit -r requirements.lock --no-deps --disable-pip
+
   # ──────────────────────────────────────────────────────────────────
   # License recovery: two buyers through three database restores
   # ──────────────────────────────────────────────────────────────────
@@ -728,8 +731,9 @@ jobs:
           PY
 
       - name: AppSumo activation, limits, refunds and staff search
-        # Three copies of the migrated database, which is still empty. The two
-        # full buyer rehearsals each need one without any account in it.
+        # Four copies of the migrated database, which is still empty. The two
+        # full buyer rehearsals and the check of every function each need one
+        # without any account in it.
         run: |
           JWT_SECRET="$(python -c 'import secrets; print(secrets.token_hex(48))')"
           export JWT_SECRET
@@ -744,6 +748,7 @@ jobs:
           }
           rehearse buyer tests/integration/test_appsumo_buyer.py
           rehearse reviewer tests/integration/test_appsumo_reviewer.py
+          rehearse functions tests/integration/test_every_function_answers.py
           rehearse rules \
             tests/integration/test_appsumo_pg.py \
             tests/integration/test_appsumo_codes.py \
@@ -759,7 +764,7 @@ jobs:
           python - <<'PY'
           import os
           import xml.etree.ElementTree as ET
-          for name in ("buyer", "reviewer", "rules"):
+          for name in ("buyer", "reviewer", "functions", "rules"):
               report = ET.parse(os.path.join(os.environ["RUNNER_TEMP"], f"appsumo-{name}.xml")).getroot()
               assert report.findall(".//testcase"), f"No {name} test ran"
               assert not report.findall(".//skipped"), f"A {name} test was skipped. A skip is not a pass"
@@ -853,9 +858,6 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      - name: Dependency vulnerability audit
-        run: npm audit --audit-level=high
-
       - name: Lint
         run: npm run lint
 
@@ -864,6 +866,12 @@ jobs:
 
       - name: Build
         run: npm run build
+
+      - name: Dependency vulnerability audit
+        # Runs last (and even after a failed check) so it cannot skip lint,
+        # tests and build.
+        if: ${{ !cancelled() }}
+        run: npm audit --audit-level=high
 
   # Telephony ingress: fail-closed routing and rollback assertions.
   telephony-static:
