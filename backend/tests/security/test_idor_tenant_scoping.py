@@ -29,7 +29,7 @@ carry, so a passing test means the real SQL threads the tenant correctly.
 from __future__ import annotations
 
 from contextlib import asynccontextmanager
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from unittest.mock import AsyncMock, MagicMock, patch
 from uuid import UUID, uuid4
 
@@ -71,7 +71,7 @@ class FakePool:
 # ===========================================================================
 
 def _secret_row(secret_id, tenant_id):
-    now = datetime.utcnow()
+    now = datetime.now(timezone.utc)  # TIMESTAMPTZ columns come back with a time zone
     return {
         "secret_id": secret_id,
         "tenant_id": tenant_id,

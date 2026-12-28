@@ -429,6 +429,8 @@ async def _campaign_and_calls(shop, client, other, account):
     excess = await _post(client, "campaigns/", {**draft, "name": "Refused"}, 409)
     assert excess.json()["error"]["code"] == "deal_campaigns"
     assert "campaign slots" in excess.json()["error"]["message"] and "no-store" in excess.headers["Cache-Control"]
+    copied = await _post(client, "campaigns/" + created["id"] + "/duplicate", None, 409)
+    assert copied.json()["error"]["code"] == "deal_campaigns"
     assert await shop.conn.fetchval("SELECT count(*) FROM campaigns WHERE tenant_id=$1", account.tenant) == 2
     agent_key = UUID(created["id"])
     lead_id = await _campaign_contacts(shop, client, other, account, agent_key)

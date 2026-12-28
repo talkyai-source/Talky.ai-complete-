@@ -17,6 +17,7 @@ Day 4 RBAC Additions:
 - Tenant membership validation
 - Cross-tenant access logging
 """
+import hashlib
 import logging
 import os
 from typing import Literal, Optional, Set
@@ -703,6 +704,8 @@ async def get_secrets_manager(
             if settings.environment.lower() != "production" and settings.effective_jwt_secret
             else None
         )
+        if master_key and len(master_key) not in (16, 24, 32):
+            master_key = hashlib.sha256(master_key).digest()  # AES accepts only these lengths
         _secrets_manager_service = SecretsManager(db_pool, master_key=master_key)
     return _secrets_manager_service
 

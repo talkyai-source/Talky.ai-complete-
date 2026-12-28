@@ -401,7 +401,7 @@ class EmergencyAccess:
         denier_uuid = UUID(denied_by) if isinstance(denied_by, str) else denied_by
 
         async with self.db_pool.acquire() as conn:
-            await conn.execute(
+            changed = await conn.execute(
                 """
                 UPDATE emergency_access_requests
                 SET status = $1, reviewed_by = $2, reviewed_at = $3, review_notes = $4
@@ -411,7 +411,7 @@ class EmergencyAccess:
                 reason, request_uuid
             )
 
-        return {"request_id": request_uuid, "denied": True}
+        return {"request_id": request_uuid, "denied": changed != "UPDATE 0"}
 
     async def create_session(
         self,
@@ -531,7 +531,7 @@ class EmergencyAccess:
         terminator_uuid = UUID(terminated_by) if isinstance(terminated_by, str) else terminated_by
 
         async with self.db_pool.acquire() as conn:
-            await conn.execute(
+            changed = await conn.execute(
                 """
                 UPDATE emergency_access_requests
                 SET session_terminated_at = $1, actions_taken = actions_taken || $2::jsonb
@@ -547,7 +547,7 @@ class EmergencyAccess:
                 request_uuid
             )
 
-        return True
+        return changed != "UPDATE 0"
 
     async def log_action(
         self,
@@ -587,7 +587,7 @@ class EmergencyAccess:
         reviewer_uuid = UUID(reviewed_by) if isinstance(reviewed_by, str) else reviewed_by
 
         async with self.db_pool.acquire() as conn:
-            await conn.execute(
+            changed = await conn.execute(
                 """
                 UPDATE emergency_access_requests
                 SET reviewed_at = $1, reviewed_by = $2, review_notes = $3
@@ -596,7 +596,7 @@ class EmergencyAccess:
                 datetime.now(timezone.utc), reviewer_uuid, notes, request_uuid
             )
 
-        return True
+        return changed != "UPDATE 0"
 
     async def get_pending_requests(
         self,

@@ -50,7 +50,7 @@
       "reason": "Existing unresolved debt; tenant-scoping review required."
     },
     {
-      "id": "a9ea4ffdd9295d4b3df1614e8b9f92ef855b283a7ebd628b58278bf2bde0a9a3",
+      "id": "9b971b237fc6374ad820860d1853b8a855e1014a859364977e099f5c10b864aa",
       "file": "app/api/v1/endpoints/security_events.py",
       "function": "get_open_alerts",
       "line": 446,
@@ -921,7 +921,7 @@
       "reason": "Existing unresolved debt; tenant-scoping review required."
     },
     {
-      "id": "11457fd275e0f8d4b113bef34e81fdf0da097ed80263a4d65c2ef12d5a6c3cb7",
+      "id": "b2b26ca51fd818f60e2d4c439e7bdb71b417a75e4b5e63c39af7d57f28e3fbe8",
       "file": "app/domain/services/secrets_manager.py",
       "function": "SecretsManager.list_secrets",
       "line": 960,
@@ -1738,7 +1738,7 @@
       "reason": "Existing unresolved debt; tenant-scoping review required."
     },
     {
-      "id": "5ca27732ffee3261033582034d851514b423e20e6ac1b34055c0c37e80932dae",
+      "id": "9bb11aa0d6764545a706dc9a29f9b5d3dc2abc9c07a55a6ae647f346c8c9970d",
       "file": "app/api/v1/endpoints/security_events.py",
       "function": "resolve_security_event",
       "line": 404,
@@ -2890,7 +2890,7 @@
       "reason": "Existing unresolved debt; tenant-scoping review required."
     },
     {
-      "id": "6cf0b733a7424a623f07037669b75177856a161b7b318581248136d14fa252cb",
+      "id": "b94a79fee549c7dfe3da3258e99ec5de553a20b1d5ec899c60ca1ffc501b51ef",
       "file": "app/api/v1/endpoints/security_events.py",
       "function": "update_security_event",
       "line": 357,
@@ -5247,7 +5247,7 @@
       "reason": "Existing unresolved debt; tenant-scoping review required."
     },
     {
-      "id": "8828cd3e41e3456fb19ae0a9a1e64dbe600a4009ae430039482e824c98f21fe7",
+      "id": "0e1c08b394ad16f20de4375eea16868cb45c988d8909719d7fc0492472fdd9e8",
       "file": "app/api/v1/endpoints/security_events.py",
       "function": "list_security_events",
       "line": 215,
@@ -7019,7 +7019,7 @@
       "reason": "Existing unresolved debt; tenant-scoping review required."
     },
     {
-      "id": "79f20a68a3cba638e3d5d8f50f5e42541b1a5ea3b6efa8d83b55e2ba0755a576",
+      "id": "83822bd1f1ba2edb06d99cd294bfb1849d12a36fa71b200cdd08f1c0af17da35",
       "file": "app/api/v1/endpoints/security_events.py",
       "function": "get_overdue_alerts",
       "line": 481,
@@ -8722,10 +8722,10 @@
       "category": "not_database_sql"
     },
     {
-      "id": "fdb11281720976e151f4b6537ea8cd65831fb461d0c22f8c4fc71ebb17ea4bad",
+      "id": "7906c736fe60d84f406de55591f4f756c71efe2ee69ae5aef96a4b3b5f2bfaa0",
       "file": "app/api/v1/endpoints/campaigns.py",
       "function": "start_campaign",
-      "line": 1338,
+      "line": 1341,
       "method": "_update_owned_outbound_campaign",
       "tables": [],
       "sql": "update campaign pacing",
@@ -8888,10 +8888,10 @@
       "category": "platform_admin"
     },
     {
-      "id": "27bf9bdcbca6944e8d7ccba3fcde9a52b5ef0686e41a1672796e898d3d6bec83",
+      "id": "301650af0d9e0e4840a9e36b09b22b20f308f3ce9788b2ec050a1709df7a8e2f",
       "file": "app/api/v1/endpoints/campaigns.py",
       "function": "create_campaign",
-      "line": 888,
+      "line": 889,
       "method": "_pinned_tts_provider",
       "tables": [],
       "sql": "create",
@@ -9056,7 +9056,7 @@
       "category": "reviewed_tenant_scoped"
     },
     {
-      "id": "a96dbf7a005cbf1e43ad6f6fc3dc60990abecabdb71c1ac4a698bcac0cc6a983",
+      "id": "995863c1be9bc06f473e337aa9f5fca748610b1e1492934194f2f61800e142ae",
       "file": "app/api/v1/endpoints/security_events.py",
       "function": "escalate_event",
       "line": 518,
@@ -9326,10 +9326,10 @@
       "category": "not_database_sql"
     },
     {
-      "id": "1dd1bbc486b4ee238d5f0755cf6b9fa749198d6b618cc0c6461c555f2e56cdc9",
+      "id": "404e12fc0b066997b8458b595493c6168dd1b7a7afe290de5c1667f9c8d9a4cb",
       "file": "app/api/v1/endpoints/call_limits.py",
       "function": "list_dnc_entries",
-      "line": 515,
+      "line": 556,
       "method": "fetch",
       "tables": [],
       "sql": "{branch} ORDER BY created_at DESC LIMIT ${Call(func=Name(id='len', ctx=Load()), args=[Name(id='params', ctx=Load())], keywords=[])}{Constant(value=1)}",
@@ -9456,10 +9456,10 @@
       "category": "platform_admin"
     },
     {
-      "id": "b9f108b82f8a0a6616b62c6b6ea69acc3111b54d4b555fa9aefc86f1395f81c1",
+      "id": "f92a97484ce85dabe806699f165984a24bb2635eefdcdb16afa97549a76fc325",
       "file": "app/api/v1/endpoints/campaigns.py",
       "function": "delete_campaign",
-      "line": 1714,
+      "line": 1717,
       "method": "_update_owned_outbound_campaign",
       "tables": [],
       "sql": "delete campaign",
@@ -9736,10 +9736,10 @@
       "category": "system_support_scheduler"
     },
     {
-      "id": "65571294322d00ae4c6c846e7281dd1e0739a4e77eab016e43d0cd4c61560525",
+      "id": "013dba2a415866f8a2f3fd39340e758f0c0b2aa92e0e9e6cb0f30c011529938f",
       "file": "app/api/v1/endpoints/campaigns.py",
       "function": "update_contact_in_campaign",
-      "line": 2474,
+      "line": 2477,
       "method": "_require_contact_write",
       "tables": [],
       "sql": "update",
@@ -9907,10 +9907,10 @@
       "category": "system_retention_discovery"
     },
     {
-      "id": "e997dda8d6645a4f118cda88db445f2b66a1f7d0a3640c67bf279810af83104e",
+      "id": "7a300eab7eaf753bdfe078b39ba202dbf175ea26760895314ab19b69a654e295",
       "file": "app/api/v1/endpoints/campaigns.py",
       "function": "update_campaign",
-      "line": 1165,
+      "line": 1168,
       "method": "_update_owned_outbound_campaign",
       "tables": [],
       "sql": "update campaign",
@@ -10005,10 +10005,10 @@
       "category": "not_database_sql"
     },
     {
-      "id": "d8168580d267cd58e8a8ef29c84b14daef14f322956cfa128d1203f1370e33eb",
+      "id": "5a5a527bc7c61d4c97cfbefb267da6b629872a03b48805e6a131223a04b5d650",
       "file": "app/api/v1/endpoints/campaigns.py",
       "function": "add_contact_to_campaign",
-      "line": 2308,
+      "line": 2311,
       "method": "_require_contact_write",
       "tables": [],
       "sql": "create",

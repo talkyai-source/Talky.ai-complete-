@@ -144,6 +144,8 @@ async def deny_emergency_request(
         denied_by=current_user["id"],
         reason=data.reason,
     )
+    if not result["denied"]:
+        raise HTTPException(status_code=404, detail="Request not found")
 
     await audit_logger.log(
         event_type=AuditEvent.EMERGENCY_ACCESS_APPROVED,  # Re-using for audit trail
@@ -209,11 +211,13 @@ async def terminate_emergency_session(
     audit_logger: AuditLogger = Depends(get_audit_logger),
 ):
     """Terminate an emergency session early"""
-    await emergency_access.terminate_session(
+    found = await emergency_access.terminate_session(
         request_id=request_id,
         terminated_by=current_user["id"],
         reason=reason,
     )
+    if not found:
+        raise HTTPException(status_code=404, detail="Request not found")
 
     await audit_logger.log(
         event_type=AuditEvent.EMERGENCY_ACCESS_USED,
@@ -310,11 +314,13 @@ async def complete_emergency_review(
     audit_logger: AuditLogger = Depends(get_audit_logger),
 ):
     """Complete post-incident review"""
-    await emergency_access.complete_review(
+    found = await emergency_access.complete_review(
         request_id=request_id,
         reviewed_by=current_user["id"],
         notes=data.notes,
     )
+    if not found:
+        raise HTTPException(status_code=404, detail="Request not found")
 
     await audit_logger.log(
         event_type=AuditEvent.EMERGENCY_ACCESS_USED,

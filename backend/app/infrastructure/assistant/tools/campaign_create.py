@@ -28,6 +28,7 @@ from datetime import datetime
 from typing import Any, Dict, List, Optional, Union
 
 from app.core.postgres_adapter import Client
+from app.domain.services.appsumo.messages import LIMIT_MESSAGES, limit_message
 from app.infrastructure.assistant.tools.campaign_direction import (
     is_outbound_campaign,
     outbound_campaign_refusal,
@@ -506,11 +507,12 @@ async def create_campaign(
             response = db_client.table("campaigns").insert(insert_payload).execute()
     except Exception as exc:
         logger.error("create_campaign: write failed: %s", exc, exc_info=True)
-        return {"error": "Could not create the campaign. Please try again."}
+        return {"error": limit_message(exc) or "Could not create the campaign. Please try again."}
 
     if getattr(response, "error", None):
         logger.error("create_campaign: write error: %s", response.error)
-        return {"error": "Could not create the campaign."}
+        # The plain client returns the database's reason as text: match it whole.
+        return {"error": LIMIT_MESSAGES.get(str(response.error).strip(), "Could not create the campaign.")}
     if not getattr(response, "data", None):
         logger.error(
             "create_campaign: write returned no rows for tenant=%s name=%s overwrite=%s",

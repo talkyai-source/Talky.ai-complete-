@@ -23,6 +23,7 @@ from app.core.error_handlers import safe_exception_message
 from typing import Any, Dict, List, Optional
 from uuid import UUID
 
+from asyncpg import ForeignKeyViolationError
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from pydantic import BaseModel, Field, field_validator, model_validator
 from app.api.v1.dependencies import (
@@ -419,29 +420,32 @@ async def update_partner_limits(
             *values,
         )
         if row is None:
-            row = await conn.fetchrow(
-                """
-                INSERT INTO partner_limits (
+            try:
+                row = await conn.fetchrow(
+                    """
+                    INSERT INTO partner_limits (
+                        partner_id,
+                        max_tenants,
+                        aggregate_calls_per_minute,
+                        aggregate_calls_per_hour,
+                        aggregate_calls_per_day,
+                        aggregate_concurrent_calls,
+                        revenue_share_percent,
+                        min_billing_amount,
+                        max_billing_amount,
+                        feature_whitelist,
+                        feature_blacklist,
+                        fraud_detection_sensitivity,
+                        is_active
+                    )
+                    VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, TRUE)
+                    RETURNING *
+                    """,
                     partner_id,
-                    max_tenants,
-                    aggregate_calls_per_minute,
-                    aggregate_calls_per_hour,
-                    aggregate_calls_per_day,
-                    aggregate_concurrent_calls,
-                    revenue_share_percent,
-                    min_billing_amount,
-                    max_billing_amount,
-                    feature_whitelist,
-                    feature_blacklist,
-                    fraud_detection_sensitivity,
-                    is_active
+                    *values,
                 )
-                VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, TRUE)
-                RETURNING *
-                """,
-                partner_id,
-                *values,
-            )
+            except ForeignKeyViolationError as exc:
+                raise HTTPException(status_code=404, detail="Partner not found") from exc
 
     return dict(row)
 

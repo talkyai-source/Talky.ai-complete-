@@ -45,6 +45,7 @@ from app.domain.services.phone_number_normalizer import (
 from app.domain.services.event_emitter import emit_event_via_pool
 from app.domain.services.audit_logger import AuditLogger
 from app.domain.services.telephony.call_authority import read_call_authority
+from app.domain.services.appsumo.messages import limit_code
 from app.services.campaign_duplication import CampaignDuplicationRefused, duplicate_campaign_snapshot
 from app.api.v1.dependencies import (
     get_db_client,
@@ -949,6 +950,8 @@ async def duplicate_campaign(
         raise
     except Exception as exc:
         logger.error("campaign duplication unavailable error_type=%s", type(exc).__name__)
+        if limit_code(exc):
+            raise HTTPException(500, "Campaign duplication failed") from exc  # rendered as the plan-limit 409
         raise HTTPException(503, "Campaign duplication could not be confirmed. Refresh the campaign list before retrying.") from exc
     return {"campaign": copied}
 

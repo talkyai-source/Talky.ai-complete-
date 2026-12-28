@@ -21,6 +21,18 @@ def limit_code(exc: BaseException) -> str | None:
     return None
 
 
+def limit_message(exc: BaseException | None) -> str | None:
+    """The explanation for a plan limit anywhere in a wrapped failure."""
+    for _ in range(6):
+        if exc is None:
+            break
+        code = limit_code(exc)
+        if code is not None:
+            return LIMIT_MESSAGES[code]
+        exc = exc.__cause__ or exc.__context__
+    return None
+
+
 MESSAGES = {
     **LIMIT_MESSAGES,
     "owner_required": "Sign in as a verified administrator of this workspace.",

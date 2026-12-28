@@ -4,7 +4,7 @@ Security Events API Endpoints
 Management of high-priority security alerts requiring action.
 """
 import asyncio
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from typing import Annotated, Literal, Optional
 from uuid import UUID
 
@@ -458,7 +458,7 @@ async def get_open_alerts(
     return {
         "critical_count": sum(1 for row in rows if row["severity"] == "CRITICAL"),
         "high_count": sum(1 for row in rows if row["severity"] == "HIGH"),
-        "overdue_count": sum(1 for row in rows if row["sla_deadline"] and row["sla_deadline"] < datetime.utcnow()),
+        "overdue_count": sum(1 for row in rows if row["sla_deadline"] and row["sla_deadline"] < datetime.now(timezone.utc)),
         "alerts": [_row_to_response(row).model_dump(mode="json") for row in rows],
     }
 
