@@ -23,6 +23,12 @@ import { SupportTicketPage } from './pages/SupportTicketPage';
 import { SupportArticlesPage } from './pages/SupportArticlesPage';
 import { NumberRequestsPage } from './pages/NumberRequestsPage';
 import { NumberRequestPage } from './pages/NumberRequestPage';
+import { DoNotCallPage } from './pages/DoNotCallPage';
+import { SafetyPage } from './pages/SafetyPage';
+import { EmergencyAccessPage } from './pages/EmergencyAccessPage';
+import { StoredKeysPage } from './pages/StoredKeysPage';
+import { DataRequestsPage } from './pages/DataRequestsPage';
+import { AuditLogPage } from './pages/AuditLogPage';
 import './index.css';
 
 const PLATFORM_ROLES = ['platform_admin', 'super_admin'];
@@ -188,6 +194,37 @@ function App() {
           <Route path="/number-requests/:tenantId/:requestId" element={
             <AdminRouteGuard allowedRoles={PLATFORM_ROLES}>
               <NumberRequestPage />
+            </AdminRouteGuard>
+          } />
+
+          <Route path="/do-not-call" element={
+            <AdminRouteGuard allowedRoles={PLATFORM_ROLES}>
+              <DoNotCallPage />
+            </AdminRouteGuard>
+          } />
+          <Route path="/safety" element={
+            <AdminRouteGuard allowedRoles={PLATFORM_ROLES}>
+              <SafetyPage />
+            </AdminRouteGuard>
+          } />
+          <Route path="/emergency-access" element={
+            <AdminRouteGuard allowedRoles={PLATFORM_ROLES}>
+              <EmergencyAccessPage />
+            </AdminRouteGuard>
+          } />
+          <Route path="/stored-keys" element={
+            <AdminRouteGuard allowedRoles={PLATFORM_ROLES}>
+              <StoredKeysPage />
+            </AdminRouteGuard>
+          } />
+          <Route path="/data-requests" element={
+            <AdminRouteGuard allowedRoles={PLATFORM_ROLES}>
+              <DataRequestsPage />
+            </AdminRouteGuard>
+          } />
+          <Route path="/audit-log" element={
+            <AdminRouteGuard allowedRoles={PLATFORM_ROLES}>
+              <AuditLogPage />
             </AdminRouteGuard>
           } />
 

@@ -15,6 +15,12 @@ export const ADMIN_ROUTES = [
     { id: 'plans', label: 'Plans', path: '/plans', platformOnly: true },
     { id: 'incidents', label: 'Incidents', path: '/incidents', platformOnly: true },
     { id: 'system-health', label: 'System Health', path: '/system-health', platformOnly: true },
+    { id: 'do-not-call', label: 'Do not call', path: '/do-not-call', platformOnly: true },
+    { id: 'safety', label: 'Safety', path: '/safety', platformOnly: true },
+    { id: 'emergency-access', label: 'Emergency access', path: '/emergency-access', platformOnly: true },
+    { id: 'stored-keys', label: 'Stored keys', path: '/stored-keys', platformOnly: true },
+    { id: 'data-requests', label: 'Data requests', path: '/data-requests', platformOnly: true },
+    { id: 'audit-log', label: 'Audit log', path: '/audit-log', platformOnly: true },
     { id: 'support', label: 'Support Tickets', path: '/support', platformOnly: true },
     { id: 'number-requests', label: 'Phone Number Requests', path: '/number-requests', platformOnly: true },
 ] as const;

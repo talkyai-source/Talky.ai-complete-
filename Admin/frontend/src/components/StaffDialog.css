@@ -1,0 +1,24 @@
+/* The staff forms are taller than the other dialogs: keep them inside the window. */
+.modal-content.staff-dialog {
+    max-width: 520px;
+    max-height: 90vh;
+    overflow-y: auto;
+}
+
+.staff-dialog-plans {
+    border: 0;
+    padding: 0;
+    margin: 0 0 16px;
+}
+
+.staff-dialog-plans label {
+    display: flex;
+    gap: 10px;
+    align-items: flex-start;
+    padding: 8px 0;
+}
+
+.staff-dialog-plans small {
+    display: block;
+    color: var(--text-secondary);
+}

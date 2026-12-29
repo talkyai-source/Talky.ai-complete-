@@ -3,7 +3,7 @@ import { Header } from '../components/Header';
 import { CampaignsTable } from '../components/CampaignsTable';
 import { Megaphone } from 'lucide-react';
 
-/** Plan 2.1: a read-only list of every tenant's campaigns (platform admin). */
+/** Plan 2.1: every tenant's campaigns, with Pause and Stop (platform admin). */
 export function CampaignsPage() {
     return (
         <div className="app-layout">
