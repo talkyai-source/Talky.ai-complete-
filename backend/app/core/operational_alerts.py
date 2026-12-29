@@ -72,7 +72,10 @@ _SENTENCES = {
     "restore_age": lambda status, ev: "The last successful restore drill is missing or overdue.",
     "edge_report": lambda status, ev: "The paired SIP edge health report is missing, stale or unhealthy.",
     "trunks": lambda status, ev: (
-        f"{_n(ev, 0)} {_plural(_n(ev, 0), 'phone line is', 'phone lines are')} not connected."
+        " ".join(([f"{_n(ev, 0)} {_plural(_n(ev, 0), 'phone line is', 'phone lines are')} not connected."]
+                  if _n(ev, 0) != "0" or not (ev or "").endswith("+shared") else [])
+                 + (["The shared phone line is not connected: workspaces without their own line cannot call out."]
+                    if (ev or "").endswith("+shared") else []))
         if status == "alert" else "The phone line status could not be read."),
     "payments": lambda status, ev: (
         f"{_n(ev, 0)} {_plural(_n(ev, 0), 'payment needs', 'payments need')} a review. "
