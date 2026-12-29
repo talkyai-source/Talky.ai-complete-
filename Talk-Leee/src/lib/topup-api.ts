@@ -263,10 +263,10 @@ export const ORDER_STATUS_LABEL: Record<TopupOrder["status"], string> = {
 };
 
 export const ORDER_STATUS_TONE: Record<TopupOrder["status"], string> = {
-  pending: "bg-amber-500/10 text-amber-600 dark:text-amber-400",
-  paid: "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400",
-  failed: "bg-red-500/10 text-red-600 dark:text-red-400",
+  pending: "bg-amber-500/10 text-amber-700 dark:text-amber-400",
+  paid: "bg-emerald-500/10 text-emerald-700 dark:text-emerald-400",
+  failed: "bg-red-500/10 text-red-700 dark:text-red-400",
   cancelled: "bg-muted text-muted-foreground",
   refunded: "bg-blue-500/10 text-blue-600 dark:text-blue-400",
-  disputed: "bg-red-500/10 text-red-600 dark:text-red-400",
+  disputed: "bg-red-500/10 text-red-700 dark:text-red-400",
 };

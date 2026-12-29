@@ -50,6 +50,7 @@ export default function DeviceList({ token, onError }: DeviceListProps) {
 
   async function handleLogoutDevice(deviceId: string) {
     setLoggingOutId(deviceId);
+    setError("");
 
     try {
       await logoutSession(token, deviceId);
@@ -66,6 +67,7 @@ export default function DeviceList({ token, onError }: DeviceListProps) {
   // own error line, so the dialog always closes.
   async function handleLogoutAllOthers() {
     setLoggingOutId("all");
+    setError("");
 
     try {
       await logoutAllOtherSessions(token);
@@ -74,6 +76,10 @@ export default function DeviceList({ token, onError }: DeviceListProps) {
     } catch (err) {
       const errorMsg = err instanceof Error ? err.message : "Failed to logout other sessions";
       setError(errorMsg);
+      // Some may have been signed out before the refusal: show who is left.
+      try {
+        setDevices(await getActiveSessions(token));
+      } catch { /* The message above already tells the reader to check the list. */ }
     } finally {
       setLoggingOutId(null);
     }

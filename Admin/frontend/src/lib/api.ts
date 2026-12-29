@@ -373,6 +373,7 @@ export interface BillingReconciliation {
 // GET /billing/config: only the payment mode is read by the panel.
 export interface BillingConfig {
     billing_mode: string;
+    appsumo_review_enabled?: boolean;
 }
 
 // POST /admin/client-errors: the fixed body the panel reports its own errors with.
@@ -2464,6 +2465,17 @@ class ApiClient {
     // Stripe and PayPal messages parked as "needs review". Validated by the caller (payment-reviews.ts).
     async getPaymentReviews() {
         return this.request<unknown>('/admin/billing/payment-reviews', { timeoutMs: 20_000 });
+    }
+
+    async getAppSumoReview(tenantId: string, offset: number) {
+        return this.request<unknown>('/admin/billing/appsumo/' + encodeURIComponent(tenantId) + '?offset=' + offset,
+            { timeoutMs: 15_000 });
+    }
+
+    // In the body, so the key never reaches an address, a browser history or a web server log.
+    async searchAppSumoLicense(licenseKey: string) {
+        return this.request<unknown>('/admin/billing/appsumo/lookup',
+            { method: 'POST', body: { license_key: licenseKey }, timeoutMs: 15_000 });
     }
 
     // Marks one as handled. The server takes the operator from the signed-in admin; none is sent.

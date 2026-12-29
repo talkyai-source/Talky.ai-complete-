@@ -352,7 +352,7 @@ function ProviderCard({
                         </Button>
                     )}
                     {showSaved && (
-                        <Button onClick={() => setConfirmDeleteOpen(true)} disabled={deleteMutation.isPending} variant="ghost" size="sm">
+                        <Button onClick={() => setConfirmDeleteOpen(true)} disabled={deleteMutation.isPending} variant="ghost" size="sm" aria-label={`Delete saved ${iconLabel} details`} title={`Delete saved ${iconLabel} details`}>
                             <Trash2 className="h-3 w-3" aria-hidden />
                         </Button>
                     )}
@@ -362,8 +362,9 @@ function ProviderCard({
                 open={confirmDeleteOpen}
                 onOpenChange={setConfirmDeleteOpen}
                 intent="delete"
+                title={`Delete the saved ${iconLabel} details?`}
                 description=""
-                warningText={`Forget ${iconLabel} credentials for this tenant?`}
+                warningText={`Your workspace forgets the ${iconLabel} account details. To use ${iconLabel} again you enter them again.`}
                 onConfirm={handleDelete}
             />
         </Card>

@@ -176,6 +176,7 @@ function OwnedCallHistoryTable({ onCallSelect, generation }: CallHistoryTablePro
                 <div className="filter-group">
                     <Filter size={16} />
                     <select
+                        aria-label="Filter by status"
                         value={statusFilter}
                         onChange={(e) => {
                             setStatusFilter(e.target.value);
@@ -365,6 +366,7 @@ function OwnedCallHistoryTable({ onCallSelect, generation }: CallHistoryTablePro
                     </span>
                     <div className="pagination-controls">
                         <button
+                            aria-label="Previous calls page"
                             className="btn btn-secondary btn-sm"
                             onClick={() => setPage(p => Math.max(1, p - 1))}
                             disabled={page === 1}
@@ -373,6 +375,7 @@ function OwnedCallHistoryTable({ onCallSelect, generation }: CallHistoryTablePro
                         </button>
                         <span className="page-indicator">Page {page} of {totalPages}</span>
                         <button
+                            aria-label="Next calls page"
                             className="btn btn-secondary btn-sm"
                             onClick={() => setPage(p => Math.min(totalPages, p + 1))}
                             disabled={page >= totalPages}

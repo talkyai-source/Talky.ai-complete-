@@ -64,8 +64,9 @@ export function VoiceFeedbackRecorder({ callId }: { callId: string }) {
     const [locked, setLocked] = useState(false);
     const [confirmReplace, setConfirmReplace] = useState(false);
     const [uploadError, setUploadError] = useState<string | null>(null);
+    const [holding, setHolding] = useState(false);
     const pressedAtRef = useRef(0);
-    const pressingRef = useRef(false);
+    const pressedXRef = useRef(0);
 
     const feedbackQuery = useQuery({
         queryKey: callFeedbackQueryKey(callId),
@@ -102,44 +103,60 @@ export function VoiceFeedbackRecorder({ callId }: { callId: string }) {
 
     // ── gestures ────────────────────────────────────────────────────────────
 
+    const { phase, start, stop, cancel } = recorder;
+
     const onPointerDown = useCallback(
         (e: React.PointerEvent<HTMLButtonElement>) => {
-            e.currentTarget.setPointerCapture?.(e.pointerId);
             pressedAtRef.current = Date.now();
-            pressingRef.current = true;
+            pressedXRef.current = e.clientX;
+            setHolding(true);
             setDragX(0);
             setLocked(false);
             setUploadError(null);
-            void recorder.start();
+            void start();
         },
-        [recorder],
+        [start],
     );
 
-    const onPointerMove = useCallback(
-        (e: React.PointerEvent<HTMLButtonElement>) => {
-            if (!pressingRef.current) return;
-            const dx = Math.min(0, e.movementX + dragX);
+    const startHandsFree = useCallback(() => {
+        setLocked(true);
+        setUploadError(null);
+        void start();
+    }, [start]);
+
+    // The mic button leaves the page as soon as recording begins, so the slide
+    // and the release of a held press are heard on the window, not on it.
+    useEffect(() => {
+        if (!holding) return;
+        const onMove = (e: PointerEvent) => {
+            if (phase !== "recording") return;
+            const dx = Math.min(0, e.clientX - pressedXRef.current);
             setDragX(dx);
-            if (dx <= -CANCEL_PX) {
-                pressingRef.current = false;
-                setDragX(0);
-                recorder.cancel();
+            if (dx > -CANCEL_PX) return;
+            setHolding(false);
+            setDragX(0);
+            cancel();
+        };
+        const onRelease = () => {
+            setHolding(false);
+            setDragX(0);
+            // A quick tap means "keep going without me holding it". So does letting
+            // go before recording began, to answer the browser's microphone question.
+            if (phase !== "recording" || Date.now() - pressedAtRef.current < TAP_MS) {
+                setLocked(true);
+                return;
             }
-        },
-        [dragX, recorder],
-    );
-
-    const onPointerUp = useCallback(() => {
-        if (!pressingRef.current) return;
-        pressingRef.current = false;
-        setDragX(0);
-        // A quick tap means "keep going without me holding it".
-        if (Date.now() - pressedAtRef.current < TAP_MS) {
-            setLocked(true);
-            return;
-        }
-        recorder.stop();
-    }, [recorder]);
+            stop();
+        };
+        window.addEventListener("pointermove", onMove);
+        window.addEventListener("pointerup", onRelease);
+        window.addEventListener("pointercancel", onRelease);
+        return () => {
+            window.removeEventListener("pointermove", onMove);
+            window.removeEventListener("pointerup", onRelease);
+            window.removeEventListener("pointercancel", onRelease);
+        };
+    }, [holding, phase, stop, cancel]);
 
     // ── transcription staleness (never an unbounded spinner) ────────────────
 
@@ -207,7 +224,7 @@ export function VoiceFeedbackRecorder({ callId }: { callId: string }) {
                     confirmLabel="Record a new note"
                     onConfirm={() => {
                         setConfirmReplace(false);
-                        void recorder.start();
+                        startHandsFree();
                     }}
                 />
             </Panel>
@@ -293,10 +310,9 @@ export function VoiceFeedbackRecorder({ callId }: { callId: string }) {
                         aria-label="Hold to record feedback"
                         disabled={recorder.phase === "starting"}
                         onPointerDown={onPointerDown}
-                        onPointerMove={onPointerMove}
-                        onPointerUp={onPointerUp}
-                        onPointerCancel={onPointerUp}
-                        className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground shadow transition-transform hover:scale-105 active:scale-95 disabled:opacity-50"
+                        // A click without a pointer (detail 0) comes from the keyboard.
+                        onClick={(e) => { if (e.detail === 0) startHandsFree(); }}
+                        className="flex h-11 w-11 shrink-0 touch-none items-center justify-center rounded-full bg-primary text-primary-foreground shadow transition-transform hover:scale-105 active:scale-95 disabled:opacity-50"
                     >
                         {recorder.phase === "starting" ? (
                             <Loader2 className="h-5 w-5 animate-spin" />

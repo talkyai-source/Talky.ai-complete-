@@ -185,11 +185,11 @@ function KpiCard({
                 {hasPrevious ? <div className="mt-4 flex items-baseline justify-between gap-4">
                     <div className="flex items-baseline gap-2 text-sm font-semibold leading-none">
                         {up ? (
-                            <span className="text-emerald-700 font-black">▲</span>
+                            <span className="text-emerald-700 dark:text-emerald-400 font-black">▲</span>
                         ) : (
-                            <span className="text-red-700 font-black">▼</span>
+                            <span className="text-red-700 dark:text-red-400 font-black">▼</span>
                         )}
-                        <span className={up ? "text-emerald-700 font-bold tabular-nums" : "text-red-700 font-bold tabular-nums"}>
+                        <span className={up ? "text-emerald-700 dark:text-emerald-400 font-bold tabular-nums" : "text-red-700 dark:text-red-400 font-bold tabular-nums"}>
                             {Math.abs(deltaPct).toFixed(1)}%
                         </span>
                     </div>
@@ -1933,8 +1933,8 @@ export default function DashboardPage() {
                                     <h3 className="text-xl font-bold text-gray-900 dark:text-foreground uppercase tracking-wide">Call Volume</h3>
                                     <p className="text-sm text-gray-600 dark:text-muted-foreground font-medium">Real outbound call volume over time</p>
                                 </div>
-                                <div className="flex items-center gap-2 text-xs font-bold text-emerald-700 bg-emerald-100 border border-emerald-200 px-3 py-1.5 rounded-full animate-pulse">
-                                    <Activity className="w-4 h-4" />
+                                <div className="flex items-center gap-2 text-xs font-bold text-emerald-700 bg-emerald-100 border border-emerald-200 px-3 py-1.5 rounded-full">
+                                    <Activity className="w-4 h-4 animate-pulse" />
                                     Live
                                 </div>
                             </div>
@@ -2045,14 +2045,14 @@ export default function DashboardPage() {
 
                                 <div className="mt-auto pt-6 w-full grid grid-cols-[1fr_1px_1fr] items-center">
                                     <div className="flex flex-col items-center justify-center text-center px-3">
-                                        <span className="text-sm font-semibold text-emerald-700">Answered</span>
+                                        <span className="text-sm font-semibold text-emerald-700 dark:text-emerald-400">Answered</span>
                                         <span className="mt-1 text-lg font-black text-gray-900 dark:text-foreground tabular-nums">
                                             {effectiveSummary?.answered_calls || 0}
                                         </span>
                                     </div>
                                     <div className="h-9 w-px bg-gray-200/80" aria-hidden />
                                     <div className="flex flex-col items-center justify-center text-center px-3">
-                                        <span className="text-sm font-semibold text-red-700">Failed</span>
+                                        <span className="text-sm font-semibold text-red-700 dark:text-red-400">Failed</span>
                                         <span className="mt-1 text-lg font-black text-gray-900 dark:text-foreground tabular-nums">
                                             {effectiveSummary?.failed_calls || 0}
                                         </span>
@@ -2130,7 +2130,7 @@ export default function DashboardPage() {
                                     <div className="relative mt-auto pt-6 pb-2">
                                         <div ref={minutesLayoutRef} className="grid grid-cols-[1fr_1px_1fr] items-center">
                                             <div className="min-w-0 flex flex-col items-center text-center px-3">
-                                                <span className="text-sm font-semibold text-emerald-700">Used</span>
+                                                <span className="text-sm font-semibold text-emerald-700 dark:text-emerald-400">Used</span>
                                                 <motion.span
                                                     key={minutesUsedText}
                                                     className="mt-1 font-black text-gray-900 dark:text-foreground tabular-nums leading-none transition-[font-size] duration-300 ease-in-out"

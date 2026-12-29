@@ -208,7 +208,8 @@ export function SmartCsvImport({
     return (
         <Modal
             open={open}
-            onOpenChange={(o) => { if (!o) { reset(); permission.reset(); onClose(); } }}
+            // Escape and the backdrop wait for the answer, as Cancel does, so the result is always seen.
+            onOpenChange={(o) => { if (!o && !importing) { reset(); permission.reset(); onClose(); } }}
             title="Import contacts"
             description="Upload a CSV or paste a list of numbers. We check every phone number, flag the bad ones, and dedupe before importing."
             size="xl"
@@ -245,14 +246,14 @@ export function SmartCsvImport({
                         <button
                             type="button"
                             onClick={() => { setTab("csv"); setParseError(null); }}
-                            className={`rounded-md px-3 py-1 font-medium ${tab === "csv" ? "bg-emerald-600 text-white" : "text-muted-foreground hover:text-foreground"}`}
+                            className={`rounded-md px-3 py-1 font-medium ${tab === "csv" ? "bg-emerald-700 text-white" : "text-muted-foreground hover:text-foreground"}`}
                         >
                             Upload CSV
                         </button>
                         <button
                             type="button"
                             onClick={() => { setTab("paste"); setParseError(null); }}
-                            className={`rounded-md px-3 py-1 font-medium ${tab === "paste" ? "bg-emerald-600 text-white" : "text-muted-foreground hover:text-foreground"}`}
+                            className={`rounded-md px-3 py-1 font-medium ${tab === "paste" ? "bg-emerald-700 text-white" : "text-muted-foreground hover:text-foreground"}`}
                         >
                             Paste numbers
                         </button>

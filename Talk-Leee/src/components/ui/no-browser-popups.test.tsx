@@ -125,14 +125,15 @@ function mountTelephony() {
 async function openForgetDialog() {
     const writes = mountTelephony();
     const card = (await screen.findByRole("heading", { name: "Twilio" }, { timeout: SLOW })).closest("div.rounded-xl") as HTMLElement;
-    const trash = within(card).getAllByRole("button").find((button) => (button.textContent ?? "").trim() === "")!;
+    const trash = within(card).getByRole("button", { name: "Delete saved Twilio details" });
     fireEvent.click(trash);
     return { dialog: within(await screen.findByRole("dialog")), writes };
 }
 
 test("forgetting telephony credentials asks in the app's confirm dialog; Cancel sends nothing", async () => {
     const { dialog, writes } = await openForgetDialog();
-    assert.equal(dialog.queryByText("Forget Twilio credentials for this tenant?") !== null, true, "the existing confirm sentence is the body");
+    assert.equal(screen.queryByRole("dialog", { name: "Delete the saved Twilio details?" }) !== null, true, "the title names what is deleted");
+    assert.equal(dialog.queryByText(/tenant/i) === null, true, "no internal word for the workspace");
     fireEvent.click(dialog.getByRole("button", { name: "Cancel" }));
     await waitFor(() => assert.equal(screen.queryByRole("dialog") === null, true), { timeout: SLOW });
     assert.equal(writes.length, 0);

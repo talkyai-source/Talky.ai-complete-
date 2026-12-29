@@ -406,6 +406,23 @@ test("pressing Enter saves the line, and pressing it again while saving does not
     assert.deepEqual(calls(state), ["POST /telephony/sip/trunks", "POST /telephony/sip/trunks/trunk-new/test"]);
 });
 
+test("pressing Escape while a line is being saved keeps the form, so a refusal loses nothing typed", async () => {
+    let refuse!: (error: Error) => void;
+    mount({ rows: [], write: () => new Promise((_resolve, reject) => { refuse = reject; }) });
+    await openConnectDialog();
+    type("Provider address", "pbx.example.com");
+    type("Username", "alice");
+    type("Password", "s3cret");
+    fireEvent.click(screen.getByRole("button", { name: "Save and test" }));
+    await waitFor(() => assert.equal(screen.queryByRole("button", { name: "Saving…" }) !== null, true));
+    fireEvent.keyDown(window, { key: "Escape" });
+    refuse(problem(409, { title: "Duplicate", detail: "A line with this name already exists." }));
+    await waitFor(() => assert.match(screen.getByRole("alert").textContent || "", /already exists/));
+    assert.equal((screen.getByLabelText("Provider address") as HTMLInputElement).value, "pbx.example.com");
+    fireEvent.keyDown(window, { key: "Escape" });
+    await waitFor(() => assert.equal(screen.queryByRole("dialog") === null, true));
+});
+
 test("when the server refuses a new line the dialog stays open and says why", async () => {
     const state = mount({ rows: [], write: async () => { throw problem(409, { title: "Duplicate", detail: "A line with this name already exists." }); } });
     await openConnectDialog();

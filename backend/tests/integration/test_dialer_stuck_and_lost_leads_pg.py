@@ -51,6 +51,11 @@ async def lost_db():
         await admin.execute(f'GRANT USAGE ON SCHEMA public TO "{role}"')
         await admin.execute(f'GRANT SELECT,INSERT,UPDATE ON calls, call_legs, call_events TO "{role}"')
         await admin.execute(f'GRANT SELECT,UPDATE ON campaigns, dialer_jobs, leads TO "{role}"')
+        # The license trigger reads and locks the plan even for ordinary calls.
+        # The row lock needs update permission on one column, never the plan or balance.
+        await admin.execute(
+            f'GRANT SELECT (id, plan_id), UPDATE (updated_at) ON public.tenants TO "{role}"'
+        )
         # A call that becomes terminal queues its CRM delivery through the trigger
         # calls_queue_crm_deliveries (migration 0048), which runs as the caller.
         await admin.execute(f'GRANT SELECT,INSERT,UPDATE ON crm_deliveries TO "{role}"')
@@ -81,6 +86,14 @@ async def lost_db():
         async with pool.acquire() as conn:
             flags = await conn.fetchrow("SELECT rolsuper,rolbypassrls FROM pg_roles WHERE rolname=current_user")
             assert not flags["rolsuper"] and not flags["rolbypassrls"]
+            assert await conn.fetchval(
+                """SELECT has_column_privilege('public.tenants','plan_id','SELECT')
+                       AND has_column_privilege('public.tenants','updated_at','UPDATE')
+                       AND NOT has_column_privilege('public.tenants','business_name','SELECT')
+                       AND NOT has_column_privilege('public.tenants','plan_id','UPDATE')
+                       AND NOT has_column_privilege('public.tenants','minutes_used','UPDATE')
+                       AND NOT has_table_privilege('public.tenants','UPDATE')"""
+            )
         worker = DialerWorker()
         worker._db_pool = pool
         yield SimpleNamespace(admin=admin, pool=pool, worker=worker, make_job=make_job,

@@ -10,6 +10,7 @@ import time
 from uuid import UUID
 
 from app.core.db_utils import acquire_with_tenant
+from app.domain.services.appsumo import is_private_plan
 from app.domain.services.billing_mode import TEAM_ONLY_PLAN_IDS, get_billing_mode
 
 logger = logging.getLogger(__name__)
@@ -86,7 +87,7 @@ _price_cache: dict[str, tuple[float, object]] = {}
 
 def validate_option(option: dict, mode: str) -> None:
     """Require locally approved, complete and compatible purchase terms."""
-    if not option.get("active") or not option.get("verified_at"):
+    if is_private_plan(option.get("plan_id")) or not option.get("active") or not option.get("verified_at"):
         raise BillingCatalogUnavailable("This price option is not approved for checkout.")
     amount = option.get("amount_minor")
     minutes = option.get("minutes")
@@ -231,6 +232,7 @@ async def list_plan_catalog(pool, *, include_team_only: bool = False) -> list[di
             present(row)
             for row in rows
             if row["kind"] == "stripe"
+            and not is_private_plan(row["plan_id"])
             and row["provider_mode"] == mode
             and (include_team_only or row["plan_id"] not in TEAM_ONLY_PLAN_IDS)
         )

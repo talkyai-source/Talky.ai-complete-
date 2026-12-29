@@ -114,3 +114,29 @@ async def test_a_deployment_without_the_abuse_table_still_skips_velocity(monkeyp
 def test_availability_checks_still_fail_open():
     assert cg.GuardCheck.RATE_LIMIT not in cg._FAIL_CLOSED_ON_ERROR_CHECKS
     assert cg.GuardCheck.CONCURRENCY_LIMIT not in cg._FAIL_CLOSED_ON_ERROR_CHECKS
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("attr", ["_check_business_hours", "_check_spend_limit", "_check_velocity"])
+async def test_denial_cannot_consume_a_pending_minute_reservation(attr):
+    guard = _ok_guard()
+    reserved = []
+
+    async def reserve(**kwargs):
+        reserved.append(kwargs["call_id"])
+        return cg.CheckResult(check=cg.GuardCheck.MINUTES_QUOTA, passed=True)
+
+    async def refuse(**kwargs):
+        return cg.CheckResult(check=_CHECKS[attr], passed=False, reason="outside_policy")
+
+    guard._check_minutes_quota = reserve
+    setattr(guard, attr, refuse)
+    result = await guard.evaluate(tenant_id="t", phone_number="+12025550106", call_id="refused")
+    assert result.decision == cg.GuardDecision.BLOCK and result.failed_checks == [_CHECKS[attr]]
+    assert reserved == []
+    allowed = _ok_guard()
+    allowed._check_minutes_quota = reserve
+    assert (await allowed.evaluate(
+        tenant_id="t", phone_number="+12025550106", call_id="eligible",
+    )).decision == cg.GuardDecision.ALLOW
+    assert reserved == ["eligible"]

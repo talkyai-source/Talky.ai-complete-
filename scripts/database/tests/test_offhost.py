@@ -189,6 +189,29 @@ def test_loopback_mount_is_not_offhost(mod, fixture, source):
     assert not CipherDouble.plaintexts
 
 
+@pytest.mark.parametrize(("kind", "source"), [
+    ("nfs4", "[::ffff:7f00:1]:/talky"),
+    ("nfs", "[::ffff:0.0.0.0]:/talky"),
+    ("cifs", "//[::ffff:127.0.0.2]/talky"),
+    ("fuse.sshfs", "backup@[::ffff:127.0.0.1]:/talky"),
+    ("nfs4", "LOCALHOST.:/talky"),
+    ("cifs", "//backup.localhost./talky"),
+    ("nfs4", "127.1:/talky"),
+])
+def test_local_sources_fail_before_offsite_publication(mod, fixture, kind, source):
+    fixture[1].update(source=source, fstype=kind)
+    with pytest.raises(mod.RecoveryError):
+        publish(mod, fixture, expected_source=source, expected_fstype=kind)
+    assert not CipherDouble.plaintexts
+    assert not list(fixture[0]["destination"].iterdir())
+
+
+def test_matching_remote_mount_with_mapped_address_is_accepted(mod, fixture):
+    source = "[::ffff:192.0.2.20]:/talky"
+    fixture[1]["source"] = source
+    assert mod.inspect_remote(fixture[0]["destination"], source, FSTYPE)
+
+
 def test_mount_disappearing_during_upload_cannot_publish(mod, fixture, monkeypatch):
     original = CipherDouble.encrypt
     def encrypt(self, source, target):

@@ -248,8 +248,13 @@ class _AllowedConn:
         settlement_enabled=True,
         transfer_enabled=True,
         knowledge_nodes=None,
+        deal_plan=None,
+        deployed=1,
     ):
         self.allocated_minutes = allocated_minutes
+        self.deal_plan = deal_plan
+        self.deployed = deployed
+        self.deal_lookups = []
         # The bound plan's included minutes; by default the allocation itself,
         # so a zero allocation sits on a zero-minute (unlimited) plan.
         self.plan_minutes = allocated_minutes if plan_minutes is None else plan_minutes
@@ -266,6 +271,18 @@ class _AllowedConn:
     async def fetchrow(self, query, *args):
         if "replay_state_live" in query:
             return None
+        if "plan_id='appsumo:paused'" in query:
+            assert "WHERE id=$1::uuid" in query and args == (TENANT,)
+            self.deal_lookups.append(args[0])
+            if self.deal_plan is None:
+                return None
+            return {
+                "plan_id": self.deal_plan, "minutes_allocated": self.allocated_minutes,
+                "allowance_anchor_at": object(), "stripe_subscription_id": None,
+            }
+        if "SELECT minutes,billing_model,agents FROM plans" in query:
+            assert "WHERE id=$1" in query and args == (self.deal_plan,)
+            return {"minutes": self.plan_minutes, "billing_model": "prepaid", "agents": 1}
         if "authority_scope_ok" in query:
             return {
                 "id": TENANT, "status": self.route_overrides.get("tenant_status", "active"),
@@ -312,6 +329,9 @@ class _AllowedConn:
 
     async def fetchval(self, query, *_args):
         self.fetchval_queries.append(query)
+        if "count(*) FROM campaigns" in query:
+            assert "WHERE tenant_id=$1::uuid" in query and _args == (TENANT,)
+            return self.deployed
         if "SUM(" in query and "FROM calls c" in query:
             return self.used_seconds + self.reserved_seconds
         raise AssertionError(query)
@@ -334,6 +354,32 @@ class _Limiter:
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "plan,deployed,allocation,reason",
+    [
+        ("appsumo:paused", 1, 100, "license_revoked"),
+        ("appsumo-sample", 2, 100, "deal_agents"),
+        ("appsumo-sample", 1, 200, "metering_unavailable"),
+    ],
+)
+async def test_inbound_deal_refusal_precedes_answer_and_reservation(
+    monkeypatch, plan, deployed, allocation, reason,
+):
+    conn = _AllowedConn(deal_plan=plan, deployed=deployed, allocated_minutes=allocation, plan_minutes=100)
+    monkeypatch.setattr(admission_module, "acquire_with_tenant", lambda *_args: _acquire(conn))
+    decision = await InboundAdmissionService(object(), _Limiter()).admit(
+        InboundAdmissionRequest(
+            provider="asterisk", provider_call_id="synthetic-inbound", called_did="+15551234567",
+            caller_ani="anonymous", reservation_seconds=90,
+        )
+    )
+    assert conn.deal_lookups == [TENANT]
+    assert not decision.allowed and decision.reason == reason
+    assert conn.call_insert_args is None and decision.usage_reservation_id is None
+    assert decision.concurrency_lease_id is None
+
+
+@pytest.mark.asyncio
 async def test_admission_persists_anonymous_call_before_reservation(monkeypatch):
     conn = _AllowedConn()
     monkeypatch.setattr(admission_module, "acquire_with_tenant", lambda *_args: _acquire(conn))
@@ -349,6 +395,7 @@ async def test_admission_persists_anonymous_call_before_reservation(monkeypatch)
     )
     assert decision.allowed is True
     assert decision.reason == "allowed"
+    assert conn.deal_lookups == [TENANT]
     assert decision.tenant_id == TENANT
     assert decision.campaign_id == CAMPAIGN
     assert decision.config_id == CONFIG

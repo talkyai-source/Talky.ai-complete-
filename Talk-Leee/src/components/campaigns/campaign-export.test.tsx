@@ -159,7 +159,7 @@ test("E4: CSV, Excel and JSON success show 'Downloaded {file name}.'", async () 
     const dialog = openExportWindow();
     fireEvent.click(dialog.getByRole("button", { name: "CSV" }));
     assert.equal(statusText(dialog), "Downloaded campaigns-export.csv.");
-    fireEvent.click(dialog.getByRole("button", { name: "Excel" }));
+    fireEvent.click(dialog.getByRole("button", { name: "Excel (.csv)" }));
     assert.equal(statusText(dialog), "Downloaded campaigns-export.csv.");
     fireEvent.click(dialog.getByRole("button", { name: "JSON" }));
     assert.equal(statusText(dialog), "Downloaded campaigns-export.json.");

@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { Campaign } from "@/lib/dashboard-api";
 import { Button } from "@/components/ui/button";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Modal } from "@/components/ui/modal";
 import {
     AlertItem,
@@ -83,6 +84,8 @@ export function AlertTimeline({ campaigns }: { campaigns: Campaign[] }) {
     const alertsQuery = useAlerts({ severity: sev, type, status });
     const ackMutation = useAckAlert();
     const resolveMutation = useResolveAlert();
+    const [resolvingId, setResolvingId] = useState<string | null>(null);
+    const [resolveNote, setResolveNote] = useState("");
     const remoteAlerts: AlertItem[] = useMemo(() => alertsQuery.data ?? [], [alertsQuery.data]);
 
     // Snooze is still local-only (no backend column for it). Track snooze
@@ -135,7 +138,17 @@ export function AlertTimeline({ campaigns }: { campaigns: Campaign[] }) {
         });
     }, [alerts, sev, status, type]);
 
-    const details = useMemo(() => alerts.find((a) => a.id === detailsId) || null, [alerts, detailsId]);
+    // The open alert as last seen. Acknowledging or resolving it can move it out
+    // of the filtered list; its window keeps the text and the Close button.
+    const listed = useMemo(() => alerts.find((a) => a.id === detailsId) || null, [alerts, detailsId]);
+    // A row that was already shown never replaces the answer to a saved change.
+    const [lastSeen, setLastSeen] = useState<AlertItem | null>(null);
+    const [lastListed, setLastListed] = useState<AlertItem | null>(null);
+    if (listed && listed !== lastListed) {
+        setLastListed(listed);
+        setLastSeen(listed);
+    }
+    const details = lastSeen?.id === detailsId ? lastSeen : listed;
 
     // One scroll area around the alert list, capped to ~6 rows on md+ and ~4
     // rows below md. Height is measured from the first rendered row so the
@@ -168,12 +181,11 @@ export function AlertTimeline({ campaigns }: { campaigns: Campaign[] }) {
     const mutationsBusy = ackMutation.isPending || resolveMutation.isPending;
 
     const handleAck = (id: string) => {
-        ackMutation.mutate({ alertId: id });
+        ackMutation.mutate({ alertId: id }, { onSuccess: setLastSeen });
     };
     const handleResolve = (id: string) => {
-        const notes = window.prompt("Resolution notes (required):", "Resolved by operator");
-        if (!notes || !notes.trim()) return;
-        resolveMutation.mutate({ alertId: id, resolution_notes: notes.trim() });
+        setResolveNote("");
+        setResolvingId(id);
     };
     const handleSnooze = (id: string) => {
         setSnoozeOverrides((prev) => ({
@@ -365,6 +377,28 @@ export function AlertTimeline({ campaigns }: { campaigns: Campaign[] }) {
                 ) : null}
             </Modal>
 
+            <ConfirmDialog
+                open={resolvingId !== null}
+                onOpenChange={(next) => { if (!next) setResolvingId(null); }}
+                intent="cancel"
+                title="Resolve this alert?"
+                description=""
+                warningText="The alert is marked as resolved for everyone in your workspace, with your note."
+                confirmLabel="Resolve alert"
+                pendingLabel="Saving..."
+                showReasonInput
+                reasonLabel="What was done (required)"
+                reasonPlaceholder="For example: the carrier restored the line"
+                reasonMaxLength={1000}
+                reasonValue={resolveNote}
+                onReasonChange={setResolveNote}
+                confirmDisabled={!resolveNote.trim()}
+                onConfirm={async () => {
+                    if (!resolvingId) return;
+                    setLastSeen(await resolveMutation.mutateAsync({ alertId: resolvingId, resolution_notes: resolveNote.trim() }));
+                }}
+            />
+
             <Modal open={ALERT_RULES_AVAILABLE && ruleOpen} onOpenChange={setRuleOpen} title="Rule builder" description="Create an alert rule (prototype mode)." size="lg">
                 <RuleBuilder onDone={() => setRuleOpen(false)} />
             </Modal>
@@ -403,7 +437,7 @@ function FilterPills<T extends string>({
                         className={cn(
                             "inline-flex items-center rounded-full px-3 py-1 text-xs font-semibold transition-[background-color,border-color,box-shadow] duration-150 ease-out hover:bg-muted/60 hover:shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
                             value.has(o)
-                                ? cn(_classFor(o), "border border-teal-500/60 bg-teal-600 text-white hover:bg-teal-700")
+                                ? cn(_classFor(o), "border border-teal-500/60 bg-teal-700 text-white hover:bg-teal-800")
                                 : "border border-teal-500/40 bg-background text-foreground hover:bg-teal-600/15 dark:bg-zinc-900/60 dark:text-white/90 dark:hover:bg-teal-600/20"
                         )}
                         aria-pressed={value.has(o)}

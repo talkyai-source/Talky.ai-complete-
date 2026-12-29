@@ -228,3 +228,57 @@ async def test_no_tenant_limits_passes_as_before():
     guard = CallGuard(db_pool=object(), redis_client=None)
     assert (await guard._check_geographic(ESTONIA, None)).passed is True
     assert (await guard._check_geographic(NO_REGION, None)).passed is True
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(("number", "region"), [
+    ("+14165550106", "CA"),
+    ("+12025550106", "US"),
+    ("+12423456789", "BS"),  # libphonenumber's example for this region
+])
+async def test_shared_dialling_prefix_does_not_override_country_policy(number, region):
+    permitted = await _geo(number, allowed_country_codes=[region])
+    assert permitted.passed and permitted.details["country_code"] == region
+    blocked = await _geo(number, blocked_country_codes=[region])
+    assert not blocked.passed and blocked.reason == f"blocked_country: {region}"
+    other = "US" if region != "US" else "CA"
+    excluded = await _geo(number, allowed_country_codes=[other])
+    assert not excluded.passed and excluded.reason == f"country_not_allowed: {region}"
+    guard, _ = _guard(TenantCallLimits(blocked_country_codes=[region]))
+    transfer = await guard.check_transfer_destination(TENANT, number)
+    assert not transfer.passed and transfer.reason == f"blocked_country: {region}"
+
+
+@pytest.mark.asyncio
+async def test_country_code_case_and_whitespace_cannot_hide_a_block():
+    limits = dict(allowed_country_codes=[" us ", "CA"], blocked_country_codes=[" ca "])
+    assert (await _geo("+12025550106", **limits)).passed
+    blocked = await _geo("+14165550106", **limits)
+    assert not blocked.passed and blocked.reason == "blocked_country: CA"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("region", ["KZ", "GG", "JE", "IM", "AX"])
+async def test_other_shared_calling_codes_follow_the_number_region(region):
+    import phonenumbers
+
+    example = phonenumbers.example_number(region)
+    assert example is not None
+    number = phonenumbers.format_number(example, phonenumbers.PhoneNumberFormat.E164)
+    refused = await _geo(number, blocked_country_codes=[region])
+    assert not refused.passed and refused.reason == f"blocked_country: {region}"
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("stored", [
+    {"blocked_prefixes": ["1202"]},
+    {"blocked_prefixes": [None]},
+    {"blocked_country_codes": ["USA"]},
+    {"allowed_country_codes": ["US", "invalid"]},
+])
+async def test_malformed_stored_restrictions_do_not_permit_normal_calls_or_transfers(stored):
+    number = "+12025550106"
+    result = await _geo(number, **stored)
+    guard, _ = _guard(TenantCallLimits(**stored))
+    transfer = await guard.check_transfer_destination(TENANT, number)
+    for verdict in (result, transfer):
+        assert not verdict.passed and verdict.reason.startswith("check_error_blocked")

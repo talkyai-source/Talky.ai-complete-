@@ -169,3 +169,105 @@ test("an address step the basics do not allow opens the first step and corrects 
     await waitFor(() => assert.equal(window.location.search, ""));
     assert.equal(previews, 0);
 });
+
+const starterCases = [
+    ["Qualify an inquiry", "lead_gen", "Find out what the person needs", "Person who requested information", "quote"],
+    ["Confirm attendance", "customer_support", "Ask whether the registered attendee still plans to attend.", "Registered attendee", "attendance"],
+    ["Return an appointment request", "receptionist", "Ask which day and time the person prefers", "Person who requested an appointment", "team must confirm"],
+] as const;
+
+function storedDraft() {
+    return JSON.parse(window.sessionStorage.getItem(KEY) ?? "{}");
+}
+
+function traditionalVoice() {
+    aiOptionsApi.getConfig = async () => ({
+        pipeline_mode: "cascaded", tts_provider: "google",
+    }) as Awaited<ReturnType<typeof aiOptionsApi.getConfig>>;
+}
+
+for (const [choice, persona, objective, role, phrase] of starterCases) {
+    test(`outbound draft can start from ${choice} and keeps customer settings`, async () => {
+        traditionalVoice();
+        window.sessionStorage.setItem(KEY, JSON.stringify({
+            name: "Studio", companyName: "Meadow", agentNamesRaw: "Sam", voiceId: "keep-this-voice",
+            briefDraft: { max_objection_attempts: 1 },
+        }));
+        mount(false);
+        await onStep(/Next: Knowledge/);
+        fireEvent.click(screen.getByText("Start with a template"));
+        const pick = screen.getByRole("button", { name: choice });
+        const labels = pick.getAttribute("aria-describedby")?.split(/\s+/) ?? [];
+        const description = labels.map((id) => document.getElementById(id)?.textContent).join(" ");
+        assert.match(description, /Lead Generation|Customer Support|AI Receptionist/);
+        assert.ok(description.includes(objective), "the accessible description explains the action");
+        fireEvent.click(pick);
+        const draft = storedDraft();
+        assert.equal(draft.personaType, persona);
+        assert.ok(draft.briefDraft.opening_objective.startsWith(objective));
+        assert.equal(draft.briefDraft.decision_maker_role, role);
+        assert.ok(draft.goal.includes(phrase));
+        assert.equal(draft.briefDraft.max_objection_attempts, 1);
+        assert.deepEqual(draft.briefDraft.approved_next_actions, []);
+        assert.equal(draft.voiceId, "keep-this-voice");
+        assert.equal(draft.name, "Studio");
+        assert.equal(draft.companyName, "Meadow");
+        assert.equal(draft.agentNamesRaw, "Sam");
+        assert.equal(draft.createdCampaignId, null);
+        assert.equal(previews, 0);
+        assert.ok(screen.getByText(choice, { selector: "summary *" }));
+        assert.doesNotMatch(screen.getByRole("button", { name: /Customer Support/ }).textContent ?? "", /inbound/i);
+        assert.doesNotMatch(screen.getByRole("button", { name: /AI Receptionist/ }).textContent ?? "", /inbound/i);
+        cleanup();
+        mount(false);
+        assert.equal((document.querySelector("#cw-goal") as HTMLTextAreaElement).value, draft.goal);
+        assert.equal(storedDraft().briefDraft.opening_objective, draft.briefDraft.opening_objective);
+    });
+}
+
+test("a buyer can change a template until editing the brief, then handwritten guidance is safe", async () => {
+    traditionalVoice();
+    mount(false);
+    await onStep(/Next: Knowledge/);
+    fireEvent.click(screen.getByText("Start with a template"));
+    fireEvent.click(screen.getByRole("button", { name: "Confirm attendance" }));
+    fireEvent.click(document.querySelector("summary[data-outbound-template]")!);
+    fireEvent.click(screen.getByRole("button", { name: "Return an appointment request" }));
+    assert.equal(storedDraft().personaType, "receptionist");
+    assert.match(storedDraft().goal, /team must confirm/);
+    fireEvent.change(document.querySelector("#cw-goal")!, { target: { value: "Keep this private instruction." } });
+    assert.equal(document.querySelector("summary[data-outbound-template]"), null);
+    assert.equal(storedDraft().goal, "Keep this private instruction.");
+    assert.equal(previews, 0);
+});
+
+test("a template cannot replace a partially written or already created campaign", async () => {
+    traditionalVoice();
+    for (const draft of [
+        { goal: "Preserve my own text" },
+        { briefDraft: { opening_objective: "Resolve an existing request" } },
+        { briefDraft: { decision_maker_role: "Owner" } },
+        { briefDraft: { approved_next_actions: ["send_email"] } },
+        { createdCampaignId: "created-before-retry" },
+        { voiceSelection: REALTIME },
+    ]) {
+        window.sessionStorage.setItem(KEY, JSON.stringify(draft));
+        mount(false);
+        await onStep(/Next: Knowledge/);
+        assert.equal(document.querySelector("summary[data-outbound-template]"), null);
+        assert.equal(screen.queryByText("Start with a template"), null);
+        assert.equal(previews, 0);
+        cleanup();
+    }
+});
+
+test("outbound templates and labels stay out of inbound setup", async () => {
+    traditionalVoice();
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } });
+    clients.push(client);
+    render(<QueryClientProvider client={client}><CampaignWizard direction="inbound" /></QueryClientProvider>);
+    await onStep(/Next: Knowledge/);
+    assert.equal(screen.queryByText("Start with a template"), null);
+    assert.match(screen.getByRole("button", { name: /Customer Support/ }).textContent ?? "", /inbound/i);
+    assert.match(screen.getByRole("button", { name: /AI Receptionist/ }).textContent ?? "", /inbound/i);
+});

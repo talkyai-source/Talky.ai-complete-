@@ -38,13 +38,20 @@ jobs:
 
   changed-line-coverage:
     name: Changed-line coverage
-    if: github.event_name == 'pull_request'
-    needs: backend
+    # A failed job below would otherwise skip this check, and GitHub counts a
+    # skipped check as passed.
+    if: ${{ !cancelled() && github.event_name == 'pull_request' }}
+    needs: [backend, license-recovery]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
       contents: read
     steps:
+      - name: Require both measured jobs to have passed
+        if: needs.backend.result != 'success' || needs.license-recovery.result != 'success'
+        run: |
+          echo "::error::Backend and License recovery must pass before coverage can be judged"
+          exit 1
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
@@ -56,10 +63,15 @@ jobs:
         with:
           name: backend-coverage
           path: backend
+      # The AppSumo tests need their own empty databases, so another job runs them.
+      - uses: actions/download-artifact@v4
+        with:
+          name: appsumo-coverage
+          path: backend
       - name: Require 80 percent of changed backend executable lines
         env:
           COVERAGE_BASE: ${{ github.event.pull_request.base.sha }}
-        run: python backend/scripts/check_diff_coverage.py --base-ref "$COVERAGE_BASE" --coverage backend/coverage.xml --threshold 80
+        run: python backend/scripts/check_diff_coverage.py --base-ref "$COVERAGE_BASE" --coverage backend/coverage.xml backend/coverage-appsumo.xml --threshold 80
 
   # ──────────────────────────────────────────────────────────────────
   # Secret scanning — runs first, blocks everything if secrets found
@@ -185,10 +197,6 @@ jobs:
         # the gate blocking for syntax errors, undefined names, and other
         # runtime-invalid constructs; broaden it only as that debt is retired.
         run: ruff check app/ --select F --extend-ignore F401,F841
-
-      - name: Dependency vulnerability audit (pip-audit)
-        # Fails the build on every known vulnerability in production deps.
-        run: pip-audit -r requirements.lock --no-deps --disable-pip
 
       - name: SAST scan (bandit)
         # The repository has a reviewed medium-severity legacy backlog. Keep
@@ -571,6 +579,223 @@ jobs:
           path: backend/test-artifacts/schema-parity/
           if-no-files-found: warn
 
+      - name: Dependency vulnerability audit (pip-audit)
+        # Fails the build on every known vulnerability in production deps.
+        # Runs last (and even after a failed check) so a notice published
+        # overnight cannot skip the tests.
+        if: ${{ !cancelled() }}
+        run: pip-audit -r requirements.lock --no-deps --disable-pip
+
+  # ──────────────────────────────────────────────────────────────────
+  # License recovery: two buyers through three database restores
+  # ──────────────────────────────────────────────────────────────────
+  license-recovery:
+    name: License recovery (PostgreSQL 15)
+    # Its own server, not the one of the backend job: the test needs a migrated
+    # database without any account, and it creates and drops databases and roles.
+    runs-on: ubuntu-24.04
+    needs: [secret-scan, secret-guard]
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    defaults:
+      run:
+        working-directory: backend
+    env:
+      # The major version production runs. A pass on another version proves
+      # nothing about it, so the job stops when a server or tool differs.
+      POSTGRES_MAJOR: "15"
+      PGHOST: 127.0.0.1
+      PGPORT: "5432"
+      PGUSER: talky
+      ENVIRONMENT: test
+
+    services:
+      postgres:
+        image: postgres:15-alpine
+        env:
+          POSTGRES_USER: talky
+          POSTGRES_DB: postgres
+          # Synthetic data on a one-job machine. No password exists, so none can
+          # reach a log.
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U talky -d postgres"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Set up Python ${{ env.PYTHON_VERSION }}
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: pip
+          cache-dependency-path: |
+            backend/requirements.txt
+            backend/requirements.lock
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt -c requirements.lock
+          pip install -r requirements-ci-tools.txt -c requirements.lock
+
+      - name: Use the server's own pg_dump and pg_restore
+        # The runner has tools of another major version. The test passes every
+        # archive through standard input and output, so no folder is shared.
+        run: |
+          client_dir="$RUNNER_TEMP/license-recovery-client"
+          mkdir -p "$client_dir"
+          cat > "$client_dir/pg_dump" <<SH
+          #!/usr/bin/env bash
+          exec docker exec -i -e PGHOST -e PGPORT -e PGUSER -e PGCONNECT_TIMEOUT \
+            "$SERVER_CONTAINER" "\$(basename "\$0")" "\$@"
+          SH
+          cp "$client_dir/pg_dump" "$client_dir/pg_restore"
+          chmod +x "$client_dir/pg_dump" "$client_dir/pg_restore"
+          for found in \
+            "$("$client_dir/pg_dump" --version)" \
+            "$("$client_dir/pg_restore" --version)" \
+            "server (PostgreSQL) $(psql -d postgres -Atc 'SHOW server_version')"; do
+            echo "$found"
+            case "$found" in
+              *"(PostgreSQL) $POSTGRES_MAJOR."*) ;;
+              *) echo "::error::This check needs PostgreSQL $POSTGRES_MAJOR"; exit 1 ;;
+            esac
+          done
+          echo "TALKY_BACKUP_PG_BIN=$client_dir" >> "$GITHUB_ENV"
+        env:
+          SERVER_CONTAINER: ${{ job.services.postgres.id }}
+
+      - name: Create an empty, fully migrated database
+        run: |
+          database="launch_buyer_$(python -c 'import uuid; print(uuid.uuid4().hex)')_test"
+          psql -d postgres -q -v ON_ERROR_STOP=1 \
+            -c "CREATE ROLE authenticated NOLOGIN NOSUPERUSER NOBYPASSRLS" \
+            -c "CREATE DATABASE $database TEMPLATE template0"
+          psql -d "$database" -q -v ON_ERROR_STOP=1 -f database/complete_schema.sql
+          export DATABASE_URL="postgresql://$PGUSER@$PGHOST:$PGPORT/$database"
+          alembic stamp 0008_tenant_voice_tuning
+          alembic upgrade head
+          echo "BUYER_DATABASE=$database" >> "$GITHUB_ENV"
+
+      - name: Restore after activation, withdrawal and prepaid resumption
+        run: |
+          # Named like the test's own, but not created by it: both must survive.
+          bystander="$(python -c 'import uuid; print(uuid.uuid4().hex)')"
+          psql -d postgres -q -v ON_ERROR_STOP=1 \
+            -c "CREATE ROLE restored_http_$bystander NOLOGIN" \
+            -c "CREATE DATABASE launch_buyer_${bystander}_test TEMPLATE template0"
+          inventory() {
+            psql -d postgres -At -v ON_ERROR_STOP=1 -c "
+              SELECT 'database', oid, datname FROM pg_database
+              UNION ALL SELECT 'role', oid, rolname FROM pg_roles ORDER BY 1, 2"
+          }
+          inventory > "$RUNNER_TEMP/license-recovery-before.txt"
+          grep -c "$bystander" "$RUNNER_TEMP/license-recovery-before.txt" | grep -qx 2
+
+          url="postgresql://$PGUSER@$PGHOST:$PGPORT/$BUYER_DATABASE"
+          export DATABASE_URL="$url" TEST_DATABASE_URL="$url"
+          export TEST_BUYER_DATABASE_URL="$url" MIGRATION_DATABASE_URL="$url"
+          JWT_SECRET="$(python -c 'import secrets; print(secrets.token_hex(48))')"
+          export JWT_SECRET
+          outcome=0
+          pytest -o addopts='' -p no:cacheprovider -q -s --tb=line \
+            tests/integration/test_appsumo_restore.py \
+            --junitxml="$RUNNER_TEMP/license-recovery.xml" || outcome=$?
+
+          # The same databases and roles as before, pass or fail.
+          inventory > "$RUNNER_TEMP/license-recovery-after.txt"
+          diff "$RUNNER_TEMP/license-recovery-before.txt" "$RUNNER_TEMP/license-recovery-after.txt"
+          exit "$outcome"
+
+      - name: Require both recovery tests to have run
+        # The test skips without its database or tools. A skip is not a pass.
+        run: |
+          python - <<'PY'
+          import os
+          import xml.etree.ElementTree as ET
+          report = ET.parse(os.path.join(os.environ["RUNNER_TEMP"], "license-recovery.xml")).getroot()
+          cases = report.findall(".//testcase")
+          assert sorted(case.get("name") for case in cases) == [
+              "test_a_failed_or_killed_stage_leaves_no_database_or_role",
+              "test_two_buyers_recover_after_activation_withdrawal_and_resumption",
+          ], "Expected exactly the two recovery tests"
+          for outcome in ("skipped", "failure", "error"):
+              assert not report.findall(f".//{outcome}"), f"A recovery test ended as {outcome}"
+          print("Both recovery tests ran and passed")
+          PY
+
+      - name: AppSumo activation, limits, refunds and staff search
+        # Four copies of the migrated database, which is still empty. The two
+        # full buyer rehearsals and the check of every function each need one
+        # without any account in it.
+        run: |
+          JWT_SECRET="$(python -c 'import secrets; print(secrets.token_hex(48))')"
+          export JWT_SECRET
+          rehearse() {
+            report="$1"
+            shift
+            database="launch_buyer_$(python -c 'import uuid; print(uuid.uuid4().hex)')_test"
+            psql -d postgres -q -v ON_ERROR_STOP=1 -c "CREATE DATABASE $database TEMPLATE $BUYER_DATABASE"
+            url="postgresql://$PGUSER@$PGHOST:$PGPORT/$database"
+            DATABASE_URL="$url" TEST_DATABASE_URL="$url" TEST_BUYER_DATABASE_URL="$url" MIGRATION_DATABASE_URL="$url" \
+              pytest -o addopts='' -p no:cacheprovider -q --tb=short "$@" --junitxml="$RUNNER_TEMP/appsumo-$report.xml"
+          }
+          # Not for the check of every function: it only proves that they answer.
+          measure="--cov=app --cov-append --cov-report="
+          rehearse buyer $measure tests/integration/test_appsumo_buyer.py
+          rehearse reviewer $measure tests/integration/test_appsumo_reviewer.py
+          rehearse functions tests/integration/test_every_function_answers.py
+          rehearse rules $measure \
+            tests/integration/test_appsumo_pg.py \
+            tests/integration/test_appsumo_codes.py \
+            tests/integration/test_appsumo_concurrency.py \
+            tests/integration/test_appsumo_costs.py \
+            tests/integration/test_appsumo_http.py \
+            tests/integration/test_appsumo_lookup.py \
+            tests/integration/test_appsumo_metering.py \
+            tests/integration/test_appsumo_operations.py \
+            tests/integration/test_appsumo_parallel.py \
+            tests/integration/test_appsumo_review.py \
+            tests/integration/test_appsumo_switch.py
+          python - <<'PY'
+          import os
+          import xml.etree.ElementTree as ET
+          for name in ("buyer", "reviewer", "functions", "rules"):
+              report = ET.parse(os.path.join(os.environ["RUNNER_TEMP"], f"appsumo-{name}.xml")).getroot()
+              assert report.findall(".//testcase"), f"No {name} test ran"
+              assert not report.findall(".//skipped"), f"A {name} test was skipped. A skip is not a pass"
+          print("Every AppSumo test ran")
+          PY
+          coverage xml -o coverage-appsumo.xml
+        env:
+          TEST_DEAL_REDIS_URL: redis://127.0.0.1:6379/5
+
+      - name: Upload the AppSumo coverage report
+        uses: actions/upload-artifact@v4
+        with:
+          name: appsumo-coverage
+          path: backend/coverage-appsumo.xml
+          if-no-files-found: error
+          retention-days: 14
+
   # ──────────────────────────────────────────────────────────────────
   # Frontend: lint + typecheck + audit + build
   # ──────────────────────────────────────────────────────────────────
@@ -656,9 +881,6 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      - name: Dependency vulnerability audit
-        run: npm audit --audit-level=high
-
       - name: Lint
         run: npm run lint
 
@@ -667,6 +889,12 @@ jobs:
 
       - name: Build
         run: npm run build
+
+      - name: Dependency vulnerability audit
+        # Runs last (and even after a failed check) so it cannot skip lint,
+        # tests and build.
+        if: ${{ !cancelled() }}
+        run: npm audit --audit-level=high
 
   # Telephony ingress: fail-closed routing and rollback assertions.
   telephony-static:

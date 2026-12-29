@@ -125,7 +125,7 @@ function ContactRequirementsGuide() {
                             Add one person manually or import a CSV. You can preview and map CSV columns before anything is saved.
                         </p>
                     </div>
-                    <span className="w-fit rounded-full border border-emerald-500/25 bg-emerald-500/10 px-3 py-1 text-xs font-semibold text-emerald-700 dark:text-emerald-400">
+                    <span className="w-fit rounded-full border border-emerald-500/25 bg-emerald-500/10 px-3 py-1 text-xs font-semibold text-emerald-800 dark:text-emerald-400">
                         Only phone number is required
                     </span>
                 </div>
@@ -137,7 +137,7 @@ function ContactRequirementsGuide() {
                                 <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-primary/10 text-primary">
                                     <step.icon className="h-4 w-4" aria-hidden />
                                 </div>
-                                <span className="text-xs font-black tabular-nums text-muted-foreground/60">{step.number}</span>
+                                <span className="text-xs font-black tabular-nums text-muted-foreground">{step.number}</span>
                             </div>
                             <h3 className="mt-3 text-sm font-bold text-foreground">{step.title}</h3>
                             <p className="mt-1 text-xs leading-5 text-muted-foreground">{step.copy}</p>

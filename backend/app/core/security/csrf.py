@@ -65,6 +65,8 @@ _EXEMPT_POST_PATHS = frozenset({
     # Only signature-verified callbacks, never webhook administration routes.
     "/api/v1/billing/webhooks",
     "/api/v1/billing/paypal/webhooks",
+    "/api/v1/billing/appsumo/webhooks",
+    "/api/v1/auth/appsumo/logout",
     "/api/v1/webhooks/call/goal-achieved",
     "/api/v1/webhooks/call/mark-spam",
     "/api/v1/webhooks/secure/call/goal-achieved",

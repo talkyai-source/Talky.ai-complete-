@@ -18,6 +18,8 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 
+from app.domain.services.appsumo.messages import LIMIT_MESSAGES
+
 
 @dataclass(frozen=True)
 class IssueAdvice:
@@ -66,6 +68,8 @@ _SERVER_ERROR = IssueAdvice(
 # Order matters — first match wins. Keys are matched as substrings against
 # the lower-cased reason code.
 _RULES: list[tuple[str, IssueAdvice]] = [
+    *((code, IssueAdvice("Your plan does not allow this call", text, "error", "quota"))
+      for code, text in LIMIT_MESSAGES.items()),
     ("out_of_minutes", IssueAdvice(
         "Out of AI minutes",
         "This account has no AI minutes left. Open Billing to check the balance and available purchase options. "

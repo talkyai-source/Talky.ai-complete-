@@ -259,6 +259,7 @@ function OwnedFeedbackTable({ onCallSelect, generation }: FeedbackTableProps & {
                 <div className="filter-group">
                     <Filter size={16} />
                     <select
+                        aria-label="Filter by transcript"
                         className="filter-select"
                         value={status}
                         onChange={(event) => {

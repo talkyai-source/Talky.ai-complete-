@@ -107,3 +107,19 @@ def test_admin_shows_a_paid_payg_tenant_as_active_so_it_offers_suspend(plan_id, 
     assert listed.json()[0]["status"] == expected
     assert detail.json()["status"] == expected
     assert row["subscription_status"] == "inactive", "the stored value is never rewritten"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("plan_id,expected_status", [("appsumo-sample", "active"), ("appsumo:paused", "inactive")])
+async def test_license_and_refund_keep_their_private_display_plan_without_opening_a_portal(
+        monkeypatch, plan_id, expected_status):
+    row = {
+        "plan_id": plan_id, "subscription_status": "inactive", "stripe_customer_id": "old-customer",
+        "stripe_subscription_id": None, "plans": {"name": "Example"},
+    }
+    service = _service(monkeypatch, row)
+    projected = await service.get_subscription("test")
+    assert projected["status"] == expected_status and projected["plan_id"] == plan_id
+    assert projected["billing_portal_available"] is False
+    assert projected["purchased_price_option"] is None
+    assert row["subscription_status"] == "inactive"

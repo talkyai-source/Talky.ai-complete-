@@ -944,7 +944,7 @@ export function VoiceAgentPopup() {
         const connectionTimeout = setTimeout(() => {
             if (connectingRef.current) {
                 console.error("[VoiceAgent] Connection timeout");
-                failConnection("Connection timeout. Is the backend running on port 8000?", false);
+                failConnection("The assistant could not connect. Check your internet connection and try again.", false);
             }
         }, 10000);
 

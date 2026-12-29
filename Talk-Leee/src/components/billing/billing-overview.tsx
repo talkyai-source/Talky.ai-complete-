@@ -1,6 +1,8 @@
 "use client";
 
 import Link from "next/link";
+import { DealBillingCard } from "@/components/billing/appsumo-card";
+import { isDealPlan } from "@/lib/appsumo";
 import { useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { z } from "zod";
@@ -252,7 +254,9 @@ export function BillingOverview({ topupSlot, scope }: { topupSlot?: ReactNode; s
 
   return (
     <div className="space-y-6">
-      <PlanDisplay subscription={subscription} />
+      {isDealPlan(subscription?.plan_id)
+        ? <DealBillingCard key={scope} scope={scope} topupSlot={topupSlot} />
+        : <PlanDisplay subscription={subscription} />}
       <OverageAlertsCard
         alerts={overage}
         usage={usage}
@@ -260,7 +264,7 @@ export function BillingOverview({ topupSlot, scope }: { topupSlot?: ReactNode; s
         error={overageQ.error}
         onRetry={() => void overageQ.refetch()}
       />
-      {topupSlot}
+      {!isDealPlan(subscription?.plan_id) && topupSlot}
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
         <MinutesTracker usage={usage} />
         <CallStats
@@ -395,7 +399,7 @@ function PlanDisplay({ subscription }: { subscription: Subscription | null }) {
         <div className="mt-5 flex flex-col gap-3 border-t border-border/60 pt-5 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
             {subscription.cancel_at_period_end && (
-              <span className="font-semibold text-amber-600 dark:text-amber-400">Cancels at period end</span>
+              <span className="font-semibold text-amber-700 dark:text-amber-400">Cancels at period end</span>
             )}
             {subscription.current_period_end && (
               <span>{subscription.cancel_at_period_end ? "Access period ends" : "Current billing period ends"}: {formatDate(subscription.current_period_end)}</span>
@@ -669,7 +673,7 @@ function AdjustmentsList({ adjustments, loading, failed, error, onRetry }: {
     <CardDescription>Changes to your AI minute balance and monetary ledger. A reversal is not proof that funds reached a bank.</CardDescription></CardHeader>
     <CardContent>{loading ? <p role="status">Loading accounting movements…</p> : failed ?
       <SectionLoadError what="Accounting movements" error={error} onRetry={onRetry} /> : adjustments.length === 0 ? <p className="text-sm text-muted-foreground">No top-up accounting movements recorded.</p> :
-      <div className="overflow-x-auto"><table className="min-w-full text-sm"><caption className="sr-only">Recorded top-up accounting entries</caption>
+      <div className="overflow-x-auto" role="region" aria-label="Top-up accounting entries" tabIndex={0}><table className="min-w-full text-sm"><caption className="sr-only">Recorded top-up accounting entries</caption>
         <thead><tr className="border-b text-left"><th scope="col" className="p-3">Movement</th><th scope="col" className="p-3">AI minutes</th><th scope="col" className="p-3">Amount</th><th scope="col" className="p-3">Order and provider reference</th><th scope="col" className="p-3">Recorded</th></tr></thead>
         <tbody>{adjustments.map((entry) => <tr key={entry.id} className="border-b"><td className="p-3">{entry.kind === "topup" ? "Top-up credit" : entry.kind === "refund" ? "Refund accounting reversal" : entry.kind === "dispute" ? "Dispute accounting reversal" : "Adjustment"}{entry.note && <p className="text-xs text-muted-foreground">{entry.note}</p>}</td>
           <td className="p-3 tabular-nums">{entry.minutes_delta > 0 ? "+" : ""}{entry.minutes_delta.toLocaleString()}</td>
@@ -717,7 +721,7 @@ function RecentInvoices({
         ) : invoices.length === 0 ? (
           <EmptyState title="No invoices yet." />
         ) : (
-          <div className="overflow-x-auto rounded-xl border border-border bg-card/50">
+          <div className="overflow-x-auto rounded-xl border border-border bg-card/50" role="region" aria-label="Invoices table" tabIndex={0}>
             <table className="min-w-full text-sm">
               <thead>
                 <tr className="border-b border-border bg-muted/30 text-left text-xs font-semibold text-muted-foreground">

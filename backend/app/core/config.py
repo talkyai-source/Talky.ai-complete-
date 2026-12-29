@@ -85,6 +85,17 @@ class Settings(BaseSettings):
     frontend_url: str = "http://localhost:3000"
     api_base_url: str = "http://localhost:8000"
 
+    # Disabled until the partner application, signed events and approved catalog are ready.
+    # Stays on while any license is in use: refunds and tier changes arrive through it.
+    appsumo_enabled: bool = False
+    # New activations only. Turning it off never touches a license already in use.
+    appsumo_intake_enabled: bool = False
+    appsumo_code_redemption_enabled: bool = False
+    appsumo_product_id: int | None = Field(default=None, gt=0)
+    appsumo_private_key: SecretStr | None = None
+    appsumo_client_id: str | None = None
+    appsumo_client_secret: SecretStr | None = None
+
     # Redis/Queue
     redis_url: str = "redis://localhost:6379"
 

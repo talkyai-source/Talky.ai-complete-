@@ -32,7 +32,7 @@
     display: flex;
     align-items: center;
     justify-content: center;
-    background: rgba(255, 255, 255, 0.05);
+    background: var(--bg-main);
     border-radius: 12px;
 }
 
@@ -98,15 +98,15 @@
 }
 
 .text-success {
-    color: var(--accent-green, #52c41a);
+    color: var(--text-green);
 }
 
 .text-warning {
-    color: var(--accent-orange, #fa8c16);
+    color: var(--text-orange);
 }
 
 .text-danger {
-    color: var(--accent-red, #ff4d4f);
+    color: var(--text-red);
 }
 
 .text-muted {
@@ -150,20 +150,20 @@
 }
 
 .queue-stats .stat.pending {
-    color: var(--accent-blue, #1890ff);
+    color: var(--text-blue);
 }
 
 .queue-stats .stat.processing {
-    color: var(--accent-orange, #fa8c16);
+    color: var(--text-orange);
 }
 
 .queue-stats .stat.failed {
-    color: var(--accent-red, #ff4d4f);
+    color: var(--text-red);
 }
 
 .queue-bar {
     height: 24px;
-    background: rgba(255, 255, 255, 0.05);
+    background: var(--bg-main);
     border-radius: 6px;
     overflow: hidden;
     display: flex;
@@ -219,7 +219,7 @@
 }
 
 .error-state {
-    color: var(--accent-red, #ff4d4f);
+    color: var(--text-red);
 }
 
 /* Animate Spin */

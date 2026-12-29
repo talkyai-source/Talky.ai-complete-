@@ -145,6 +145,28 @@ def test_malformed_or_unmapped_coverage_cannot_certify(gate, tmp_path, content):
         gate.check_coverage(path, {FILE: {1}}, repo_root=tmp_path)
 
 
+def test_two_reports_count_together_and_a_line_missed_by_both_stays_uncovered(gate, tmp_path):
+    changed = {FILE: {1, 2, 3, 4}}
+    first = _xml(tmp_path, [(1, 1), (2, 0), (3, 0), (4, 0)]).rename(tmp_path / "unit.xml")
+    second = _xml(tmp_path, [(1, 0), (2, 1), (3, 1), (4, 0)]).rename(tmp_path / "database.xml")
+    alone = gate.check_coverage(first, changed, repo_root=tmp_path)
+    assert not alone["ok"] and alone["covered"] == 1
+    for reports in ([first, second], [second, first]):
+        both = gate.check_coverage(reports, changed, repo_root=tmp_path, threshold=75)
+        assert both["ok"] and (both["covered"], both["total"]) == (3, 4)
+        assert not gate.check_coverage(reports, changed, repo_root=tmp_path)["ok"]
+
+
+def test_one_unreadable_report_of_two_cannot_certify(gate, tmp_path):
+    good = _xml(tmp_path, [(1, 1)]).rename(tmp_path / "unit.xml")
+    broken = tmp_path / "database.xml"
+    broken.write_text("broken xml", encoding="utf-8")
+    with pytest.raises(ValueError):
+        gate.check_coverage([good, broken], {FILE: {1}}, repo_root=tmp_path)
+    with pytest.raises(ValueError):
+        gate.check_coverage([], {FILE: {1}}, repo_root=tmp_path)
+
+
 def test_cli_missing_coverage_is_failure_not_a_waiver(gate, tmp_path, capsys):
     assert gate.main(["--repo", str(tmp_path), "--base-ref", "missing",
                       "--coverage", str(tmp_path / "missing.xml")]) != 0

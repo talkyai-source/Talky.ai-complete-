@@ -240,6 +240,7 @@ The `code` field of an error from the inbound campaign API (`app/domain/services
 | `platform_gap` | Spacing out call starts | self-clearing |
 | `platform_at_capacity` | All lines are busy | self-clearing |
 | `destination_busy` | Number already on a call | self-clearing |
+| `plan_limit` | Your plan does not allow this call |  |
 | `call_guard_blocked` | Blocked by safety rules |  |
 | `call_guard_throttled` | Call rate limit reached | self-clearing |
 | `call_guard_queued` | Queued behind the rate limiter | self-clearing |

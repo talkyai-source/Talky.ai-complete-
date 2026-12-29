@@ -161,6 +161,18 @@ test("a completed campaign offers Start: the dialog opens and the start request 
     assert.equal(state.starts[0]!.id, CAMPAIGN_ID);
 });
 
+test("starting says how many contacts were held back for missing permission", async () => {
+    const state = wire("draft", { start: async () => ({ message: "ok", jobs_enqueued: 3, jobs_withheld: 2 } as never) });
+    await mount();
+    fireEvent.click(await readyButton("Start"));
+    const dialog = startDialog()!;
+    await waitFor(() => assert.equal((dialog.getByRole("button", { name: "Start campaign" }) as HTMLButtonElement).disabled, false), { timeout: SLOW });
+    fireEvent.click(dialog.getByRole("button", { name: "Start campaign" }));
+    await waitFor(() => assert.equal(state.starts.length, 1), { timeout: SLOW });
+    await waitFor(() => assert.match(noticeText() ?? "", /3 contacts/), { timeout: SLOW });
+    assert.match(noticeText() ?? "", /2 contacts/);
+});
+
 test("the status pill shows the shared label, never the raw value", async () => {
     const expected: Array<[string, string]> = [
         ["draft", "Draft"], ["running", "Running"], ["paused", "Paused"], ["completed", "Completed"],

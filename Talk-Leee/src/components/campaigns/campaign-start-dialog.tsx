@@ -205,6 +205,9 @@ export type CampaignStartDialogState = ReturnType<typeof useCampaignStartDialog>
 
 export function CampaignStartDialog({ dialog }: { dialog: CampaignStartDialogState }) {
     const { firstSpeaker, setFirstSpeaker, batchSize, setBatchSize, callGap, setCallGap, running } = dialog;
+    // True while "Calls at a time" is emptied to type another number: putting a
+    // number back at once would turn a typed 25 into 125.
+    const [batchCleared, setBatchCleared] = useState(false);
     return (
         <Modal
             open={dialog.isOpen}
@@ -337,11 +340,13 @@ export function CampaignStartDialog({ dialog }: { dialog: CampaignStartDialogSta
                                     aria-label="Calls at a time"
                                     // A saved 0 means "no limit" on the server: say so instead of showing 0.
                                     placeholder="Unlimited"
-                                    value={batchSize === 0 ? "" : batchSize}
+                                    value={batchCleared || batchSize === 0 ? "" : batchSize}
                                     onChange={(e) => {
                                         const n = parseInt(e.target.value, 10);
+                                        setBatchCleared(Number.isNaN(n));
                                         setBatchSize(Number.isNaN(n) ? 1 : Math.min(100, Math.max(1, n)));
                                     }}
+                                    onBlur={() => setBatchCleared(false)}
                                     className="w-20 shrink-0 rounded-md border border-border bg-background px-2 py-1 text-center text-sm text-foreground"
                                 />
                             </div>

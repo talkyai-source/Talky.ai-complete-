@@ -20,6 +20,7 @@ import math
 import time
 from typing import Any
 
+from asyncpg import CheckViolationError
 from fastapi import FastAPI, HTTPException, Request, status
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
@@ -29,6 +30,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 from app.core.request_id_middleware import get_request_id
 from app.core.retry_wait import wait_words
 from app.core.db import DATABASE_RETRYABLE_ERRORS
+from app.domain.services.appsumo.messages import LIMIT_MESSAGES, limit_code
 
 logger = logging.getLogger(__name__)
 
@@ -105,6 +107,18 @@ def _envelope(
     }
 
 
+def _tier_conflict(exc: BaseException) -> JSONResponse | None:
+    for _ in range(6):
+        code = limit_code(exc)
+        if code is not None:
+            return JSONResponse(status_code=409, headers={"Cache-Control": "no-store"},
+                                content=_envelope(code=code, message=LIMIT_MESSAGES[code]))
+        exc = exc.__cause__ or exc.__context__
+        if exc is None:
+            break
+    return None
+
+
 async def http_exception_handler(
     request: Request, exc: StarletteHTTPException
 ) -> JSONResponse:
@@ -122,6 +136,9 @@ async def http_exception_handler(
         inside JSON that clients can't reliably parse.
     """
     if exc.status_code == 500:
+        tier_error = _tier_conflict(exc)
+        if tier_error is not None:
+            return tier_error
         database_error = _database_capacity_cause(exc)
         if database_error is not None:
             return await db_pool_timeout_exception_handler(request, database_error)
@@ -215,6 +232,9 @@ async def db_pool_timeout_exception_handler(
 async def unhandled_exception_handler(
     request: Request, exc: Exception
 ) -> JSONResponse:
+    tier_error = _tier_conflict(exc)
+    if tier_error is not None:
+        return tier_error
     # The configured inner server-error boundary renders while CORS and the
     # request context are still active, then Starlette re-raises for reporting.
     # Its outer safety boundary sees the same exception after response start.
@@ -281,4 +301,5 @@ def register_error_handlers(app: FastAPI) -> None:
     app.add_exception_handler(RateLimitExceeded, rate_limit_exception_handler)
     for error_type in _DATABASE_CAPACITY_ERRORS:
         app.add_exception_handler(error_type, db_pool_timeout_exception_handler)
+    app.add_exception_handler(CheckViolationError, unhandled_exception_handler)
     app.add_exception_handler(Exception, unhandled_exception_handler)

@@ -153,7 +153,7 @@ export function CallingScheduleEditor({
                                 type="button"
                                 aria-pressed={on}
                                 onClick={() => toggleDay(i)}
-                                className={`rounded-md px-2.5 py-1 text-xs font-medium ${on ? "bg-emerald-600 text-white" : "border border-border text-muted-foreground hover:text-foreground"}`}
+                                className={`rounded-md px-2.5 py-1 text-xs font-medium ${on ? "bg-emerald-700 text-white" : "border border-border text-muted-foreground hover:text-foreground"}`}
                             >
                                 {d}
                             </button>

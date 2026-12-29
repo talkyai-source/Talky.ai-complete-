@@ -250,7 +250,9 @@ function networkErrorMessage() {
 
 // Requests that sign in or out, or establish the identity itself, are never fenced.
 function identityExempt(path: string, method: HttpMethod) {
-    return managesSession(path) || (method === "GET" && (path === "/auth/me" || path === "/me" || path === "/health"));
+    return managesSession(path) || (method === "GET" && (path === "/auth/me" || path === "/me" || path === "/health"
+        // Public terms, the same for everybody. A visitor reads them before any sign-in.
+        || path === "/auth/appsumo/offer"));
 }
 
 // QA F1-19: a page segment can start its first reads after AuthProvider armed

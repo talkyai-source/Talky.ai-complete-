@@ -34,7 +34,7 @@ import { CampaignControlNoticeBox } from "@/components/campaigns/campaign-contro
 import {
     campaignStartLabel,
     canStartCampaign,
-    contactsQueuedText,
+    startOutcomeNotice,
     outOfMinutesText,
     runCampaignPause,
     runCampaignStop,
@@ -98,7 +98,7 @@ const PACING_BLOCK_CODES = new Set([
 // last-writer-wins, so a per-contact reason (one number's cooldown, DNC, daily
 // cap or guard block) must not read as "the campaign is not dialing".
 const CAMPAIGN_LEVEL_BLOCK_CODES = new Set([
-    "schedule_day_not_allowed", "schedule_outside_window", "out_of_minutes", "metering_unavailable",
+    "schedule_day_not_allowed", "schedule_outside_window", "out_of_minutes", "metering_unavailable", "plan_limit",
     "max_concurrent_calls", "voice_pipeline_unavailable", "caller_id_not_verified", "line_not_ready",
     "telephony_unavailable", "testing_mode_schedule_bypassed",
 ]);
@@ -396,7 +396,8 @@ function CampaignDetailScope({ campaignId }: { campaignId: string }) {
         onFinished: async (outcome) => {
             if (outcome.queued !== null) {
                 setStartError("");
-                setControlNotice({ kind: "success", lines: [contactsQueuedText(outcome.queued)] });
+                // Contacts held back for missing permission are said here too, as on the campaign list.
+                setControlNotice(startOutcomeNotice(outcome));
             } else if (outcome.notStarted.length > 0) {
                 // Shown in the page rather than an alert(): the quota figures next
                 // to it refresh underneath, so the reason stays readable beside the
@@ -580,7 +581,7 @@ function CampaignDetailScope({ campaignId }: { campaignId: string }) {
                                     title={`${minutes.used_minutes} AI minutes used in the current usage period`}
                                     className={`hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-sm font-medium border ${
                                         outOfMinutes
-                                            ? "bg-red-500/10 text-red-600 dark:text-red-400 border-red-500/20"
+                                            ? "bg-red-500/10 text-red-700 dark:text-red-400 border-red-500/20"
                                             : minutes.remaining_minutes <= 30
                                               ? "bg-yellow-500/10 text-yellow-700 dark:text-yellow-400 border-yellow-500/20"
                                               : "bg-muted/40 text-muted-foreground border-border"

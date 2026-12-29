@@ -168,23 +168,62 @@ async def test_an_outbound_call_under_a_recording_policy_keeps_its_buffers_open(
     assert voice_session.media_gateway.enabled is True
 
 
+def test_transfer_without_a_session_does_not_build_the_call_registry(monkeypatch):
+    from app.domain.services.telephony import state_backend
+
+    constructed = []
+
+    def build():
+        constructed.append(True)
+        return SimpleNamespace(get_voice_session=lambda call_id: None)
+
+    monkeypatch.setattr(state_backend, "_STATE_BACKEND", None)
+    monkeypatch.setattr(state_backend, "_build_backend", build)
+    assert tr.transfer_recording_allowed("absent", inbound=True) is False
+    assert tr.transfer_recording_allowed("absent") is True
+    assert constructed == []
+    assert state_backend._STATE_BACKEND is None
+
+
+@pytest.mark.parametrize("redis", [False, True])
+def test_transfer_reads_the_current_session_from_either_backend(monkeypatch, redis):
+    from app.api.v1.endpoints import telephony_bridge
+    from app.domain.services.telephony import state_backend
+
+    sessions = {
+        "inbound": SimpleNamespace(_recording_allowed=True),
+        "outbound": SimpleNamespace(_recording_refused_by_policy=True),
+    }
+    monkeypatch.setattr(telephony_bridge, "_telephony_sessions", sessions)
+    backend = (
+        state_backend.RedisBackedStateBackend(SimpleNamespace())
+        if redis else state_backend.LocalOnlyStateBackend()
+    )
+    monkeypatch.setattr(state_backend, "_STATE_BACKEND", backend)
+    assert tr.transfer_recording_allowed("inbound", inbound=True) is True
+    assert tr.transfer_recording_allowed("outbound") is False
+    sessions.clear()
+    assert tr.transfer_recording_allowed("inbound", inbound=True) is False
+    assert tr.transfer_recording_allowed("outbound") is True
+
+
 def test_the_part_after_a_transfer_is_not_recorded_for_a_tenant_that_disabled_recording(monkeypatch):
     sessions = {
         "pbx-off": SimpleNamespace(_recording_refused_by_policy=True),
         "pbx-on": SimpleNamespace(),
     }
     state = SimpleNamespace(get_voice_session=lambda call_id: sessions.get(call_id))
-    from app.domain.services.telephony import lifecycle
+    from app.domain.services.telephony import state_backend
 
-    monkeypatch.setattr(lifecycle, "_state", lambda: state)
+    monkeypatch.setattr(state_backend, "_STATE_BACKEND", state)
     assert tr.transfer_recording_allowed("pbx-off") is False
     assert tr.transfer_recording_allowed("pbx-on") is True
     assert tr.transfer_recording_allowed("pbx-unknown") is True, "any doubt records; the save decides again"
 
-    def broken():
+    def broken(call_id):
         raise RuntimeError("registry unavailable")
 
-    monkeypatch.setattr(lifecycle, "_state", broken)
+    monkeypatch.setattr(state_backend, "_STATE_BACKEND", SimpleNamespace(get_voice_session=broken))
     assert tr.transfer_recording_allowed("pbx-off") is True
 
 
@@ -293,10 +332,10 @@ async def test_the_retry_loop_hook_treats_a_disconnected_phone_system_as_none(mo
 # ── transfer on inbound calls (opened 19 November 2026) ──────────────────────
 
 def _registry(monkeypatch, sessions):
-    from app.domain.services.telephony import lifecycle
+    from app.domain.services.telephony import state_backend
 
     state = SimpleNamespace(get_voice_session=lambda call_id: sessions.get(call_id))
-    monkeypatch.setattr(lifecycle, "_state", lambda: state)
+    monkeypatch.setattr(state_backend, "_STATE_BACKEND", state)
 
 
 def test_the_part_after_an_inbound_transfer_is_recorded_only_while_that_calls_gate_is_open(monkeypatch):
@@ -316,12 +355,12 @@ def test_the_part_after_an_inbound_transfer_is_recorded_only_while_that_calls_ga
     # An open inbound gate does not change the outbound rule, and the reverse.
     assert tr.transfer_recording_allowed("in-closed") is True
 
-    def broken():
+    def broken(call_id):
         raise RuntimeError("registry unavailable")
 
-    from app.domain.services.telephony import lifecycle
+    from app.domain.services.telephony import state_backend
 
-    monkeypatch.setattr(lifecycle, "_state", broken)
+    monkeypatch.setattr(state_backend, "_STATE_BACKEND", SimpleNamespace(get_voice_session=broken))
     assert tr.transfer_recording_allowed("in-open", inbound=True) is False
     assert tr.transfer_recording_allowed("out", inbound=False) is True
 

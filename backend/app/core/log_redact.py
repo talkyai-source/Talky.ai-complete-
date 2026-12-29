@@ -142,6 +142,10 @@ REDACTED_SECRET = "[redacted secret]"
 #: names *content*; over-claiming destroys log debuggability for no privacy
 #: gain (the pattern rules below still cover any PII inside those values).
 SENSITIVE_FIELD_NAMES = frozenset({
+    "appsumo_redemption", "redemption_code", "license_key", "prev_license_key", "parent_license_key",
+    "x-appsumo-signature", "appsumo_private_key",
+    "appsumo_client_secret", "logout_token", "code_verifier", "code_challenge",
+    "__host-talklee-as-session", "__host-talklee-as-claim",
     "after",
     "answer",
     "assistant_text",
@@ -197,7 +201,11 @@ _STANDARD_RECORD_ATTRS = frozenset(
 # ``X-API-Key``. A name that only contains one (``max_tokens``, ``token_count``,
 # ``password_length``) is not followed by ``=`` or ``:`` straight after the
 # word, so it never matches and ordinary usage numbers stay readable.
-_SECRET_NAME = r"(?:password|passwd|secret(?:[_-]?key)?|token|api[_-]?key|authorization)"
+_SECRET_NAME = (
+    r"(?:password|passwd|secret(?:[_-]?key)?|token|api[_-]?key|authorization|license_key"
+    r"|appsumo_redemption|redemption_code|x-appsumo-signature|appsumo_private_key|logout_token|code_verifier|code_challenge"
+    r"|__host-talklee-as-(?:session|claim))"
+)
 _AUTH_SCHEME = r"(?:bearer|basic|digest)"
 
 # The key/value rule's trigger: the same name and separator, tested on the
@@ -513,6 +521,13 @@ def _scrub_secrets(value: str) -> str:
     # before any rule rewrites ``value``; a rule can only remove text, so a stale
     # ``low`` makes a later rule run needlessly, never skip.
     low = value.lower()
+    if "tl" in low:
+        value = re.sub(r"(?i)TL[A-Z2-7]{32}", REDACTED_SECRET, value)
+    if "appsumo" in low:
+        value = re.sub(
+            r"(?i)(/auth/appsumo/(?:callback|redeem)/?|https://appsumo\.com/oauth2/authorize/?)\?[^\s\"']+",
+            r"\1?" + REDACTED_SECRET, value,
+        )
     # Key/value first: it understands ``Authorization: Bearer <token>`` as a
     # pair and keeps the scheme. The shape rules then catch the same tokens
     # when there is no key in front of them.

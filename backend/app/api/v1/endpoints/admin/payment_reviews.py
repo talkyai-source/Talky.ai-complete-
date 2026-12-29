@@ -8,16 +8,21 @@ from __future__ import annotations
 import asyncio
 from datetime import datetime
 from typing import Literal
+from uuid import UUID
 
 import asyncpg
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from pydantic import BaseModel, Field
 
+from app.api.v1.appsumo_responses import ReviewResponse
 from app.api.v1.dependencies import CurrentUser, get_audit_logger, get_db_client, require_platform_admin
+from app.core.config import Settings, get_settings
 from app.core.db_utils import acquire_with_tenant
 from app.core.postgres_adapter import Client
 from app.core.security.platform_admin_guard import require_platform_admin_mutation
 from app.core.security.principal import PrincipalUnavailable, load_session_principal
+from app.domain.services.appsumo.licenses import DealError
+from app.domain.services.appsumo.review import review_workspace
 from app.domain.services.audit_logger import AuditEvent, AuditLogger
 from app.domain.services.billing_webhooks import BillingWebhookRetryable
 from app.domain.services.payment_reviews import close_payment_review, list_payment_reviews
@@ -142,3 +147,37 @@ async def close_review(
         ) from exc
     except Exception as exc:
         raise HTTPException(503, _UNCONFIRMED) from exc
+
+
+@router.get("/billing/appsumo/{tenant_id}", response_model=ReviewResponse)
+async def appsumo_review(
+    request: Request, response: Response, tenant_id: UUID,
+    offset: int = Query(0, ge=0, le=10_000),
+    user: CurrentUser = Depends(require_platform_admin),
+    db: Client = Depends(get_db_client),
+    audit: AuditLogger = Depends(get_audit_logger),
+    settings: Settings = Depends(get_settings),
+):
+    """One workspace at a time, never without an audit record. No financial changes or provider contact."""
+    response.headers["Cache-Control"] = "no-store"
+    if not settings.appsumo_enabled:
+        return {"enabled": False}
+    try:
+        async with asyncio.timeout(8), acquire_with_tenant(db.pool, None, user_id=user.id, timeout=3) as conn:
+            await audit.lock_transaction(conn)
+            await _session(conn, request, user)
+            record = await review_workspace(conn, tenant_id, offset)
+            await audit.log_in_transaction(
+                conn, event_type=AuditEvent.RECORD_VIEWED, action="appsumo_license_review",
+                actor_id=user.id, actor_role="platform_admin", resource_type="appsumo_license",
+                metadata={"workspace_id": str(tenant_id), "offset": offset},
+            )
+            return {"enabled": True, **record}
+    except HTTPException:
+        raise
+    except DealError as exc:
+        if str(exc) == "account_unavailable":
+            raise HTTPException(404, "Workspace not found.") from None
+        raise HTTPException(503, "License records need review.") from None
+    except Exception:
+        raise HTTPException(503, "Unable to retrieve license records. Please try again.") from None

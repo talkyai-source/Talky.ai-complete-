@@ -41,6 +41,11 @@ async def busy_db():
         await admin.execute(f'GRANT USAGE ON SCHEMA public TO "{role}"')
         await admin.execute(f'GRANT SELECT,INSERT,UPDATE ON calls, call_legs, call_events TO "{role}"')
         await admin.execute(f'GRANT SELECT,UPDATE ON campaigns, dialer_jobs, leads TO "{role}"')
+        # The license trigger reads and locks the plan even for ordinary calls.
+        # The row lock needs update permission on one column, never the plan or balance.
+        await admin.execute(
+            f'GRANT SELECT (id, plan_id), UPDATE (updated_at) ON public.tenants TO "{role}"'
+        )
         for t in (tenant, other_tenant):
             await admin.execute("INSERT INTO tenants(id,business_name) VALUES($1,'Synthetic destination busy')", t)
         for c, t in ((campaign_a, tenant), (campaign_b, tenant), (campaign_c, other_tenant)):
@@ -70,9 +75,17 @@ async def busy_db():
         async with pool.acquire() as conn:
             flags = await conn.fetchrow("SELECT rolsuper,rolbypassrls FROM pg_roles WHERE rolname=current_user")
             assert not flags["rolsuper"] and not flags["rolbypassrls"]
+            assert await conn.fetchval(
+                """SELECT has_column_privilege('public.tenants','plan_id','SELECT')
+                       AND has_column_privilege('public.tenants','updated_at','UPDATE')
+                       AND NOT has_column_privilege('public.tenants','business_name','SELECT')
+                       AND NOT has_column_privilege('public.tenants','plan_id','UPDATE')
+                       AND NOT has_column_privilege('public.tenants','minutes_used','UPDATE')
+                       AND NOT has_table_privilege('public.tenants','UPDATE')"""
+            )
         worker = DialerWorker()
         worker._db_pool = pool
-        yield SimpleNamespace(admin=admin, worker=worker, jobs=jobs, tenant=tenant)
+        yield SimpleNamespace(admin=admin, worker=worker, jobs=jobs, tenant=tenant, role=role)
     finally:
         if pool:
             await pool.close()
@@ -97,6 +110,17 @@ async def busy_db():
 
 async def _calls_for(db, job):
     return await db.admin.fetchval("SELECT count(*) FROM calls WHERE dialer_job_id=$1", job.job_id)
+
+
+@pytest.mark.parametrize("permission", ["SELECT (plan_id)", "UPDATE (updated_at)"])
+async def test_intent_fails_closed_without_the_plan_check(busy_db, permission):
+    db = busy_db
+    job = db.jobs["a"]
+    await db.admin.execute(f'REVOKE {permission} ON public.tenants FROM "{db.role}"')
+    with pytest.raises(RuntimeError, match="durable call intent could not be committed") as rejected:
+        await db.worker._create_call_intent(job)
+    assert isinstance(rejected.value.__cause__, asyncpg.InsufficientPrivilegeError)
+    assert await _calls_for(db, job) == 0
 
 
 async def test_second_campaign_waits_while_the_number_is_on_a_live_call(busy_db):

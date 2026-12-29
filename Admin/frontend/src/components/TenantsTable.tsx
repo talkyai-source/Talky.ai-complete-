@@ -535,7 +535,9 @@ function parseBounded(raw: string, min: number, max: number): number | null {
 
 function QuotaModal({ tenant, onClose, onSave, loading, error }: QuotaModalProps) {
     const root = useRef<HTMLDivElement>(null);
-    useDialogFocus(true, root, onClose, loading);
+    const [pendingSave, setPendingSave] = useState<QuotaUpdateRequest | null>(null);
+    // While the question is open, Escape belongs to it; the form stays.
+    useDialogFocus(true, root, () => { if (pendingSave === null) onClose(); }, loading);
     const [minutes, setMinutes] = useState(String(tenant.minutes_allocated));
     const [concurrentCalls, setConcurrentCalls] = useState(String(tenant.max_concurrent_calls));
 
@@ -554,7 +556,6 @@ function QuotaModal({ tenant, onClose, onSave, loading, error }: QuotaModalProps
 
     // "Save Changes" asks for confirmation first; the form stays open underneath.
     // The confirmation renders inside this dialog so one focus trap owns it.
-    const [pendingSave, setPendingSave] = useState<QuotaUpdateRequest | null>(null);
     const handleSubmit = (e: React.FormEvent) => {
         e.preventDefault();
         if (!canSave || loading) return;

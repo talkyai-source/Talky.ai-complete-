@@ -15,6 +15,7 @@ PAGINATION = {
     "admin.inbound": ["list_inbound_reassignments"],
     "admin.media": ["list_admin_feedback", "list_admin_media_deletions", "list_admin_recordings"],
     "admin.partners": ["list_partners"],
+    "admin.payment_reviews": ["appsumo_review"],
     "admin.sip_trunks": ["list_admin_sip_trunks"],
     "admin.telephony_number_requests": ["list_number_requests"],
     "admin.supplier_evidence": ["list_statements"],

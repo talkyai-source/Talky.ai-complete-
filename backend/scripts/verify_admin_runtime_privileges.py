@@ -4,6 +4,8 @@
 Run with the application's environment, AFTER migration/head verification:
     python scripts/verify_admin_runtime_privileges.py
 Use --contract to print the source-derived contract without opening a socket.
+Use --appsumo for licensing checks before turning the feature on. An enabled
+APPSUMO_ENABLED also selects those checks during the configured run.
 
 A passing result proves catalog capabilities for these existing operations,
 not policy semantics, current-principal authorization or external effects.
@@ -97,11 +99,62 @@ SIP_GROUP = ("app/services/scripts/seed_platform_sip_trunk.py", {
     "tenant_sip_trunks": "SIU", "tenant_policy_audit_log": "I",
 })
 
+# The optional buyer and staff routes run under the shared application role.
+# Publishing offers and importing statements are separate operator actions.
+APPSUMO_GROUPS = (
+    ("app/domain/services/appsumo/review.py", {
+        "appsumo_licenses": "S", "appsumo_events": "S", "appsumo_tiers": "S",
+        "billing_ledger": "S", "tenant_provider_cost_events": "S", "tenant_supplier_charges": "S",
+    }),
+    ("app/domain/services/appsumo/licenses.py", {
+        "billing_checkout_attempts": "S", "subscriptions": "S", "paypal_subscriptions": "S",
+        "billing_ledger": "SI", "dialer_jobs": "SU", "tenant_users": "SU", "tenants": "SU",
+    }),
+    ("Alembic/versions/0111_appsumo_licenses.py", {
+        "appsumo_events": "SI", "appsumo_licenses": "SIU", "appsumo_license_refs": "SIU",
+        "appsumo_oauth_states": "SID", "appsumo_claims": "SIUD", "appsumo_tiers": "S",
+        "appsumo_signouts": "SIU", "appsumo_logout_receipts": "SID",
+    }),
+)
+APPSUMO_FUNCTIONS = (
+    "public.appsumo_begin_signin(bytea,bytea)", "public.appsumo_take_signin(bytea,bytea)",
+    "public.appsumo_issue_claim(bytea,bytea,bytea,bigint)", "public.appsumo_preview_claim(bytea,uuid)",
+    "public.appsumo_record_signout(bytea,bytea,bigint)",
+    "public.appsumo_lock_claim(bytea)", "public.appsumo_take_claim(bytea)",
+    "public.appsumo_offer_at(text,integer,timestamp with time zone)", "public.appsumo_read_terms(text)",
+    "public.appsumo_current_offers()", "public.appsumo_find_license(bytea)",
+    "public.appsumo_lock_reference(bytea)", "public.appsumo_seen(bytea)",
+    "public.appsumo_register(text,text,timestamp with time zone,bigint,bytea)",
+    "public.appsumo_transition(uuid,uuid,bytea,bytea,text,text,text,bigint)",
+    "public.appsumo_record(bytea,uuid,text,text,bigint,text,boolean,uuid)",
+    "public.appsumo_bind(uuid,uuid,uuid,bytea,text)", "public.appsumo_history(uuid,integer,integer)",
+    "public.supplier_allocation_operator()",
+)
+
+# A blanket grant on new tables could also authorize catalog changes or
+# invoice imports. These rights must stay with the separate operator roles.
+LICENSE_RESTRICTIONS = {
+    "appsumo_tiers": ("INSERT", "UPDATE", "DELETE"),
+    "appsumo_events": ("UPDATE", "DELETE"),
+    "appsumo_license_refs": ("DELETE",),
+    "appsumo_licenses": ("DELETE",),
+    "appsumo_oauth_states": ("UPDATE",),
+    "appsumo_signouts": ("DELETE",),
+    "appsumo_logout_receipts": ("UPDATE",),
+    "appsumo_claims": (),
+    "supplier_charge_statements": ("SELECT", "INSERT", "UPDATE", "DELETE"),
+    "tenant_supplier_charges": ("INSERT", "UPDATE", "DELETE"),
+}
+
 # Explicit source-owned protection, not an assumption that every global/auth
 # table has tenant RLS. 0013 canonicalizes existing protected tenant tables;
 # 0038 backfills its named tables; later feature migrations own special policies.
 RLS_TABLES = frozenset("""
 supplier_statement_evidence supplier_statement_reviews
+appsumo_tiers appsumo_events appsumo_licenses appsumo_license_refs appsumo_claims appsumo_oauth_states
+appsumo_signouts appsumo_logout_receipts
+billing_checkout_attempts billing_ledger subscriptions paypal_subscriptions
+tenant_provider_cost_events tenant_supplier_charges
 assistant_actions assistant_action_resolutions audit_logs calls call_legs call_events campaigns
 leads dialer_jobs recordings_s3 call_feedback crm_deliveries admin_media_deletion_intents
 admin_media_deletion_request_keys connectors connector_accounts meetings reminders user_profiles
@@ -113,6 +166,16 @@ tenant_telephony_concurrency_policies tenant_telephony_concurrency_leases
 tenant_telephony_concurrency_events inbound_billing_hold_finalize_approvals inbound_usage_transactions
 """.split())
 NEW_COLUMNS = {
+    "appsumo_licenses": ("version", "tenant_id", "state", "event_ms", "buyer_digest", "paid_resumed_at"),
+    "appsumo_tiers": ("version", "tier", "minutes", "users", "agents", "campaigns", "concurrent_calls", "allow_topups"),
+    "appsumo_claims": ("ticket", "fingerprint", "buyer_digest", "signed_in_at", "expires_at"),
+    "appsumo_signouts": ("buyer_digest", "signed_out_at"),
+    "appsumo_logout_receipts": ("receipt", "expires_at"),
+    "appsumo_license_refs": ("license_id", "fingerprint", "retired_at"),
+    "appsumo_events": ("receipt", "license_id", "event_kind", "refund", "result", "recorded_at"),
+    "appsumo_oauth_states": ("state_digest", "browser_digest", "expires_at"),
+    "tenant_provider_cost_events": ("tenant_id", "call_id", "cost_usd", "occurred_at"),
+    "tenant_supplier_charges": ("tenant_id", "call_id", "invoice_digest", "amount_usd", "occurred_at"),
     "tenants": ("allowance_anchor_at",),
     "user_profiles": ("admin_revision",),
     "tenant_users": ("admin_revision",),
@@ -140,15 +203,27 @@ LIMITS = [
 ]
 
 
-def contract(*, platform_sip: bool = False) -> dict:
+def contract(*, platform_sip: bool = False, appsumo: bool = False) -> dict:
     tables = {}
-    for source, requirements in (*GROUPS, *((SIP_GROUP,) if platform_sip else ())):
+    groups = GROUPS + ((SIP_GROUP,) if platform_sip else ()) + (APPSUMO_GROUPS if appsumo else ())
+    for source, requirements in groups:
         for name, codes in requirements.items():
             item = tables.setdefault(name, {"operations": [], "sources": [], "force_rls": name in RLS_TABLES})
             item["operations"] = sorted(set(item["operations"]) | {OPERATIONS[c] for c in codes})
             item["sources"].append(source)
-    return {"version": 1, "tables": dict(sorted(tables.items())), "required_columns": NEW_COLUMNS,
-            "explicit_functions": FUNCTIONS, "platform_sip_hook_enabled": platform_sip, "limits": LIMITS}
+    return {"version": 1, "tables": dict(sorted(tables.items())),
+            "restricted_operations": {
+                name: sorted((*denied, "TRUNCATE", "TRIGGER"))
+                for name, denied in LICENSE_RESTRICTIONS.items()
+            } if appsumo else {},
+            "required_columns": {name: cols for name, cols in NEW_COLUMNS.items() if name in tables},
+            "explicit_functions": FUNCTIONS + (APPSUMO_FUNCTIONS if appsumo else ()),
+            "platform_sip_hook_enabled": platform_sip, "appsumo_checked": appsumo, "limits": LIMITS}
+
+
+def appsumo_configured(environ) -> bool:
+    # An unrecognized non-empty value should never skip a release check.
+    return str(environ.get("APPSUMO_ENABLED", "")).strip().casefold() not in {"", "0", "false", "no", "off", "n", "f"}
 
 
 def platform_sip_configured(environ) -> bool:
@@ -173,6 +248,8 @@ TABLE_SQL = """SELECT c.relname AS name, c.relkind::text AS relkind, c.relrowsec
     has_table_privilege(current_user,c.oid,'INSERT') AS insert_ok,
     has_table_privilege(current_user,c.oid,'UPDATE') AS update_ok,
     has_table_privilege(current_user,c.oid,'DELETE') AS delete_ok,
+    has_table_privilege(current_user,c.oid,'TRUNCATE') AS truncate_ok,
+    has_table_privilege(current_user,c.oid,'TRIGGER') AS trigger_ok,
     has_any_column_privilege(current_user,c.oid,'SELECT') AS select_column,
     has_any_column_privilege(current_user,c.oid,'INSERT') AS insert_column,
     has_any_column_privilege(current_user,c.oid,'UPDATE') AS update_column,
@@ -250,6 +327,27 @@ def evaluate_catalog(snapshot: dict, manifest: dict, expected_heads: list[str], 
                         "unqualified_resolves_public": row["unqualified_resolves_public"],
                         "rls_enabled": row["relrowsecurity"], "rls_forced": row["relforcerowsecurity"],
                         "policy_count": row["policy_count"]})
+    for name, denied in manifest.get("restricted_operations", {}).items():
+        row = tables.get(name)
+        if row is None or row["relkind"] not in ("r", "p"):
+            if name not in manifest["tables"]:
+                failures.append(f"table_missing:{name}")
+            continue
+        if row.get("owner_capability") is not False:
+            failures.append(f"runtime_owns_protected_table:{name}")
+        if name not in manifest["tables"] and not (
+            row["relrowsecurity"] and row["relforcerowsecurity"] and row["policy_count"] > 0
+        ):
+            failures.append(f"required_rls_posture_missing:{name}")
+        for operation in denied:
+            key = operation.lower()
+            rights = [row.get(f"{key}_ok")]
+            if operation in {"SELECT", "INSERT", "UPDATE"}:
+                rights.append(row.get(f"{key}_column"))
+            if any(allowed is True for allowed in rights):
+                failures.append(f"unexpected_runtime_privilege:{name}:{operation}")
+            elif not all(allowed is False for allowed in rights):
+                failures.append(f"runtime_privilege_unconfirmed:{name}:{operation}")
     if any(row["owner_capability"] for row in snapshot["tables"]):
         warnings.append("runtime_can_own_or_alter_some_application_tables")
     if require_admin:
@@ -271,7 +369,7 @@ def evaluate_catalog(snapshot: dict, manifest: dict, expected_heads: list[str], 
 
 async def inspect_connection(conn, manifest: dict) -> dict:
     """Only catalog SELECTs plus the Alembic version metadata; never SET ROLE."""
-    names = list(manifest["tables"])
+    names = sorted(set(manifest["tables"]) | set(manifest.get("restricted_operations", {})))
     inserted = [name for name, item in manifest["tables"].items() if "INSERT" in item["operations"]]
     async with conn.transaction(readonly=True):
         role = dict(await conn.fetchrow(ROLE_SQL))
@@ -281,7 +379,7 @@ async def inspect_connection(conn, manifest: dict) -> dict:
         tables = [dict(row) for row in await conn.fetch(TABLE_SQL, names)]
         functions = [dict(row) for row in await conn.fetch("""SELECT f AS function_name,
             COALESCE(has_function_privilege(current_user,to_regprocedure(f),'EXECUTE'),false) AS executable
-            FROM unnest($1::text[]) AS f""", list(FUNCTIONS))]
+            FROM unnest($1::text[]) AS f""", list(manifest["explicit_functions"]))]
         defaults = [dict(row) for row in await conn.fetch(DEFAULTS_SQL, inserted)]
         sequences = [dict(row) for row in await conn.fetch(SEQUENCES_SQL, inserted)]
     return {"role": role, "heads": heads, "tables": tables, "functions": functions,
@@ -322,22 +420,25 @@ async def run_configured(manifest: dict, expected_heads: list[str], environ) -> 
     if read and read != primary:
         paths["optional_read_pool"] = await inspect_dsn(read, manifest, expected_heads, require_admin=False)
     return {"version": 1, "status": "passed" if all(item["status"] == "passed" for item in paths.values()) else "failed",
+            "appsumo_checked": manifest["appsumo_checked"],
             "paths": paths, "read_pool_aliases_primary": not read or read == primary, "limits": LIMITS}
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--contract", action="store_true", help="Print contract only; no environment file or database access")
+    parser.add_argument("--appsumo", action="store_true", help="Check licensing access before enabling the feature")
     args = parser.parse_args()
     if args.contract:
-        print(json.dumps(contract(), indent=2))
+        print(json.dumps(contract(appsumo=args.appsumo), indent=2))
         return 0
     sys.path.insert(0, str(BACKEND_ROOT))
     from app.core.dotenv_compat import load_dotenv
     from scripts.verify_alembic_current_heads import _repository_scripts
 
     load_dotenv(dotenv_path=BACKEND_ROOT / ".env", override=False)
-    manifest = contract(platform_sip=platform_sip_configured(os.environ))
+    manifest = contract(platform_sip=platform_sip_configured(os.environ),
+                        appsumo=args.appsumo or appsumo_configured(os.environ))
     try:
         expected_heads = _repository_scripts(BACKEND_ROOT).get_heads()
         result = asyncio.run(run_configured(manifest, expected_heads, os.environ))

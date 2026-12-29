@@ -4,7 +4,22 @@ import React from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { createPortal } from "react-dom";
 import { useEffect, useId, useMemo, useRef } from "react";
+import { X } from "lucide-react";
 import { cn } from "@/lib/utils";
+
+/** For a window whose own content offers no way to close it: a phone has no Escape key. */
+function CloseButton({ onClose }: { onClose: () => void }) {
+    return (
+        <button
+            type="button"
+            aria-label="Close"
+            onClick={onClose}
+            className="absolute right-2 top-2 inline-flex h-10 w-10 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        >
+            <X className="h-4 w-4" aria-hidden />
+        </button>
+    );
+}
 
 function getFocusableElements(container: HTMLElement) {
     const selector =
@@ -45,6 +60,7 @@ export function Modal({
     size = "md",
     trapFocus = true,
     initialFocusRef,
+    showClose = false,
     children,
     footer,
 }: {
@@ -56,6 +72,7 @@ export function Modal({
     size?: "sm" | "md" | "lg" | "xl";
     trapFocus?: boolean;
     initialFocusRef?: React.RefObject<HTMLElement | null>;
+    showClose?: boolean;
     children: React.ReactNode;
     footer?: React.ReactNode;
 }) {
@@ -181,7 +198,7 @@ export function Modal({
                         )}
                     >
                         {(title || description) && (
-                            <div className="border-b border-border px-5 py-4">
+                            <div className={cn("border-b border-border px-5 py-4", showClose && "pr-14")}>
                                 {title ? (
                                     <div id={titleId} className="text-base font-semibold text-foreground">
                                         {title}
@@ -196,6 +213,7 @@ export function Modal({
                         )}
                         <div className="min-h-0 max-h-[70vh] overflow-y-auto px-5 py-4">{children}</div>
                         {footer ? <div className="border-t border-border px-5 py-4">{footer}</div> : null}
+                        {showClose ? <CloseButton onClose={() => onOpenChange(false)} /> : null}
                     </div>
                 </div>
             ) : null
@@ -260,7 +278,7 @@ export function Modal({
                             transition={{ type: "spring", stiffness: 260, damping: 24 }}
                         >
                             {(title || description) && (
-                                <div className="border-b border-border px-5 py-4">
+                                <div className={cn("border-b border-border px-5 py-4", showClose && "pr-14")}>
                                     {title ? (
                                         <div id={titleId} className="text-base font-semibold text-foreground">
                                             {title}
@@ -275,6 +293,7 @@ export function Modal({
                             )}
                             <div className="min-h-0 max-h-[70vh] overflow-y-auto px-5 py-4">{children}</div>
                             {footer ? <div className="border-t border-border px-5 py-4">{footer}</div> : null}
+                            {showClose ? <CloseButton onClose={() => onOpenChange(false)} /> : null}
                         </motion.div>
                     </div>
                 ) : null}

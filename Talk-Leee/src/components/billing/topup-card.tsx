@@ -302,7 +302,7 @@ export function TopupCard({
                 </span>
                 <span
                   className={`text-base font-bold tabular-nums ${
-                    lowBalance ? "text-amber-600 dark:text-amber-400" : "text-foreground"
+                    lowBalance ? "text-amber-700 dark:text-amber-400" : "text-foreground"
                   }`}
                 >
                   {balance.remaining_minutes.toLocaleString()}

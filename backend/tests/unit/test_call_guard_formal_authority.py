@@ -10,6 +10,7 @@ from app.domain.services.call_guard import CallGuard
 from app.domain.services.telephony.call_authority import (
     CallAuthorityUnavailable,
     evaluate_call_authority,
+    read_call_authority,
     read_call_authority_rows,
     read_formal_account_authority,
 )
@@ -146,6 +147,22 @@ async def test_active_account_reads_current_formal_authority_under_service_scope
     assert "p.id = t.white_label_partner_id" in sql
     assert "WHERE t.id = $1::uuid" in sql and str(args[0]) == TENANT
     assert "partner_id = $1" not in sql
+
+
+@pytest.mark.parametrize("paused", [False, True])
+async def test_hold_arriving_during_license_lookup_wins_at_admission(paused):
+    class DuringAdmission(Connection):
+        async def fetchrow(self, query, *args):
+            if "appsumo:paused" in query:
+                assert str(args[0]) == TENANT
+                self.row = authority_row(active_holds=[hold()])
+                return {"plan_id": "appsumo:paused"} if paused else None
+            return await super().fetchrow(query, *args)
+
+    conn = DuringAdmission(authority_row())
+    decision = await read_call_authority(conn, TENANT)
+    assert not decision.allowed and decision.reason == "formal_account_hold"
+    assert "p.id = t.white_label_partner_id" in conn.statements[-1][0]
 
 
 @pytest.mark.parametrize(

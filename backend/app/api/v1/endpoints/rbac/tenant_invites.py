@@ -29,6 +29,8 @@ from app.core.postgres_adapter import Client
 from app.core.security.auth_abuse import enforce_budget
 from app.core.security.rbac import normalize_role
 from app.domain.services import team_invites
+from app.domain.services.appsumo.licenses import DealError, require_invite_capacity
+from app.domain.services.appsumo.messages import LIMIT_MESSAGES
 from app.domain.services.audit_logger import AuditEvent, AuditLogger
 from app.domain.services.email_service import get_email_service
 
@@ -125,6 +127,12 @@ async def invite_teammate(
                 status_code=status.HTTP_409_CONFLICT,
                 detail="This email already has an account, so it cannot be invited.",
             )
+        try:
+            await require_invite_capacity(conn, redis, tenant_id, recipient=email)
+        except DealError as exc:
+            code = str(exc)
+            raise HTTPException(409, {"code": code, "message": LIMIT_MESSAGES[code]},
+                                headers={"Cache-Control": "no-store"}) from None
         # At most 10 workspaces may invite one person in a day, each at most
         # 3 times (above): one inbox gets at most 30 invites a day, and
         # blocking someone's invites takes 10 workspaces, not one. The

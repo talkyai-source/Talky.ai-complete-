@@ -14,6 +14,7 @@ import logging
 from typing import Tuple, Type
 
 from app.core.db import DATABASE_RETRYABLE_ERRORS
+from app.domain.services.appsumo.messages import limit_message
 
 logger = logging.getLogger(__name__)
 
@@ -48,6 +49,10 @@ def tool_error_text(
     except Exception:  # noqa: BLE001 - a message that cannot be read is not passed on
         pass
     try:
+        limit = limit_message(exc)
+        if limit:
+            logger.info("assistant_tool_refused tool=%s error_type=plan_limit", tool)
+            return limit
         logger.error(
             "assistant_tool_failed tool=%s error_type=%s",
             tool, type(exc).__name__,

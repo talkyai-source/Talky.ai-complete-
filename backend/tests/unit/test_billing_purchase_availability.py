@@ -90,3 +90,18 @@ async def test_plans_mark_checkout_unavailable_for_a_user_who_would_be_refused(p
     assert first["checkout_available"] is False and "test mode" in first["unavailable_reason"]
     assert second["unavailable_reason"] == "provider says no", "a provider reason is kept"
     assert team[0]["price_options"][0]["checkout_available"] is True
+
+
+@pytest.mark.parametrize("role", [None, "tenant_admin", "viewer", "platform_admin"])
+@pytest.mark.parametrize("enabled", [False, True])
+async def test_license_review_discovery_is_only_for_enabled_platform_staff(role, enabled, monkeypatch):
+    from app.core import config
+
+    caller = SimpleNamespace(role=role, email="example@example.invalid") if role else None
+    monkeypatch.setattr(config, "get_settings", lambda: config.Settings(_env_file=None, appsumo_enabled=enabled))
+    result = await billing_ep.get_billing_config(current_user=caller)
+    if enabled and role == "platform_admin":
+        assert result["appsumo_review_enabled"] is True
+    else:
+        assert "appsumo_review_enabled" not in result
+    assert [field for field in result if field.startswith("appsumo") and field != "appsumo_review_enabled"] == []

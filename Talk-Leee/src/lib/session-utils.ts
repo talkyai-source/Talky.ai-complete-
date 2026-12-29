@@ -161,7 +161,7 @@ export async function logoutAllOtherSessions(_token?: string): Promise<{ success
   const outcomes = await Promise.allSettled(others.map((s) => logoutSession(undefined, s.id)));
   const unconfirmed = outcomes.filter((outcome) => outcome.status === "rejected").length;
   if (unconfirmed > 0) {
-    throw new Error(`${unconfirmed} of ${others.length} session revocations were not confirmed; ${others.length - unconfirmed} confirmed. Refresh the device list before trying again.`);
+    throw new Error(`Signing out ${unconfirmed} of ${others.length} devices was not confirmed; ${others.length - unconfirmed} confirmed. Check the list before trying again.`);
   }
   return { success: true };
 }

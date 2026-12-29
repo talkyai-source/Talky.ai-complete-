@@ -40,6 +40,8 @@ export default function CampaignsPage() {
     const [notice, setNotice] = useState<{ campaignId: string | null; notice: CampaignControlNotice } | null>(null);
     // Which details modal (if any) the open Start dialog was asked from.
     const startScope = useRef<string | null>(null);
+    // The campaign whose open details modal the running Pause / Stop was asked from.
+    const controlScope = useRef<string | null>(null);
     // 3.4 E4: the Export window, opened from the table's buttons or the command bar.
     const [exportOpen, setExportOpen] = useState(false);
 
@@ -74,19 +76,20 @@ export default function CampaignsPage() {
         },
     });
 
-    async function handlePause(id: string) {
+    async function handleControl(id: string, run: typeof runCampaignPause) {
         setNotice(null);
-        const result = await runCampaignPause(id, refresh);
-        if (result) setNotice({ campaignId: id, notice: result });
+        controlScope.current = id;
+        const result = await run(id, refresh);
+        if (result && controlScope.current === id) setNotice({ campaignId: id, notice: result });
+        else if (result) {
+            // The details modal was closed meanwhile: say it above the list, by name.
+            const name = campaigns.find((c) => c.id === id)?.name;
+            setNotice({ campaignId: null, notice: name ? { ...result, lines: result.lines.map((line) => `${name}: ${line}`) } : result });
+        }
         if (result?.kind === "error") void refresh();
     }
-
-    async function handleStop(id: string) {
-        setNotice(null);
-        const result = await runCampaignStop(id, refresh);
-        if (result) setNotice({ campaignId: id, notice: result });
-        if (result?.kind === "error") void refresh();
-    }
+    const handlePause = (id: string) => handleControl(id, runCampaignPause);
+    const handleStop = (id: string) => handleControl(id, runCampaignStop);
 
     async function handlePauseMany(targets: Campaign[]) {
         setNotice(null);
@@ -105,10 +108,11 @@ export default function CampaignsPage() {
         );
     }
 
-    // A closed details modal takes its message with it; a start still running
-    // from it reports to the list instead.
+    // A closed details modal takes its message with it; a start, pause or stop
+    // still running from it reports to the list instead.
     function handleNoticeDismiss() {
         startScope.current = null;
+        controlScope.current = null;
         setNotice((current) => (current?.campaignId ? null : current));
     }
 

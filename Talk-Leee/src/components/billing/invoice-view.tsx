@@ -57,7 +57,7 @@ export function BillingInvoiceList() {
     <Card><CardHeader><CardTitle>Recent invoices</CardTitle><CardDescription>Up to 10 most recent saved invoices for this account.</CardDescription></CardHeader>
       <CardContent>{query.isLoading ? <LoadingState title="Loading invoices…" /> : query.isError ?
         <ErrorState requestId={failedReadRequestId(query.error)} title="Invoices did not load" message={formatBillingError(query.error)} onRetry={() => void query.refetch()} /> : query.data?.length === 0 ? <EmptyState title="No invoices recorded." /> :
-          <div className="overflow-x-auto"><table className="min-w-full text-sm"><caption className="sr-only">Recent saved invoice amounts and status</caption>
+          <div className="overflow-x-auto" role="region" aria-label="Recent invoices table" tabIndex={0}><table className="min-w-full text-sm"><caption className="sr-only">Recent saved invoice amounts and status</caption>
             <thead><tr className="border-b text-left"><th scope="col" className="p-3">Invoice</th><th scope="col" className="p-3">Period</th><th scope="col" className="p-3">Invoice total</th><th scope="col" className="p-3">Paid</th><th scope="col" className="p-3">Remaining</th><th scope="col" className="p-3">Status</th></tr></thead>
             <tbody>{query.data?.map((invoice) => <tr key={invoice.id} className="border-b">
               <td className="p-3"><Link className="inline-block py-1 -my-1 font-semibold underline" href={`/billing/invoices/${invoice.id}`}>{invoiceLabel(invoice)}</Link></td>
@@ -98,7 +98,7 @@ export function InvoiceFacts({ invoice }: { invoice: BillingInvoice }) {
     </CardContent></Card>
     <Card><CardHeader><CardTitle>Invoice line items</CardTitle><CardDescription>Recorded invoice amounts. Call usage and allowance are shown separately on Billing.</CardDescription></CardHeader><CardContent>
       {invoice.line_items === null ? <p>Line items unavailable.</p> : invoice.line_items.length === 0 ? <p>No line items recorded.</p> :
-        <div className="overflow-x-auto"><table className="min-w-full text-sm"><caption className="sr-only">Captured provider invoice line items</caption><thead><tr className="border-b text-left"><th scope="col" className="p-3">Description</th><th scope="col" className="p-3">Quantity</th><th scope="col" className="p-3">Period</th><th scope="col" className="p-3">Amount</th></tr></thead><tbody>
+        <div className="overflow-x-auto" role="region" aria-label="Invoice line items table" tabIndex={0}><table className="min-w-full text-sm"><caption className="sr-only">Captured provider invoice line items</caption><thead><tr className="border-b text-left"><th scope="col" className="p-3">Description</th><th scope="col" className="p-3">Quantity</th><th scope="col" className="p-3">Period</th><th scope="col" className="p-3">Amount</th></tr></thead><tbody>
           {invoice.line_items.map((line) => <tr key={line.id} className="border-b"><td className="p-3">{line.description ?? "Description unavailable"}</td><td className="p-3">{line.quantity?.toLocaleString() ?? "Unavailable"}</td><td className="p-3">{invoiceDate(line.period_start)} – {invoiceDate(line.period_end)}</td><td className="p-3 tabular-nums">{money(line.amount, line.currency)}</td></tr>)}
         </tbody></table></div>}
     </CardContent></Card>

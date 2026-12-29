@@ -41,6 +41,15 @@ _PERMISSIONS_POLICY = (
 )
 
 
+def apply_referrer_policy(request: Request, response: Response) -> None:
+    """Keep activation URLs private, including redirects and early errors."""
+    sensitive = request.url.path.startswith("/api/v1/auth/appsumo/")
+    explicit = response.headers.get("Referrer-Policy", "").strip().lower()
+    response.headers["Referrer-Policy"] = (
+        "no-referrer" if sensitive or explicit == "no-referrer" else "strict-origin-when-cross-origin"
+    )
+
+
 class SecurityHeadersMiddleware(BaseHTTPMiddleware):
     def __init__(self, app: ASGIApp) -> None:
         super().__init__(app)
@@ -55,7 +64,7 @@ class SecurityHeadersMiddleware(BaseHTTPMiddleware):
 
         response.headers["X-Frame-Options"] = "DENY"
         response.headers["X-Content-Type-Options"] = "nosniff"
-        response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
+        apply_referrer_policy(request, response)
         response.headers["Permissions-Policy"] = _PERMISSIONS_POLICY
         response.headers["X-XSS-Protection"] = "0"
 

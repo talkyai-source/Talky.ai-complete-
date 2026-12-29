@@ -29,7 +29,10 @@ from app.domain.services import recording_spool
 from app.domain.services.billing_mode import get_billing_mode
 from app.domain.services.telephony.trunk_runtime import evaluate_trunk_runtime
 from app.infrastructure.metrics.email_delivery import ERRORS as EMAIL_ERRORS, read_email_outcome
+from app.infrastructure.metrics.provider_attempt_totals import check_limit, read_rate
 from app.infrastructure.metrics.provider_observations import read_recent
+from scripts.healthwatch_appsumo import check_appsumo_deliveries
+from scripts.healthwatch_calls import check_call_budgets
 
 IO_TIMEOUT_SECONDS = 0.5
 FAILING_KEY = "talky:healthwatch:failing"  # read by app.core.operational_alerts
@@ -171,8 +174,8 @@ async def check_provider_observations(redis):
         failed = sum(record.outcome == "failed" for record in records)
         observation = {"status": "alert" if failed else "ok", "failed_last_observations": failed,
                        "observed_scopes": len(records)}
-    return {"provider_observations": observation,
-            "provider_error_rate": {"status": "unavailable", "reason": "no_request_denominator"}}
+    rate = await read_rate(redis)
+    return {"provider_observations": observation, "provider_error_rate": rate, **check_limit(rate)}
 
 
 # A refused login or missing mailbox settings fail every send, so one is
@@ -583,10 +586,18 @@ def fingerprint(name, value):
         if name == "card_payments":
             return (f"{base}:{_count(value['bundles_unfinished'])}+{_count(value['plans_unconfirmed'])}"
                     f"+{_count(value['bundles_repaired_24h'])}")
+        if name == "appsumo_events":
+            return (f"{base}:{_count(value['failed'])}" + ("+signature" if value["signature_refused"] is True else "")
+                    + ("+settings" if value.get("settings_missing") is True else "")
+                    + ("+off" if value.get("switched_off") is True else ""))
         if name == "units":
             failed = sorted(value["failed"])
             if failed and all(_UNIT_NAME.match(unit) and ":" not in unit for unit in failed):
-                return f"{base}:{'+'.join(failed)}"
+                evidence = "+".join(failed)
+                # The full list stays in the journal. An overlong unit list
+                # must not discard every other failing check from the alert.
+                if len(evidence) <= 600:
+                    return f"{base}:{evidence}"
         if name == "recordings":
             text = (f"{base}:{_count(value['missing'])}+{_count(value['pending_stuck'])}"
                     f"+{_count(value['transfer_missing'])}+{_count(value['unconfirmed_long'])}")
@@ -681,6 +692,8 @@ async def run():
                     pass
                 result.update(await check_database(pool, redis, now=now))
                 result["card_payments"] = await check_card_payments(pool)
+                result.update(await check_call_budgets(pool))
+                result.update(await check_appsumo_deliveries(redis, pool))
             if roles != ["edge"]:
                 await _record_failing_checks(redis, result)
                 await _record_run(redis, now)

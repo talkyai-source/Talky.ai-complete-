@@ -25,6 +25,7 @@ import { api } from "@/lib/api";
 import { AgentNameGender, pruneGenders } from "@/components/campaigns/agent-name-gender";
 import { AGENT_NAMES_OVERFLOW_TEXT, MAX_BRIEF_NAME_LENGTH, PERSONAS, agentNamesOverflow, parseAgentNames, representativeNameTooLong } from "@/lib/campaign-personas";
 import { VoiceProviderPicker } from "@/components/campaigns/voice-provider-picker";
+import { OutboundBriefTemplates, outboundSummaries } from "@/components/campaigns/outbound-brief-templates";
 import { CallingScheduleEditor } from "@/components/campaigns/calling-schedule-editor";
 import { callingSchedulePayload, defaultCallingSchedule } from "@/lib/calling-schedule-text";
 import { CampaignBriefFields } from "@/components/campaigns/campaign-brief-fields";
@@ -494,7 +495,7 @@ export function CampaignWizard({ afterCreateHref, direction = "outbound", draftS
                 {STEPS.map((label, i) => (
                     <li key={label} className="flex flex-1 items-center gap-2">
                         <div className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-xs font-semibold ${
-                            i < step ? "bg-emerald-500 text-white"
+                            i < step ? "bg-emerald-700 text-white"
                                 : i === step ? "bg-emerald-100 text-emerald-700 ring-2 ring-emerald-500 dark:bg-emerald-950 dark:text-emerald-300"
                                     : "bg-gray-100 text-gray-400 dark:bg-white/10"}`}>
                             {i < step ? <Check className="h-3.5 w-3.5" /> : i + 1}
@@ -518,6 +519,22 @@ export function CampaignWizard({ afterCreateHref, direction = "outbound", draftS
             <div className="rounded-2xl border border-gray-200 dark:border-white/10 bg-white dark:bg-white/5 p-5 shadow-sm">
                 {step === 0 && (
                     <div className="space-y-5">
+                        {!inbound && voiceSelection.pipeline_mode === "cascaded" && !createdCampaignId && (
+                            <OutboundBriefTemplates
+                                persona={personaType}
+                                brief={briefDraft}
+                                guidance={goal}
+                                onChoose={(item) => {
+                                    setPersonaType(item.persona);
+                                    setBriefDraft((draft) => ({
+                                        ...draft,
+                                        opening_objective: item.objective,
+                                        decision_maker_role: item.role,
+                                    }));
+                                    setGoal(item.guidance);
+                                }}
+                            />
+                        )}
                         <div className="grid gap-4 sm:grid-cols-2">
                             <div>
                                 <Label htmlFor="cw-name">Campaign name <span className="text-destructive" aria-hidden="true">*</span></Label>
@@ -544,7 +561,7 @@ export function CampaignWizard({ afterCreateHref, direction = "outbound", draftS
                                                 : "border-gray-200 dark:border-white/10 hover:border-gray-300"}`}
                                     >
                                         <div className="text-sm font-semibold text-gray-900 dark:text-zinc-100">{p.title}</div>
-                                        <div className="mt-0.5 text-xs text-muted-foreground">{p.summary}</div>
+                                        <div className="mt-0.5 text-xs text-muted-foreground">{inbound ? p.summary : outboundSummaries[p.value]}</div>
                                     </button>
                                 ))}
                             </div>

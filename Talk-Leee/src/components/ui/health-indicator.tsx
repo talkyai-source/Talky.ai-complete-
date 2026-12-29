@@ -6,9 +6,9 @@ import { cn } from "@/lib/utils";
 type Variant = "ok" | "degraded" | "down";
 
 function meta(variant: Variant) {
-    if (variant === "ok") return { label: "Healthy", dot: "bg-emerald-500", text: "text-emerald-700", ring: "ring-emerald-500/20" };
-    if (variant === "degraded") return { label: "Degraded", dot: "bg-amber-500", text: "text-amber-700", ring: "ring-amber-500/20" };
-    return { label: "Down", dot: "bg-red-500", text: "text-red-700", ring: "ring-red-500/20" };
+    if (variant === "ok") return { label: "Healthy", dot: "bg-emerald-500", text: "text-emerald-700 dark:text-emerald-400", ring: "ring-emerald-500/20" };
+    if (variant === "degraded") return { label: "Degraded", dot: "bg-amber-500", text: "text-amber-700 dark:text-amber-400", ring: "ring-amber-500/20" };
+    return { label: "Down", dot: "bg-red-500", text: "text-red-700 dark:text-red-400", ring: "ring-red-500/20" };
 }
 
 export function HealthIndicator({ className }: { className?: string }) {

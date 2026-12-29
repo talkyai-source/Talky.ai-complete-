@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
+import { isDealPlan } from "@/lib/appsumo";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { useBillingPlan, useBillingPlans } from "@/lib/billing-api";
@@ -85,6 +86,15 @@ export function BillingPlanSelector({ scope, onNavigate = navigate, initialInter
     try { const url = await openBillingPortal(controller.signal); if (alive.current) onNavigate(url); }
     catch (failure) { if (alive.current) setPortalError(purchaseErrorText(failure)); }
     finally { portalLock.current = false; if (alive.current) setPortalBusy(false); }
+  }
+  if (isDealPlan(subscription?.plan_id)) {
+    return <section className="space-y-4 rounded-xl border p-5">
+      <h2 className="font-semibold">Your AppSumo license</h2>
+      <p className="text-sm text-muted-foreground">{subscription?.plan_id === "appsumo:paused"
+        ? "Review your remaining minutes and calling options in Billing."
+        : "This workspace already has a license. Manage tier changes in AppSumo."}</p>
+      <Button asChild variant="outline"><Link href="/billing">View billing</Link></Button>
+    </section>;
   }
   return <div className="space-y-6">
     <PurchaseNotice purchase={purchase} />

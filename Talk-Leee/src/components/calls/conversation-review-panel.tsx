@@ -300,7 +300,7 @@ export function ConversationReviewPanel({ callId }: { callId: string }) {
                                 className={`rounded-full border px-3 py-1 text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
                                     on
                                         ? good
-                                            ? "border-emerald-500/50 bg-emerald-500/10 text-emerald-600"
+                                            ? "border-emerald-500/50 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400"
                                             : "border-primary/50 bg-primary/10 text-primary"
                                         : "border-border bg-background text-muted-foreground hover:bg-accent hover:text-foreground"
                                 }`}

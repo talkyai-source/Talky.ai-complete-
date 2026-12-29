@@ -24,6 +24,7 @@ from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.responses import JSONResponse
 from app.core.error_handlers import _DEFAULT_CODES, _envelope, http_exception_handler
 from app.core.retry_wait import wait_words
+from app.core.security_headers_middleware import apply_referrer_policy
 
 logger = logging.getLogger(__name__)
 
@@ -488,7 +489,7 @@ class APISecurityMiddleware(BaseHTTPMiddleware):
         response.headers["X-Content-Type-Options"] = "nosniff"
         response.headers["X-Frame-Options"] = "DENY"
         response.headers["X-XSS-Protection"] = "1; mode=block"
-        response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
+        apply_referrer_policy(request, response)
 
         # Add rate limit headers if present
         if hasattr(request.state, "rate_limit_headers"):

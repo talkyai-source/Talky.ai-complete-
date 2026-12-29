@@ -483,7 +483,7 @@ function AIOptionsEditor({ scope }: { scope: string }) {
             onClick={handleSaveConfig}
             disabled={saving || !canEdit}
             aria-busy={saving}
-            className={`${className} items-center gap-2 rounded-lg bg-emerald-500 font-semibold text-white transition hover:bg-emerald-600 disabled:cursor-wait disabled:opacity-70 disabled:hover:bg-emerald-500`}
+            className={`${className} items-center gap-2 rounded-lg bg-emerald-700 font-semibold text-white transition hover:bg-emerald-800 disabled:cursor-wait disabled:opacity-70 disabled:hover:bg-emerald-700`}
         >
             {saving ? <RefreshCw className="h-4 w-4 animate-spin" aria-hidden /> : <Save className="h-4 w-4" aria-hidden />}
             <span>{saving ? "Saving…" : "Save Configuration"}</span>
@@ -545,7 +545,7 @@ function AIOptionsEditor({ scope }: { scope: string }) {
                     <AnimatePresence>
                         {error && (
                             <motion.div initial={{ opacity: 0, y: -8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -8 }} role="alert" className="rounded-xl border border-red-500/30 bg-red-500/10 p-4">
-                                <div className="flex items-center gap-3 text-red-500"><AlertCircle className="h-5 w-5" /><span>{error}</span></div>
+                                <div className="flex items-center gap-3 text-red-700 dark:text-red-400"><AlertCircle className="h-5 w-5" /><span>{error}</span></div>
                             </motion.div>
                         )}
                     </AnimatePresence>
@@ -560,7 +560,7 @@ function AIOptionsEditor({ scope }: { scope: string }) {
                         {latencyWarnings.length > 0 && (
                             <motion.div initial={{ opacity: 0, y: -8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -8 }} className="space-y-2">
                                 {latencyWarnings.map((w, i) => (
-                                    <div key={i} className="flex items-start gap-2 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-sm text-amber-600 dark:text-amber-300"><span className="mt-0.5 shrink-0">⚠</span><span>{w}</span></div>
+                                    <div key={i} className="flex items-start gap-2 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-sm text-amber-700 dark:text-amber-300"><span className="mt-0.5 shrink-0">⚠</span><span>{w}</span></div>
                                 ))}
                             </motion.div>
                         )}
@@ -691,10 +691,10 @@ function AIOptionsEditor({ scope }: { scope: string }) {
                             {(() => {
                                 const advice = temperatureAdvice(config.llm_temperature);
                                 const toneCls: Record<string, string> = {
-                                    good: "border-emerald-500/40 bg-emerald-500/10 text-emerald-300",
+                                    good: "border-emerald-500/40 bg-emerald-500/10 text-emerald-800 dark:text-emerald-300",
                                     ok: "border-border bg-muted/40 text-muted-foreground",
-                                    warn: "border-amber-500/40 bg-amber-500/10 text-amber-300",
-                                    bad: "border-red-500/40 bg-red-500/10 text-red-300",
+                                    warn: "border-amber-500/40 bg-amber-500/10 text-amber-800 dark:text-amber-300",
+                                    bad: "border-red-500/40 bg-red-500/10 text-red-700 dark:text-red-300",
                                 };
                                 return (
                                     <div className={`rounded-lg border p-2.5 text-xs ${toneCls[advice.tone]}`}>
@@ -811,7 +811,7 @@ function AIOptionsEditor({ scope }: { scope: string }) {
                             ) : voicesQuery.isError ? (
                                 <div className="col-span-full"><ErrorState requestId={failedReadRequestId(voicesQuery.error)} message={(voicesQuery.error as { code?: unknown } | null)?.code === "timeout" ? "Voices took too long to load. Reload to fetch them." : "Voices could not be loaded."} onRetry={() => void voicesQuery.refetch()} /></div>
                             ) : filteredVoices.length === 0 && (
-                                <div className="col-span-full rounded-lg border border-red-500/30 bg-red-500/10 p-4 text-sm text-red-500">
+                                <div className="col-span-full rounded-lg border border-red-500/30 bg-red-500/10 p-4 text-sm text-red-700 dark:text-red-400">
                                     {ttsProvider === "elevenlabs" && elevenLabsError
                                         ? <><span className="font-semibold">ElevenLabs API error:</span>{" "}{elevenLabsError.includes("401") ? "API key invalid/expired. Update ELEVENLABS_API_KEY and restart the server." : elevenLabsError}</>
                                         : `No voices available for "${ttsProvider}". Check the provider key and reload.`}
@@ -876,7 +876,7 @@ function AIOptionsEditor({ scope }: { scope: string }) {
                                         <p className="truncate text-sm font-medium text-foreground">{getDisplayVoiceName(selectedVoice)}</p>
                                         <p className="truncate text-xs text-muted-foreground">{selectedVoice.description}</p>
                                     </div>
-                                    <button onClick={() => handlePreviewVoiceById(selectedVoice.id)} disabled={isPlaying || !canEdit} className="flex items-center gap-2 rounded-lg bg-emerald-500 px-4 py-2 text-sm font-medium text-white transition hover:bg-emerald-600 disabled:opacity-60">
+                                    <button onClick={() => handlePreviewVoiceById(selectedVoice.id)} disabled={isPlaying || !canEdit} className="flex items-center gap-2 rounded-lg bg-emerald-700 px-4 py-2 text-sm font-medium text-white transition hover:bg-emerald-800 disabled:opacity-60">
                                         {isPlaying ? <Equalizer active color="#fff" /> : <Play className="h-4 w-4" />}<span>Preview</span>
                                     </button>
                                 </div>
@@ -888,7 +888,7 @@ function AIOptionsEditor({ scope }: { scope: string }) {
                     <Card delay={0.15} className="xl:col-span-5">
                         <SectionHeader icon={<Zap className="h-5 w-5" />} title="Latency Metrics" subtitle="Real-time pipeline performance"
                             right={
-                                <button onClick={handleRunBenchmark} disabled={benchmarking || !canEdit} className="flex items-center gap-2 rounded-lg bg-emerald-500 px-4 py-2 font-medium text-white transition hover:bg-emerald-600 disabled:opacity-50">
+                                <button onClick={handleRunBenchmark} disabled={benchmarking || !canEdit} className="flex items-center gap-2 rounded-lg bg-emerald-700 px-4 py-2 font-medium text-white transition hover:bg-emerald-800 disabled:opacity-50">
                                     {benchmarking ? <RefreshCw className="h-4 w-4 animate-spin" /> : <Zap className="h-4 w-4" />}<span>Run Benchmark</span>
                                 </button>
                             }
@@ -903,7 +903,7 @@ function AIOptionsEditor({ scope }: { scope: string }) {
                             ] as const).map(([label, val], i) => (
                                 <motion.div key={label} initial={{ opacity: 0, scale: 0.95 }} animate={{ opacity: 1, scale: 1 }} transition={{ delay: 0.04 * i }} whileHover={{ y: -2 }} className="rounded-xl border border-border bg-muted/30 p-4 text-center">
                                     <p className="text-2xl font-bold tabular-nums text-emerald-500">{val !== undefined ? val.toFixed(0) : "—"}</p>
-                                    <p className="mt-1 text-xs text-muted-foreground">{label} <span className="opacity-60">(ms)</span></p>
+                                    <p className="mt-1 text-xs text-muted-foreground">{label} <span>(ms)</span></p>
                                 </motion.div>
                             ))}
                         </div>
@@ -969,7 +969,7 @@ function AIOptionsEditor({ scope }: { scope: string }) {
                         <div className="space-y-4">
                             <div className="flex flex-col gap-3 sm:flex-row">
                                 <input type="text" aria-label="Send a message to the selected model" value={testMessage} onChange={(e) => setTestMessage(e.target.value)} onKeyDown={(e) => e.key === "Enter" && handleTestLLM()} placeholder="Type a message to test the LLM…" className="flex-1 rounded-lg border border-border bg-background px-4 py-2.5 text-sm text-foreground placeholder:text-muted-foreground outline-none transition focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500/40" />
-                                <button onClick={handleTestLLM} disabled={testing || !canEdit || !testMessage.trim()} className="flex items-center justify-center gap-2 rounded-lg bg-emerald-500 px-6 py-2.5 font-medium text-white transition hover:bg-emerald-600 disabled:opacity-50">{testing ? <RefreshCw className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}<span>Send</span></button>
+                                <button onClick={handleTestLLM} disabled={testing || !canEdit || !testMessage.trim()} className="flex items-center justify-center gap-2 rounded-lg bg-emerald-700 px-6 py-2.5 font-medium text-white transition hover:bg-emerald-800 disabled:opacity-50">{testing ? <RefreshCw className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}<span>Send</span></button>
                                 {saveConfigButton("flex md:hidden w-full sm:w-auto justify-center px-6 py-2.5")}
                             </div>
                             {testResponse && <div className="rounded-lg border border-border bg-muted/40 p-4"><p className="whitespace-pre-wrap text-sm text-foreground">{testResponse}</p></div>}

@@ -167,7 +167,7 @@ export function QuickReviewButtons({
                                 : "Good conversation"
                     }
                     className={`${base} ${isUp
-                        ? "border-emerald-500/50 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400"
+                        ? "border-emerald-500/50 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400"
                         : idle
                         }`}
                 >
@@ -194,7 +194,7 @@ export function QuickReviewButtons({
                                 : "Something went wrong in this call"
                     }
                     className={`${base} ${isDown
-                        ? "border-red-500/50 bg-red-500/10 text-red-600 dark:text-red-400"
+                        ? "border-red-500/50 bg-red-500/10 text-red-700 dark:text-red-400"
                         : idle
                         }`}
                 >

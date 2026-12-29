@@ -411,6 +411,7 @@ export function CampaignPerformanceTable({
     const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
     // Why the last delete was refused, shown in the delete dialog.
     const [deleteError, setDeleteError] = useState("");
+    const [deleting, setDeleting] = useState(false);
     const [exportOpenLocal, setExportOpenLocal] = useState(false);
     const exportOpen = exportOpenProp ?? exportOpenLocal;
     const setExportOpen = onExportOpenChange ?? setExportOpenLocal;
@@ -768,10 +769,32 @@ export function CampaignPerformanceTable({
     // selected campaign is handed over, whatever its status.
     const bulkResume = () => onResume(campaigns.filter((campaign) => selected.has(campaign.id)).map((campaign) => campaign.id));
 
-    const bulkDelete = async () => {
-        const ids = Array.from(selected);
-        for (const id of ids) await onDelete(id);
-        setSelected(new Set());
+    const deleteIds = confirmDeleteId === null ? [] : confirmDeleteId === "__bulk__" ? Array.from(selected) : [confirmDeleteId];
+    const deleteTargets = campaigns.filter((campaign) => deleteIds.includes(campaign.id));
+    const askDelete = (id: string) => {
+        setDeleteError("");
+        setConfirmDeleteId(id);
+    };
+    const runDelete = async () => {
+        if (deleting) return;
+        setDeleting(true);
+        setDeleteError("");
+        const refused: Array<{ id: string; text: string }> = [];
+        for (const id of deleteIds) {
+            try {
+                await onDelete(id);
+            } catch (err) {
+                // A refused delete stays in the dialog, in the server's words.
+                const reason = err instanceof Error ? err.message : "Could not delete the campaign.";
+                const name = campaigns.find((campaign) => campaign.id === id)?.name;
+                refused.push({ id, text: deleteIds.length > 1 && name ? `${name}: ${reason}` : reason });
+            }
+        }
+        // Only what was refused stays selected, so a second try does not ask for the deleted ones again.
+        if (confirmDeleteId === "__bulk__") setSelected(new Set(refused.map((entry) => entry.id)));
+        setDeleteError(refused.map((entry) => entry.text).join("\n"));
+        if (refused.length === 0) setConfirmDeleteId(null);
+        setDeleting(false);
     };
 
     const TableHeader = (
@@ -1047,7 +1070,7 @@ export function CampaignPerformanceTable({
                             type="button"
                             variant="outline"
                             onClick={() => setExportOpen(true)}
-                            className="h-10 border-teal-500/60 bg-teal-600 text-white shadow-sm hover:bg-teal-700 hover:text-white"
+                            className="h-10 border-teal-500/60 bg-teal-700 text-white shadow-sm hover:bg-teal-800 hover:text-white"
                         >
                             Export
                         </Button>
@@ -1055,7 +1078,7 @@ export function CampaignPerformanceTable({
                                 <Button
                                 asChild
                                 variant="outline"
-                                className="h-10 border-teal-500/60 bg-teal-600 text-white shadow-sm hover:bg-teal-700 hover:text-white"
+                                className="h-10 border-teal-500/60 bg-teal-700 text-white shadow-sm hover:bg-teal-800 hover:text-white"
                             >
                                 <Link href="/campaigns/new" className="shrink-0">
                                     Create campaign
@@ -1114,7 +1137,7 @@ export function CampaignPerformanceTable({
                                 <Download className="h-4 w-4" />
                                 Export Selected
                             </Button>
-                            <Button type="button" variant="destructive" size="sm" className="sm:col-start-3 sm:row-start-2 sm:w-40 sm:justify-start" onClick={() => setConfirmDeleteId("__bulk__")} disabled={!allowed.delete}>
+                            <Button type="button" variant="destructive" size="sm" className="sm:col-start-3 sm:row-start-2 sm:w-40 sm:justify-start" onClick={() => askDelete("__bulk__")} disabled={!allowed.delete}>
                                 <Trash2 className="h-4 w-4" />
                                 Delete Selected
                             </Button>
@@ -1328,6 +1351,7 @@ export function CampaignPerformanceTable({
                 title="Export & Reporting"
                 description={selected.size > 0 ? "Exports selected campaigns." : "Exports the current page."}
                 size="lg"
+                showClose
             >
                 <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
                     <div className="rounded-xl border border-border bg-muted/30 p-4">
@@ -1337,7 +1361,7 @@ export function CampaignPerformanceTable({
                                 PDF
                             </Button>
                             <Button type="button" variant="secondary" onClick={() => onExport("csv")}>
-                                Excel
+                                Excel (.csv)
                             </Button>
                             <Button type="button" variant="secondary" onClick={() => onExport("csv")}>
                                 CSV
@@ -1445,6 +1469,7 @@ export function CampaignPerformanceTable({
                 title={detailsCampaign ? detailsCampaign.name : "Campaign Details"}
                 description={detailsCampaign ? campaignDisplayStatus(detailsCampaign.status, { starting: detailsStarting, stopping: detailsStopping }) : undefined}
                 size="lg"
+                showClose
             >
                 {detailsCampaign ? (
                     <div className="space-y-4">
@@ -1529,7 +1554,8 @@ export function CampaignPerformanceTable({
                                     variant="destructive"
                                     onClick={() => {
                                         setDetailsId(null);
-                                        setConfirmDeleteId(detailsCampaign.id);
+                                        onNoticeDismiss?.();
+                                        askDelete(detailsCampaign.id);
                                     }}
                                 >
                                     Delete
@@ -1546,43 +1572,33 @@ export function CampaignPerformanceTable({
             <Modal
                 open={confirmDeleteId !== null}
                 onOpenChange={(next) => {
+                    if (next || deleting) return;
                     setDeleteError("");
-                    setConfirmDeleteId(next ? confirmDeleteId : null);
+                    setConfirmDeleteId(null);
                 }}
                 title="Confirm delete"
-                description={confirmDeleteId === "__bulk__" ? "Delete all selected campaigns?" : "Delete this campaign?"}
+                description={deleteIds.length > 1 ? `Delete ${deleteIds.length} selected campaigns?` : deleteTargets[0] ? `Delete “${deleteTargets[0].name}”?` : "Delete this campaign?"}
                 size="sm"
                 footer={
                     <div className="flex items-center justify-end gap-2">
-                        <Button type="button" variant="outline" onClick={() => { setDeleteError(""); setConfirmDeleteId(null); }}>
+                        <Button type="button" variant="outline" disabled={deleting} onClick={() => { setDeleteError(""); setConfirmDeleteId(null); }}>
                             Cancel
                         </Button>
-                        <Button
-                            type="button"
-                            variant="destructive"
-                            onClick={async () => {
-                                if (!confirmDeleteId) return;
-                                setDeleteError("");
-                                try {
-                                    if (confirmDeleteId === "__bulk__") await bulkDelete();
-                                    else await onDelete(confirmDeleteId);
-                                    setConfirmDeleteId(null);
-                                } catch (err) {
-                                    // A refused delete stays in the dialog, in the server's words.
-                                    setDeleteError(err instanceof Error ? err.message : "Could not delete the campaign.");
-                                }
-                            }}
-                        >
-                            Delete
+                        <Button type="button" variant="destructive" disabled={deleting} onClick={() => { void runDelete(); }}>
+                            {deleting ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : null}
+                            {deleting ? "Deleting…" : "Delete"}
                         </Button>
                     </div>
                 }
             >
                 <div className="text-sm text-muted-foreground">
                     This action cannot be undone.
+                    {deleteTargets.some((campaign) => (campaign.status || "").toLowerCase() === "running")
+                        ? " A running campaign is stopped first and its live calls end."
+                        : null}
                 </div>
                 {deleteError ? (
-                    <div role="alert" className="mt-3 text-sm font-semibold text-destructive">
+                    <div role="alert" className="mt-3 whitespace-pre-line text-sm font-semibold text-destructive">
                         {deleteError}
                     </div>
                 ) : null}

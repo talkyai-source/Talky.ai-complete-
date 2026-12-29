@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { z } from "zod";
 import { sharedHttpClient } from "@/lib/api";
+import { isApiClientError } from "@/lib/http-client";
 import type { Call } from "@/lib/dashboard-api";
 import {
     CALL_HISTORY_LEAD_TYPES,
@@ -24,6 +25,11 @@ const valuesSchema = z.object({
 });
 const entrySchema = valuesSchema.extend({ updatedAt: z.string() });
 const responseSchema = z.object({ workflow: entrySchema.nullable() });
+const batchSchema = z.object({ items: z.record(z.string(), z.unknown()) });
+// The shared read takes at most 200 calls and refuses the whole request when
+// one id is not a UUID, so such an id is read alone.
+const BATCH_LIMIT = 200;
+const UUID = /^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i;
 export type CallWorkflowPatch = Partial<Omit<CallHistoryWorkflowEntry, "updatedAt">>;
 type View = { scope: string; workflow: CallHistoryWorkflowMap; busy: boolean; failed: boolean; backupUnavailable: boolean };
 type Item = {
@@ -59,6 +65,7 @@ class WorkflowSession {
     private importedKey: string;
     private backupUnavailable = false;
     private unreadableBackup = false;
+    private batchUnsupported = false;
 
     constructor(private scope: string, tenant: string, private notify: (view: View) => void) {
         this.pendingKey = `talklee.call-history.pending.v1:${encodeURIComponent(scope)}`;
@@ -112,7 +119,7 @@ class WorkflowSession {
             this.items.set(call.id, item);
             this.enqueue(item);
         }
-        this.emit();
+        this.pump();
     }
 
     change(call: Call, patch: CallWorkflowPatch) {
@@ -127,6 +134,7 @@ class WorkflowSession {
             item.timer = setTimeout(() => {
                 item.timer = undefined;
                 this.enqueue(item);
+                this.pump();
             }, 250);
         }
         this.emit();
@@ -141,25 +149,43 @@ class WorkflowSession {
             item.loaded = false;
             this.enqueue(item);
         }
-        this.emit();
+        this.pump();
     }
 
     private enqueue(item: Item) {
         if (!this.active || item.busy || item.queued) return;
         item.queued = true;
         this.queue.push(item);
-        this.pump();
     }
 
     private pump() {
         while (this.active && this.running < 4 && this.queue.length) {
-            const item = this.queue.shift()!;
-            item.queued = false;
-            item.busy = true;
+            const group = this.next();
+            for (const item of group) {
+                item.queued = false;
+                item.busy = true;
+            }
             this.running += 1;
-            void this.sync(item);
+            void (group.length > 1 ? this.loadTogether(group) : this.sync(group[0]));
         }
         this.emit();
+    }
+
+    private canShareRead(item: Item) {
+        return !item.loaded && !this.batchUnsupported && UUID.test(item.call.id);
+    }
+
+    // The next row to work on, with every other waiting row that can share its read.
+    private next() {
+        const group = [this.queue.shift()!];
+        if (this.canShareRead(group[0])) {
+            this.queue = this.queue.filter((item) => {
+                if (group.length === BATCH_LIMIT || !this.canShareRead(item)) return true;
+                group.push(item);
+                return false;
+            });
+        }
+        return group;
     }
 
     private async request(item: Item, body?: ReturnType<typeof values> & { create_only?: boolean }) {
@@ -175,13 +201,62 @@ class WorkflowSession {
         return workflow;
     }
 
+    // What the server has saved, by call id. A call with nothing saved is absent.
+    private async requestTogether(items: Item[]) {
+        const data = await sharedHttpClient().request({
+            path: "/calls/workflow/batch",
+            method: "POST",
+            body: { call_ids: items.map((item) => item.call.id) },
+            signal: this.abort.signal,
+            ownsOperation: () => this.active,
+        });
+        const saved = new Map(Object.entries(batchSchema.parse(data).items));
+        const asked = new Set(items.map((item) => item.call.id.toLowerCase()));
+        if ([...saved.keys()].some((id) => !asked.has(id))) throw new Error("Unexpected call in the workflow reply");
+        return saved;
+    }
+
+    private setLoaded(item: Item, workflow: CallHistoryWorkflowEntry | null) {
+        item.base = workflow ?? (item.importLegacy ? this.legacy[item.call.id] : defaultCallHistoryWorkflow(item.call));
+        item.loaded = true;
+    }
+
+    // Only the read is shared. Imports and unsaved edits go back to the queue
+    // and are written one call at a time by sync().
+    private async loadTogether(items: Item[]) {
+        let readSingly = false;
+        try {
+            const saved = await this.requestTogether(items);
+            if (!this.active) return;
+            for (const item of items) {
+                const id = item.call.id.toLowerCase();
+                const entry = saved.has(id) ? entrySchema.safeParse(saved.get(id)) : null;
+                // An unusable entry is not "nothing saved": writing over it could lose data.
+                if (entry && !entry.success) item.failed = item.paused = true;
+                else this.setLoaded(item, entry ? entry.data : null);
+            }
+        } catch (error) {
+            if (!this.active) return;
+            readSingly = isApiClientError(error) && (error.status === 404 || error.status === 405);
+            if (readSingly) this.batchUnsupported = true;
+            else for (const item of items) item.failed = item.paused = true;
+        } finally {
+            this.running -= 1;
+            for (const item of items) {
+                item.busy = false;
+                const unsaved = item.importLegacy || (!item.paused && Object.keys(item.pending).length > 0);
+                if (item.loaded ? unsaved : readSingly) this.enqueue(item);
+            }
+            this.pump();
+        }
+    }
+
     private async sync(item: Item) {
         try {
             if (!item.loaded) {
                 const workflow = await this.request(item);
                 if (!this.active) return;
-                item.base = workflow ?? (item.importLegacy ? this.legacy[item.call.id] : defaultCallHistoryWorkflow(item.call));
-                item.loaded = true;
+                this.setLoaded(item, workflow);
                 this.emit();
             }
             if (item.importLegacy) {

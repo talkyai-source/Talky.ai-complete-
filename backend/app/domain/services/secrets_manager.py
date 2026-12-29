@@ -10,7 +10,7 @@ import re
 import secrets
 import string
 from base64 import b64decode, b64encode
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from enum import Enum
 from typing import Any, Optional
 from uuid import UUID, uuid4
@@ -464,7 +464,7 @@ class SecretsManager:
             status = SecretStatus.COMPROMISED
         elif row["revoked_at"]:
             status = SecretStatus.REVOKED
-        elif row["expires_at"] and row["expires_at"] < datetime.utcnow():
+        elif row["expires_at"] and row["expires_at"] < datetime.now(timezone.utc):
             status = SecretStatus.EXPIRED
         elif row["rotated_to"]:
             status = SecretStatus.ROTATED
@@ -967,7 +967,7 @@ class SecretsManager:
             status = SecretStatus.COMPROMISED
         elif row["revoked_at"]:
             status = SecretStatus.REVOKED
-        elif row["expires_at"] and row["expires_at"] < datetime.utcnow():
+        elif row["expires_at"] and row["expires_at"] < datetime.now(timezone.utc):
             status = SecretStatus.EXPIRED
         elif row["rotated_to"]:
             status = SecretStatus.ROTATED

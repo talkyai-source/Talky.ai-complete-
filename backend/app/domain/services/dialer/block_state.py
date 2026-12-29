@@ -95,6 +95,7 @@ _TITLES: dict[BlockCode, str] = {
     BlockCode.CALL_GUARD_THROTTLED: "Call rate limit reached",
     BlockCode.CALL_GUARD_QUEUED: "Queued behind the rate limiter",
     BlockCode.DESTINATION_BUSY: "Number already on a call",
+    BlockCode.PLAN_LIMIT: "Your plan does not allow this call",
 }
 
 

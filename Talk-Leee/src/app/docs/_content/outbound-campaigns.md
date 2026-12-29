@@ -73,6 +73,18 @@ Use the controls above the table to choose how many rows to show at once and to 
 
 ![The top of the campaign form, showing the name, brand, persona options and representative name](/docs/outbound-campaigns-05-identity.webp)
 
+#### Start with a template
+
+In a new outbound campaign, choose **Start with a template** on **Basics** with the **Traditional** voice engine. Each option selects a persona and fills in the opening objective, decision-maker role and additional guidance. You can also write your own brief.
+
+- **Qualify an inquiry** helps the representative find out what the person needs and whether they want a follow-up.
+- **Confirm attendance** asks a registered attendee whether they still plan to come. Add the correct event details in **Knowledge** before testing the conversation.
+- **Return an appointment request** asks for a preferred time and an alternative. Your team checks availability and confirms the appointment. The call leaves the calendar unchanged.
+
+You can switch templates until you edit those fields or approve a next action. To protect your work, the picker stays hidden on custom briefs. Your names, voice and calling hours stay as you set them. Templates leave the choice of approved actions to you.
+
+For a first trial, select **Confirm attendance**, enter a campaign name and your business and representative names, then pick a voice. Review the brief, add event details and check the opening on **Review**. Select **Create campaign** to save. Open the saved campaign to check the voice and instructions before starting any calls.
+
 ### Campaign Name
 
 Enter a clear name that helps your team identify the campaign later.
@@ -95,8 +107,8 @@ Enter the business the agent represents. The field sits beside the campaign name
 Choose the **Persona** that matches the campaign. There are three:
 
 - **Lead Generation** — for outgoing calls: qualify leads and capture their details
-- **Customer Support** — for incoming calls: answer questions and note requests for your team
-- **AI Receptionist** — for incoming calls: answer and take messages
+- **Customer Support** — follow up on a request or confirm attendance
+- **AI Receptionist** — return a call and take a message for your team
 
 A caller is put through to a person only when a transfer is set up for the campaign (outgoing or incoming). The agent does not book appointments or meetings into a calendar. **Next step you offer** is the next step the agent proposes; your team arranges it. On an outgoing campaign it can schedule a callback; on an incoming call it only notes a callback request.
 

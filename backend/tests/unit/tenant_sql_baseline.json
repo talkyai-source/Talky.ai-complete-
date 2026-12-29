@@ -50,7 +50,7 @@
       "reason": "Existing unresolved debt; tenant-scoping review required."
     },
     {
-      "id": "a9ea4ffdd9295d4b3df1614e8b9f92ef855b283a7ebd628b58278bf2bde0a9a3",
+      "id": "9b971b237fc6374ad820860d1853b8a855e1014a859364977e099f5c10b864aa",
       "file": "app/api/v1/endpoints/security_events.py",
       "function": "get_open_alerts",
       "line": 446,
@@ -921,7 +921,7 @@
       "reason": "Existing unresolved debt; tenant-scoping review required."
     },
     {
-      "id": "11457fd275e0f8d4b113bef34e81fdf0da097ed80263a4d65c2ef12d5a6c3cb7",
+      "id": "b2b26ca51fd818f60e2d4c439e7bdb71b417a75e4b5e63c39af7d57f28e3fbe8",
       "file": "app/domain/services/secrets_manager.py",
       "function": "SecretsManager.list_secrets",
       "line": 960,
@@ -1738,7 +1738,7 @@
       "reason": "Existing unresolved debt; tenant-scoping review required."
     },
     {
-      "id": "5ca27732ffee3261033582034d851514b423e20e6ac1b34055c0c37e80932dae",
+      "id": "9bb11aa0d6764545a706dc9a29f9b5d3dc2abc9c07a55a6ae647f346c8c9970d",
       "file": "app/api/v1/endpoints/security_events.py",
       "function": "resolve_security_event",
       "line": 404,
@@ -1915,7 +1915,7 @@
       "reason": "Existing unresolved debt; tenant-scoping review required."
     },
     {
-      "id": "3ae90748c18e00a45a4aaca75adf4920107601a0a9c4586e4e0646fd15a4cc8c",
+      "id": "0d2f07e65f8b2af92fc46c44150197fb5fc2f4197d445e90d52afcb38d5eb3d6",
       "file": "app/api/v1/endpoints/calls.py",
       "function": "list_call_issues",
       "line": 1220,
@@ -1925,7 +1925,7 @@
         "campaigns",
         "dialer_jobs"
       ],
-      "sql": "SELECT DISTINCT ON (dj.phone_number) dj.id, dj.phone_number, dj.campaign_id, dj.lead_id, dj.status, dj.last_outcome, dj.last_error, dj.failure_category, dj.failure_reason, dj.attempt_number, dj.updated_at, camp.name AS campaign_name, camp.status AS campaign_status, camp.calling_config AS calling_config FROM dialer_jobs dj LEFT JOIN campaigns camp ON camp.id = dj.campaign_id AND camp.tenant_id = dj.tenant_id WHERE dj.tenant_id = $1 AND dj.updated_at >= NOW() - make_interval(mins => $2) AND dj.status NOT IN ('completed', 'goal_achieved') AND (dj.failure_reason IS NOT NULL OR dj.last_error IS NOT NULL) AND COALESCE(dj.failure_reason, dj.last_error, '') NOT IN ('call_gap', 'batch_capacity', 'tenant_gap', 'platform_gap', 'platform_at_capacity', 'call_guard_throttled', 'call_guard_queued', 'destination_busy', 'contact_permission_missing') AND NOT EXISTS ( SELECT 1 FROM calls c2 WHERE c2.lead_id = dj.lead_id AND c2.tenant_id = dj.tenant_id AND c2.created_at > dj.updated_at ) {branch} ORDER BY dj.phone_number, dj.updated_at DESC",
+      "sql": "SELECT DISTINCT ON (dj.phone_number) dj.id, dj.phone_number, dj.campaign_id, dj.lead_id, dj.status, dj.last_outcome, dj.last_error, dj.failure_category, dj.failure_reason, dj.attempt_number, dj.updated_at, camp.name AS campaign_name, camp.status AS campaign_status, camp.calling_config AS calling_config FROM dialer_jobs dj LEFT JOIN campaigns camp ON camp.id = dj.campaign_id AND camp.tenant_id = dj.tenant_id WHERE dj.tenant_id = $1 AND dj.updated_at >= NOW() - make_interval(mins => $2) AND dj.status NOT IN ('completed', 'goal_achieved') AND (dj.failure_reason IS NOT NULL OR dj.last_error IS NOT NULL) AND COALESCE(dj.failure_reason, dj.last_error, '') NOT IN ('call_gap', 'batch_capacity', 'tenant_gap', 'platform_gap', 'platform_at_capacity', 'call_guard_throttled', 'call_guard_queued', 'destination_busy', 'deal_concurrency', 'contact_permission_missing') AND NOT EXISTS ( SELECT 1 FROM calls c2 WHERE c2.lead_id = dj.lead_id AND c2.tenant_id = dj.tenant_id AND c2.created_at > dj.updated_at ) {branch} ORDER BY dj.phone_number, dj.updated_at DESC",
       "scoped": false,
       "unresolved": true,
       "bypass": null,
@@ -2890,7 +2890,7 @@
       "reason": "Existing unresolved debt; tenant-scoping review required."
     },
     {
-      "id": "6cf0b733a7424a623f07037669b75177856a161b7b318581248136d14fa252cb",
+      "id": "b94a79fee549c7dfe3da3258e99ec5de553a20b1d5ec899c60ca1ffc501b51ef",
       "file": "app/api/v1/endpoints/security_events.py",
       "function": "update_security_event",
       "line": 357,
@@ -3742,10 +3742,10 @@
       "reason": "Existing unresolved debt; tenant-scoping review required."
     },
     {
-      "id": "b406dfbcdf521448a44d5c1c062bf1567a48d31f253ff6b87d7dcdeb0aa6ee26",
+      "id": "22790aa059272dc807679530f8320943cad7d0fb7d5a5b4bbc0e3f472cb880ef",
       "file": "app/workers/dialer_worker.py",
       "function": "DialerWorker._update_lead_status",
-      "line": 4268,
+      "line": 4280,
       "method": "execute",
       "tables": [
         "leads"
@@ -5247,7 +5247,7 @@
       "reason": "Existing unresolved debt; tenant-scoping review required."
     },
     {
-      "id": "8828cd3e41e3456fb19ae0a9a1e64dbe600a4009ae430039482e824c98f21fe7",
+      "id": "0e1c08b394ad16f20de4375eea16868cb45c988d8909719d7fc0492472fdd9e8",
       "file": "app/api/v1/endpoints/security_events.py",
       "function": "list_security_events",
       "line": 215,
@@ -5644,7 +5644,7 @@
       "reason": "Existing unresolved debt; tenant-scoping review required."
     },
     {
-      "id": "f1e8d3d97a5973326d45688e68e88c34c1791723c5d001ecc5bded6f37b1f321",
+      "id": "0e0ea72bd4e4670d90301be6521c20abd9987709ef3230d50c21d059a447e6e4",
       "file": "app/api/v1/endpoints/calls.py",
       "function": "list_rejected_inbound_calls",
       "line": 1090,
@@ -6304,10 +6304,10 @@
       "reason": "Existing unresolved debt; tenant-scoping review required."
     },
     {
-      "id": "709160e4531de4e01a4f1f7f68700bf853e71fa9746b965ebda5c9c3a108d20e",
+      "id": "e7f4b4b32c29903dafe5a8852fcbe874c9d71718076aae72120e120489a7e19f",
       "file": "app/workers/dialer_worker.py",
       "function": "DialerWorker._release_intent_line_not_ready",
-      "line": 3947,
+      "line": 3959,
       "method": "execute",
       "tables": [
         "calls"
@@ -6658,7 +6658,7 @@
       "reason": "Existing unresolved debt; tenant-scoping review required."
     },
     {
-      "id": "8a47e0e6c9444a697789accdb8aac9122f99588337a520f0b1ad6baa6e3b0c56",
+      "id": "93fede56dc25b6fc9b53c86f9818f102363307f0eaf962d41509d264ce09c2a5",
       "file": "app/api/v1/endpoints/calls.py",
       "function": "_list_inbound_call_issues",
       "line": 482,
@@ -7019,7 +7019,7 @@
       "reason": "Existing unresolved debt; tenant-scoping review required."
     },
     {
-      "id": "79f20a68a3cba638e3d5d8f50f5e42541b1a5ea3b6efa8d83b55e2ba0755a576",
+      "id": "83822bd1f1ba2edb06d99cd294bfb1849d12a36fa71b200cdd08f1c0af17da35",
       "file": "app/api/v1/endpoints/security_events.py",
       "function": "get_overdue_alerts",
       "line": 481,
@@ -7298,7 +7298,7 @@
       "reason": "Existing unresolved debt; tenant-scoping review required."
     },
     {
-      "id": "a8e7137fccfbb267dd304a9cfcc825836aee128d5f06054b5f8e507e26c69057",
+      "id": "2af4ec837fb1724e1be772a2f0191554b65c0d5261ce4e881a6de967ac929606",
       "file": "app/api/v1/endpoints/calls.py",
       "function": "list_live_calls",
       "line": 943,
@@ -8011,10 +8011,10 @@
       "category": "reviewed_tenant_scoped"
     },
     {
-      "id": "b36f298bb8c50857fe6fa8c4cd4c0211020c18c58661b76251b5de2c393f2669",
+      "id": "bd3bb7cc8becd8984bab425d91d035b33f041b5c7e3b81a2515f2a5e070004a4",
       "file": "app/api/v1/endpoints/calls.py",
       "function": "get_call",
-      "line": 1769,
+      "line": 1770,
       "method": "fetchrow",
       "tables": [
         "call_legs",
@@ -8722,10 +8722,10 @@
       "category": "not_database_sql"
     },
     {
-      "id": "fdb11281720976e151f4b6537ea8cd65831fb461d0c22f8c4fc71ebb17ea4bad",
+      "id": "7906c736fe60d84f406de55591f4f756c71efe2ee69ae5aef96a4b3b5f2bfaa0",
       "file": "app/api/v1/endpoints/campaigns.py",
       "function": "start_campaign",
-      "line": 1338,
+      "line": 1341,
       "method": "_update_owned_outbound_campaign",
       "tables": [],
       "sql": "update campaign pacing",
@@ -8888,10 +8888,10 @@
       "category": "platform_admin"
     },
     {
-      "id": "27bf9bdcbca6944e8d7ccba3fcde9a52b5ef0686e41a1672796e898d3d6bec83",
+      "id": "301650af0d9e0e4840a9e36b09b22b20f308f3ce9788b2ec050a1709df7a8e2f",
       "file": "app/api/v1/endpoints/campaigns.py",
       "function": "create_campaign",
-      "line": 888,
+      "line": 889,
       "method": "_pinned_tts_provider",
       "tables": [],
       "sql": "create",
@@ -9056,7 +9056,7 @@
       "category": "reviewed_tenant_scoped"
     },
     {
-      "id": "a96dbf7a005cbf1e43ad6f6fc3dc60990abecabdb71c1ac4a698bcac0cc6a983",
+      "id": "995863c1be9bc06f473e337aa9f5fca748610b1e1492934194f2f61800e142ae",
       "file": "app/api/v1/endpoints/security_events.py",
       "function": "escalate_event",
       "line": 518,
@@ -9326,10 +9326,10 @@
       "category": "not_database_sql"
     },
     {
-      "id": "98867f96af44858491931f6f04be12cff40493d24a715ddebec2c6d3dc46e4b8",
+      "id": "404e12fc0b066997b8458b595493c6168dd1b7a7afe290de5c1667f9c8d9a4cb",
       "file": "app/api/v1/endpoints/call_limits.py",
       "function": "list_dnc_entries",
-      "line": 515,
+      "line": 556,
       "method": "fetch",
       "tables": [],
       "sql": "{branch} ORDER BY created_at DESC LIMIT ${Call(func=Name(id='len', ctx=Load()), args=[Name(id='params', ctx=Load())], keywords=[])}{Constant(value=1)}",
@@ -9456,10 +9456,10 @@
       "category": "platform_admin"
     },
     {
-      "id": "b9f108b82f8a0a6616b62c6b6ea69acc3111b54d4b555fa9aefc86f1395f81c1",
+      "id": "f92a97484ce85dabe806699f165984a24bb2635eefdcdb16afa97549a76fc325",
       "file": "app/api/v1/endpoints/campaigns.py",
       "function": "delete_campaign",
-      "line": 1714,
+      "line": 1717,
       "method": "_update_owned_outbound_campaign",
       "tables": [],
       "sql": "delete campaign",
@@ -9503,21 +9503,6 @@
       "count": 1,
       "reason": "public_contact_enquiries is platform-only anonymous intake. Validation precedes the INSERT; a duplicate request ID must match the normalized payload hash before returning only its acceptance receipt. No tenant exists at this public-contact boundary. Exact reviewed operation: fetchrow; app/domain/services/contact_enquiry_service.py:106.",
       "category": "platform_public_intake"
-    },
-    {
-      "id": "c61753e7ebe1884ac03acc5de198c4ceb2f1057e7dea57f85463aba1338ae57f",
-      "file": "app/domain/services/billing_service.py",
-      "function": "BillingService.create_topup_checkout_session",
-      "line": 270,
-      "method": "_stripe_call",
-      "tables": [],
-      "sql": "create",
-      "scoped": false,
-      "unresolved": true,
-      "bypass": null,
-      "count": 1,
-      "reason": "The string selects a Stripe SDK operation. It is not SQL or a database identifier. Exact reviewed operation: _stripe_call; app/domain/services/billing_service.py:270.",
-      "category": "not_database_sql"
     },
     {
       "id": "69211fc2ffc8f3f313f8145647bb03f7484c7cc320a7d31404496d4ea830d5d0",
@@ -9736,21 +9721,6 @@
       "category": "platform_admin"
     },
     {
-      "id": "8311187126d0af7a401b27ab96140170ce20c3690753ee150c5cd9fc4dc453eb",
-      "file": "app/domain/services/billing_service.py",
-      "function": "BillingService.create_or_get_customer",
-      "line": 151,
-      "method": "_stripe_call",
-      "tables": [],
-      "sql": "create",
-      "scoped": false,
-      "unresolved": true,
-      "bypass": null,
-      "count": 1,
-      "reason": "The string selects a Stripe SDK operation. It is not SQL or a database identifier. Exact reviewed operation: _stripe_call; app/domain/services/billing_service.py:151.",
-      "category": "not_database_sql"
-    },
-    {
       "id": "7459fdd7276340d966cb214db133d6477d8212fe06fa9429d93cd2df145d91d8",
       "file": "app/domain/services/support/jobs.py",
       "function": "mark_missed_deadlines",
@@ -9766,10 +9736,10 @@
       "category": "system_support_scheduler"
     },
     {
-      "id": "65571294322d00ae4c6c846e7281dd1e0739a4e77eab016e43d0cd4c61560525",
+      "id": "013dba2a415866f8a2f3fd39340e758f0c0b2aa92e0e9e6cb0f30c011529938f",
       "file": "app/api/v1/endpoints/campaigns.py",
       "function": "update_contact_in_campaign",
-      "line": 2474,
+      "line": 2477,
       "method": "_require_contact_write",
       "tables": [],
       "sql": "update",
@@ -9937,10 +9907,10 @@
       "category": "system_retention_discovery"
     },
     {
-      "id": "e997dda8d6645a4f118cda88db445f2b66a1f7d0a3640c67bf279810af83104e",
+      "id": "7a300eab7eaf753bdfe078b39ba202dbf175ea26760895314ab19b69a654e295",
       "file": "app/api/v1/endpoints/campaigns.py",
       "function": "update_campaign",
-      "line": 1165,
+      "line": 1168,
       "method": "_update_owned_outbound_campaign",
       "tables": [],
       "sql": "update campaign",
@@ -10035,10 +10005,10 @@
       "category": "not_database_sql"
     },
     {
-      "id": "d8168580d267cd58e8a8ef29c84b14daef14f322956cfa128d1203f1370e33eb",
+      "id": "5a5a527bc7c61d4c97cfbefb267da6b629872a03b48805e6a131223a04b5d650",
       "file": "app/api/v1/endpoints/campaigns.py",
       "function": "add_contact_to_campaign",
-      "line": 2308,
+      "line": 2311,
       "method": "_require_contact_write",
       "tables": [],
       "sql": "create",
@@ -10298,21 +10268,6 @@
       "count": 1,
       "reason": "This helper is exposed by scripts/reconcile_billing_webhooks.py, an operator CLI rather than a tenant HTTP route. It observes or reconciles one verified provider event/notification across platform billing; inspect checks provider identity, account, mode and stored payload hash. Mutating CLI modes require explicit resource IDs and review inputs. Exact reviewed operation: execute; app/domain/services/billing_webhook_reconciliation.py:285.",
       "category": "operator_billing_reconciliation"
-    },
-    {
-      "id": "edacdf1539d66c760d9b85c38fdebac32a1ade581040c1ee75f0b5a2a7221119",
-      "file": "app/domain/services/billing_service.py",
-      "function": "BillingService.cancel_subscription",
-      "line": 451,
-      "method": "_stripe_call",
-      "tables": [],
-      "sql": "update",
-      "scoped": false,
-      "unresolved": true,
-      "bypass": null,
-      "count": 1,
-      "reason": "The string selects a Stripe SDK operation. It is not SQL or a database identifier. Exact reviewed operation: _stripe_call; app/domain/services/billing_service.py:444.",
-      "category": "not_database_sql"
     },
     {
       "id": "90e252ca44e7bb967874f7420cae295f7e00e6c0df59b6184fcae34b5893ee8c",
@@ -10646,10 +10601,10 @@
       "category": "platform_admin"
     },
     {
-      "id": "946e637fb917d73b63a14b22c06cc2e2544987eb94cddf3c304465929380e9dd",
+      "id": "bddaa4ea6ebf82bfd3e197846c5992119d867ff858b73901f3fab1593cf5079f",
       "file": "app/api/v1/endpoints/calls.py",
       "function": "list_calls",
-      "line": 1583,
+      "line": 1584,
       "method": "fetchval",
       "tables": [
         "calls"
@@ -11085,21 +11040,6 @@
       "category": "platform_admin"
     },
     {
-      "id": "02dac0091947a73b0697c35c465f9d0e1a43adb1742c77474acb52d1a6435d7a",
-      "file": "app/domain/services/billing_checkout.py",
-      "function": "CheckoutAttempts.create",
-      "line": 381,
-      "method": "_stripe_call",
-      "tables": [],
-      "sql": "create",
-      "scoped": false,
-      "unresolved": true,
-      "bypass": null,
-      "count": 2,
-      "reason": "The string selects a Stripe SDK operation. It is not SQL or a database identifier. Exact reviewed operation: _stripe_call; app/domain/services/billing_checkout.py:381.",
-      "category": "not_database_sql"
-    },
-    {
       "id": "be780d2c28c64c80d666989fa93323cf84332feee6080b1a5c8ba47eabdc80f8",
       "file": "app/api/v1/endpoints/admin/supplier_evidence.py",
       "function": "import_statement",
@@ -11480,10 +11420,10 @@
       "category": "platform_admin"
     },
     {
-      "id": "5f4e75a078b1121e2aa34f24b07bdfe9da882f83195d572f699ab60c351004eb",
+      "id": "96f18a12adb9832ab43abc39f92e391aec74cf9608b58ffa68b03242b89dd0a1",
       "file": "app/api/v1/endpoints/calls.py",
       "function": "list_calls",
-      "line": 1529,
+      "line": 1530,
       "method": "fetch",
       "tables": [
         "call_feedback",
@@ -11838,21 +11778,6 @@
       "count": 1,
       "reason": "CRM retry worker discovers due tenant_id/call_id pairs across tenants; this is its only cross-tenant read. The exclusion joins calls by both call_id and tenant_id. drain_crm_deliveries then sets each returned tenant before sync_call. Source: crm_delivery_store.py:181-200; crm_sync_service.py:809-825. Exact reviewed operation: fetch; app/services/crm_delivery_store.py:188.",
       "category": "individually_reviewed"
-    },
-    {
-      "id": "34fa1c2da7e079b377157db56f874fe3d00594cc07343cda10eb0024ea35e35c",
-      "file": "app/domain/services/billing_service.py",
-      "function": "BillingService.create_portal_session",
-      "line": 343,
-      "method": "_stripe_call",
-      "tables": [],
-      "sql": "create",
-      "scoped": false,
-      "unresolved": true,
-      "bypass": null,
-      "count": 1,
-      "reason": "The string selects a Stripe SDK operation. It is not SQL or a database identifier. Exact reviewed operation: _stripe_call; app/domain/services/billing_service.py:343.",
-      "category": "not_database_sql"
     },
     {
       "id": "f32846a642b8f6b6add2c5ca2de1c88b366e986af5871ea8b0ddd4f34c540bcc",

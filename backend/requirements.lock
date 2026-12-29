@@ -3,7 +3,7 @@
 # Generated 2026-12-16 with uv 0.9.17 from requirements.txt, preferring the
 # versions the server already ran, then upgrading only what requirements.txt
 # or an advisory forced (certifi 2026.10.18, dnspython 2.9.2, multidict 6.9.1,
-# opentelemetry-api 1.45.2, pillow 13.0.0, pyasn1 0.6.5).
+# opentelemetry-api 1.45.2, pyasn1 0.6.5). pillow was removed on 2026-12-29: nothing uses it.
 # Refresh from backend/ in a clean workspace. Seed the output first so uv
 # keeps compatible pins. For a targeted upgrade, add -P <name>==<version>.
 #   cp requirements.lock requirements.lock.new
@@ -107,7 +107,6 @@ ormsgpack==1.12.2
 packaging==26.3
 passlib==1.7.4
 phonenumbers==9.0.38
-pillow==13.0.0
 prometheus-client==0.19.0
 propcache==0.5.2
 proto-plus==1.28.4

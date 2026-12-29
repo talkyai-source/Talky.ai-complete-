@@ -60,6 +60,7 @@ export type ChatEvent =
     | { type: "ticket_created"; ticketId: string; number: string }
     | { type: "appended"; ticketId: string; number: string }
     | { type: "fail"; message: string }
+    | { type: "refused"; message: string }
     | { type: "retry" }
     | { type: "draft_without_bot" }
     | { type: "reset" };
@@ -150,6 +151,10 @@ export function chatReducer(state: ChatState, event: ChatEvent): ChatState {
         case "fail":
             // The pending write and its request_id survive so Retry sends the same thing.
             return { ...state, phase: "failed", resumePhase: state.phase === "failed" ? state.resumePhase : state.phase, error: event.message };
+        case "refused":
+            // The server answered that it saved nothing: the ticket form opens again, and the next submission is a new request.
+            if (state.phase !== "submitting") return state;
+            return { ...state, phase: "drafting_ticket", pending: null, resumePhase: null, error: event.message };
         case "retry":
             if (state.phase !== "failed" || !state.pending || !state.resumePhase) return state;
             return { ...state, phase: state.resumePhase, error: null };

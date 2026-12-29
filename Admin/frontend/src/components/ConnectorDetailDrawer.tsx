@@ -54,9 +54,9 @@ const typeLabels: Record<string, string> = {
 
 function TokenStatusIndicator({ status, expiresAt }: { status: string; expiresAt: string | null }) {
     const config = {
-        valid: { icon: <CheckCircle size={16} />, label: 'Valid', color: 'var(--accent-green)' },
-        expiring_soon: { icon: <AlertTriangle size={16} />, label: 'Expiring Soon', color: 'var(--accent-orange)' },
-        expired: { icon: <XCircle size={16} />, label: 'Expired', color: 'var(--accent-red)' },
+        valid: { icon: <CheckCircle size={16} />, label: 'Valid', color: 'var(--text-green)' },
+        expiring_soon: { icon: <AlertTriangle size={16} />, label: 'Expiring Soon', color: 'var(--text-orange)' },
+        expired: { icon: <XCircle size={16} />, label: 'Expired', color: 'var(--text-red)' },
         unknown: { icon: <Clock size={16} />, label: 'Unknown', color: 'var(--text-secondary)' },
     };
     const c = config[status as keyof typeof config] || config.unknown;

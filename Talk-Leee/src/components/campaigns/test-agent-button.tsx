@@ -454,7 +454,7 @@ export function TestAgentButton({
                 setPhase("idle");
             };
             const timeout = window.setTimeout(() => {
-                if (!accepted) fail("Connection timeout. Is the backend running?");
+                if (!accepted) fail("The test could not connect. Check your internet connection and try again.");
             }, 10000);
 
             ws.onopen = () => {
@@ -584,7 +584,7 @@ export function TestAgentButton({
                 open={modalOpen}
                 onOpenChange={setModalOpen}
                 title="Test this campaign's agent"
-                description="Talk to the exact agent a real outbound call runs — same AI Options (pipeline, LLM, STT, TTS, persona, Company knowledge). Pick who opens the conversation."
+                description="Talk to the same agent a real call uses: the same voice, instructions and company knowledge. No phone number is called. Pick who opens the conversation."
                 size="sm"
                 footer={
                     <div className="flex justify-end gap-2">

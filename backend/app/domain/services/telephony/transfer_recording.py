@@ -389,9 +389,9 @@ def transfer_recording_allowed(pbx_call_id: str, *, inbound: bool = False) -> bo
     delivered). No voice session, or any doubt, means no.
     """
     try:
-        from app.domain.services.telephony.lifecycle import _state
+        from app.domain.services.telephony.state_backend import get_registered_voice_session
 
-        session = _state().get_voice_session(pbx_call_id)
+        session = get_registered_voice_session(pbx_call_id)
     except Exception:  # noqa: BLE001
         return not inbound
     if inbound:

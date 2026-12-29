@@ -49,12 +49,12 @@ function defaultsForIntent(intent: ConfirmDialogIntent) {
 
 function getWarningIconClasses(intent: ConfirmDialogIntent) {
     if (intent === "suspend") {
-        return "border-red-500/20 bg-red-500/10 text-red-300";
+        return "border-red-500/20 bg-red-500/10 text-red-700 dark:text-red-300";
     }
     if (intent === "reactivate") {
-        return "border-amber-500/20 bg-amber-500/10 text-amber-300";
+        return "border-amber-500/20 bg-amber-500/10 text-amber-800 dark:text-amber-300";
     }
-    return "border-red-500/20 bg-red-500/10 text-red-300";
+    return "border-red-500/20 bg-red-500/10 text-red-700 dark:text-red-300";
 }
 
 export function ConfirmDialog({
@@ -105,6 +105,9 @@ export function ConfirmDialog({
     const [pending, setPending] = useState(false);
     const [inlineError, setInlineError] = useState<string | undefined>(undefined);
     const cancelRef = useRef<HTMLButtonElement | null>(null);
+    // One number per confirm. Closing the dialog moves it on, so an answer that
+    // arrives later belongs to no open question and changes nothing on screen.
+    const attemptRef = useRef(0);
 
     const defaults = useMemo(() => defaultsForIntent(intent), [intent]);
     const warningIconClasses = useMemo(() => getWarningIconClasses(intent), [intent]);
@@ -121,6 +124,7 @@ export function ConfirmDialog({
     // This is the fallback for exactly that path.
     useEffect(() => {
         if (open) return;
+        attemptRef.current += 1;
         // Resetting transient state when a controlled prop closes the dialog:
         // there is no event to hang it off, and it must not run during render.
         // The dialog renders nothing while closed, so no cascade is visible.
@@ -129,8 +133,11 @@ export function ConfirmDialog({
         setInlineError(undefined);
     }, [open]);
 
+    useEffect(() => () => { attemptRef.current += 1; }, []);
+
     const handleOpenChange = (next: boolean) => {
         if (!next) {
+            attemptRef.current += 1;
             setPending(false);
             setInlineError(undefined);
         }
@@ -140,7 +147,8 @@ export function ConfirmDialog({
     return (
         <Modal
             open={open}
-            onOpenChange={handleOpenChange}
+            // Escape and the backdrop wait for the answer, as the Cancel button does.
+            onOpenChange={(next) => { if (next || !pending) handleOpenChange(next); }}
             title={resolvedTitle}
             description={resolvedDescription}
             ariaLabel={resolvedTitle}
@@ -168,6 +176,8 @@ export function ConfirmDialog({
                             if (pending) return;
                             setPending(true);
                             setInlineError(undefined);
+                            const attempt = ++attemptRef.current;
+                            const current = () => attemptRef.current === attempt;
                             let p: Promise<void>;
                             try {
                                 p = Promise.resolve(onConfirm());
@@ -175,13 +185,13 @@ export function ConfirmDialog({
                                 p = Promise.reject(err);
                             }
                             p
-                                .then(() => handleOpenChange(false))
+                                .then(() => { if (current()) handleOpenChange(false); })
                                 .catch((err) => {
                                     const msg = err instanceof Error ? err.message : "Action failed. Please try again.";
-                                    setInlineError(msg);
+                                    if (current()) setInlineError(msg);
                                     onError?.(err);
                                 })
-                                .finally(() => setPending(false));
+                                .finally(() => { if (current()) setPending(false); });
                         }}
                         disabled={pending || Boolean(confirmDisabled)}
                     >
@@ -219,7 +229,7 @@ export function ConfirmDialog({
                     ) : null}
                     <div className="mt-3 text-xs text-muted-foreground">Review the details, then confirm to proceed.</div>
                     {inlineError ? (
-                        <div className="mt-3 rounded-xl border border-red-500/20 bg-red-500/10 px-3 py-2 text-sm text-red-100" role="alert">
+                        <div className="mt-3 rounded-xl border border-red-500/20 bg-red-500/10 px-3 py-2 text-sm text-red-700 dark:text-red-100" role="alert">
                             {inlineError}
                         </div>
                     ) : null}

@@ -49,3 +49,23 @@ async def test_security_headers_remove_server_headers_without_pop():
     assert "server" not in response.headers
     assert "x-powered-by" not in response.headers
     assert response.headers["X-Content-Type-Options"] == "nosniff"
+
+
+@pytest.mark.parametrize("path, supplied, expected", [
+    ("/api/v1/auth/appsumo/redeem", None, "no-referrer"),
+    ("/api/v1/auth/appsumo/callback", "unsafe-url", "no-referrer"),
+    ("/api/v1/auth/login", "no-referrer", "no-referrer"),
+    ("/api/v1/auth/login", None, "strict-origin-when-cross-origin"),
+    ("/api/v1/auth/login", "unsafe-url", "strict-origin-when-cross-origin"),
+])
+async def test_sensitive_redirects_keep_their_stronger_policy(path, supplied, expected):
+    middleware = SecurityHeadersMiddleware(FastAPI())
+
+    async def reply(request):
+        response = JSONResponse({}, status_code=400)
+        if supplied is not None:
+            response.headers["Referrer-Policy"] = supplied
+        return response
+
+    response = await middleware.dispatch(_request(path), reply)
+    assert response.headers.getlist("Referrer-Policy") == [expected]

@@ -955,7 +955,7 @@ export function CampaignForm({ mode, campaignId, initialData, afterCreateHref, d
                                     {selectedVoice &&
                                         globalAiConfig &&
                                         selectedVoice.provider !== globalAiConfig.tts_provider && (
-                                            <div className="rounded-lg border border-amber-500/30 bg-amber-500/10 p-2 text-xs text-amber-200">
+                                            <div className="rounded-lg border border-amber-500/30 bg-amber-500/10 p-2 text-xs text-amber-800 dark:text-amber-200">
                                                 Heads up: this voice belongs to{" "}
                                                 <span className="font-semibold">{selectedVoice.provider}</span>, but
                                                 your AI Options default is{" "}
@@ -1029,7 +1029,7 @@ export function CampaignForm({ mode, campaignId, initialData, afterCreateHref, d
                                                                     </span>
                                                                     {isRecommended && (
                                                                         <span
-                                                                            className="rounded bg-emerald-500/20 px-1.5 py-0.5 text-[10px] font-medium text-emerald-300"
+                                                                            className="rounded bg-emerald-500/20 px-1.5 py-0.5 text-[10px] font-medium text-emerald-800 dark:text-emerald-300"
                                                                             title={`Recommended for ${personaType.replace("_", " ")}`}
                                                                         >
                                                                             recommended
@@ -1071,7 +1071,7 @@ export function CampaignForm({ mode, campaignId, initialData, afterCreateHref, d
                                 <span className="ml-2 text-muted-foreground">Loading voices...</span>
                             </div>
                         ) : campaignVoices.length === 0 ? (
-                            <div className="rounded-lg border border-amber-500/30 bg-amber-500/10 p-3 text-sm text-amber-200">
+                            <div className="rounded-lg border border-amber-500/30 bg-amber-500/10 p-3 text-sm text-amber-800 dark:text-amber-200">
                                 No voices are available for the current global TTS provider yet. Save a valid provider in AI Options first.
                             </div>
                         ) : (
