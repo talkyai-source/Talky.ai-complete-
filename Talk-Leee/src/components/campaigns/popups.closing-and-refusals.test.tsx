@@ -27,7 +27,11 @@ const SLOW = 15_000;
 const clients: QueryClient[] = [];
 const dialog = () => screen.queryByRole("dialog");
 const shown = (text: string | RegExp) => screen.queryByText(text) !== null;
-const escape = () => fireEvent.keyDown(window, { key: "Escape" });
+// A window takes over its new key handler just after the screen update that shows the new text.
+const escape = async () => {
+    await act(async () => {});
+    fireEvent.keyDown(window, { key: "Escape" });
+};
 
 const frame = window.requestAnimationFrame;
 const cancelFrame = window.cancelAnimationFrame;
@@ -89,7 +93,7 @@ test("the timer that closes a finished Apply does not close the next one", async
     mount(<VoicePage />);
     await applyToSpring();
     await waitFor(() => assert.equal(shown("Applied to 1 campaign."), true), { timeout: SLOW });
-    escape();
+    await escape();
     await waitFor(() => assert.equal(dialog() === null, true));
     fireEvent.click(screen.getByRole("button", { name: "Save voice" }));
     await act(async () => { await new Promise((resolve) => setTimeout(resolve, 1400)); });
@@ -130,11 +134,11 @@ test("the permission question stays open while its answer is being saved", async
     fillContactPermission();
     fireEvent.click(within(dialog()!).getByRole("button", { name: "Save confirmation" }));
     await waitFor(() => assert.equal(typeof refuse, "function"), { timeout: SLOW });
-    escape();
+    await escape();
     assert.equal(dialog() !== null, true, "still open while saving");
     await act(async () => { refuse(new Error("Not saved. Try again.")); });
     assert.equal(within(dialog()!).queryByText("Not saved. Try again.") !== null, true);
-    escape();
+    await escape();
     await waitFor(() => assert.equal(dialog() === null, true));
 });
 
@@ -154,11 +158,11 @@ test("closing is not possible while contacts are being imported, so the result i
     fillContactPermission();
     fireEvent.click(screen.getByRole("button", { name: /Import 1 contact$/ }));
     await waitFor(() => assert.equal(typeof answer, "function"), { timeout: SLOW });
-    escape();
+    await escape();
     assert.equal(dialog() !== null, true, "still open while importing");
     await act(async () => { answer({ imported: 1, total_rows: 1, duplicates_skipped: 0, failed: 0, errors: [] }); });
     assert.equal(shown(/Imported 1 of 1 contacts\./), true);
-    escape();
+    await escape();
     await waitFor(() => assert.equal(dialog() === null, true));
 });
 
@@ -280,11 +284,11 @@ test("closing is not possible while a voice is being created, so a second one is
         fireEvent.click(screen.getByRole("checkbox"));
         fireEvent.click(screen.getByRole("button", { name: "Create voice" }));
         await waitFor(() => assert.equal(clone.mock.callCount(), 1));
-        escape();
+        await escape();
         assert.equal(closed, 0, "still open while the voice is being created");
         await act(async () => { answer({ voice_id: "v-9", name: "Front desk" }); });
         assert.equal(shown(/Voice cloned!/), true);
-        escape();
+        await escape();
         assert.equal(closed, 1);
     } finally {
         URL.createObjectURL = objectUrl;
