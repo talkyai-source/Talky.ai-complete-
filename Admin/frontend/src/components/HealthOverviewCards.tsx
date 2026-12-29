@@ -83,7 +83,7 @@ export function HealthOverviewCards() {
     return (
         <>
         {watchAlerts.length > 0 && (
-            <div role="alert" className="health-watch-banner" style={{ border: '1px solid var(--accent-red)', color: 'var(--accent-red)', borderRadius: 8, padding: '12px 16px', marginBottom: 12 }}>
+            <div role="alert" className="health-watch-banner" style={{ border: '1px solid var(--accent-red)', color: 'var(--text-red)', borderRadius: 8, padding: '12px 16px', marginBottom: 12 }}>
                 <strong>The health watch reports {watchAlerts.length === 1 ? 'a problem' : `${watchAlerts.length} problems`}.</strong>
                 <ul>{watchAlerts.map((check) => <li key={check.name}>{check.sentence}</li>)}</ul>
             </div>
@@ -93,7 +93,7 @@ export function HealthOverviewCards() {
                 The health watch has not reported for {silentFor}. This page cannot say the server is healthy.
             </div>
         )}
-        <p className="text-muted">{health.metrics_scope}. Observed {observedAt(health.checked_at)}.</p>
+        <p className="text-muted">{health.metrics_scope.replace(/\.$/, '')}. Observed {observedAt(health.checked_at)}.</p>
         <div className="health-overview-cards">
             {cards.map((card, index) => (
                 <div className="health-card" key={index}>

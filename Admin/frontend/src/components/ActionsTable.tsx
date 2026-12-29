@@ -154,6 +154,7 @@ function OwnedActionsTable({ onActionSelect, generation }: ActionsTableProps & {
                 <div className="filter-group">
                     <Filter size={16} />
                     <select
+                        aria-label="Filter by status"
                         value={statusFilter}
                         onChange={(e) => {
                             setStatusFilter(e.target.value);
@@ -174,6 +175,7 @@ function OwnedActionsTable({ onActionSelect, generation }: ActionsTableProps & {
                 <div className="filter-group">
                     <Filter size={16} />
                     <select
+                        aria-label="Filter by type"
                         value={typeFilter}
                         onChange={(e) => {
                             setTypeFilter(e.target.value);
@@ -270,6 +272,7 @@ function OwnedActionsTable({ onActionSelect, generation }: ActionsTableProps & {
                     </span>
                     <div className="pagination-controls">
                         <button
+                            aria-label="Previous actions page"
                             className="btn btn-ghost btn-sm"
                             onClick={() => setPage(p => Math.max(1, p - 1))}
                             disabled={page === 1}
@@ -278,6 +281,7 @@ function OwnedActionsTable({ onActionSelect, generation }: ActionsTableProps & {
                         </button>
                         <span className="page-indicator">Page {page} of {totalPages}</span>
                         <button
+                            aria-label="Next actions page"
                             className="btn btn-ghost btn-sm"
                             onClick={() => setPage(p => Math.min(totalPages, p + 1))}
                             disabled={page >= totalPages}

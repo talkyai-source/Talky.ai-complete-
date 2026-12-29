@@ -256,6 +256,7 @@ function OwnedTrunksTable({ generation }: { generation: number }) {
                     </span>
                     <div className="pagination-controls">
                         <button
+                            aria-label="Previous phone lines page"
                             className="btn btn-secondary btn-sm"
                             onClick={() => setPage(p => Math.max(1, p - 1))}
                             disabled={page === 1}
@@ -264,6 +265,7 @@ function OwnedTrunksTable({ generation }: { generation: number }) {
                         </button>
                         <span className="page-indicator">Page {page} of {totalPages}</span>
                         <button
+                            aria-label="Next phone lines page"
                             className="btn btn-secondary btn-sm"
                             onClick={() => setPage(p => Math.min(totalPages, p + 1))}
                             disabled={page >= totalPages}

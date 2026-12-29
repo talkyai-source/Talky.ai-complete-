@@ -234,6 +234,7 @@ function OwnedRecordingsTable({ onCallSelect, generation }: RecordingsTableProps
                 <div className="filter-group">
                     <Filter size={16} />
                     <select
+                        aria-label="Filter by recording"
                         className="filter-select"
                         value={status}
                         onChange={(event) => {

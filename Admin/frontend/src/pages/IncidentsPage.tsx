@@ -31,7 +31,7 @@ function IncidentManagement({ generation }: { generation: number }) {
         <Sidebar />
         <main className="main-content"><Header />
             <div className="dashboard-content">
-                <div className="page-header"><AlertTriangle /><div>
+                <div className="page-header"><div className="page-header-icon"><AlertTriangle /></div><div>
                     <h1 className="page-title">Incidents</h1>
                     <p className="page-description">Review recorded incidents, acknowledge ownership and record resolution.</p>
                 </div></div>

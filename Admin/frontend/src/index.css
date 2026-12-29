@@ -17,11 +17,18 @@
   --bg-main: #e8edf3;
   --bg-card: #ffffff;
   --bg-header: #ffffff;
+  --bg-primary: #f7fafc;
+  --bg-secondary: #f7fafc;
 
   /* Text Colors */
   --text-primary: #2d3748;
-  --text-secondary: #718096;
-  --text-muted: #a0aec0;
+  --text-secondary: #4a5568;
+  --text-muted: #596579;
+  --text-green: #276749;
+  --text-orange: #9c4221;
+  --text-red: #a62626;
+  --text-blue: #245a94;
+  --text-teal: #285e61;
 
   /* Status Colors */
   --status-operational: #48bb78;
@@ -37,14 +44,35 @@
   --accent-teal: #319795;
   --accent-blue: #4299e1;
   --accent-yellow: #ecc94b;
+  --accent-purple: #805ad5;
+
+  /* Fills that carry white text */
+  --fill-green: #276749;
+  --fill-red: #c53030;
+  --fill-blue: #2b6cb0;
+  --fill-orange: #9c4221;
 
   /* Button Colors */
-  --btn-end-call: #fc8181;
-  --btn-pause: #fc8181;
+  --btn-end-call: #c53030;
+  --btn-pause: #c53030;
   --btn-alert: #fbd38d;
 
   /* Border */
   --border-color: #e2e8f0;
+
+  /* Names used by the dialogs, the health cards and the tables */
+  --color-surface: var(--bg-card);
+  --color-surface-elevated: var(--bg-main);
+  --color-surface-hover: var(--border-color);
+  --color-border: var(--border-color);
+  --color-border-hover: #cbd5e0;
+  --color-text: var(--text-primary);
+  --color-text-secondary: var(--text-secondary);
+  --color-primary: var(--fill-blue);
+  --color-error: var(--fill-red);
+  --muted-foreground: var(--text-muted);
+  --info: #2563eb;
+  --warning: #b45309;
   --border-radius: 8px;
   --border-radius-lg: 12px;
 
@@ -237,7 +265,7 @@ body {
   background: #f0fff4;
   border: 1px solid #c6f6d5;
   border-radius: var(--border-radius);
-  color: var(--status-operational);
+  color: var(--text-green);
   font-size: 13px;
   font-weight: 500;
 }
@@ -276,7 +304,7 @@ body {
   right: 2px;
   width: 16px;
   height: 16px;
-  background: var(--accent-red);
+  background: var(--fill-red);
   color: white;
   font-size: 10px;
   font-weight: 600;
@@ -333,22 +361,22 @@ body {
 
 .stat-icon.orange {
   background: #feebc8;
-  color: var(--accent-orange);
+  color: var(--text-orange);
 }
 
 .stat-icon.red {
   background: #fed7d7;
-  color: var(--accent-red);
+  color: var(--text-red);
 }
 
 .stat-icon.green {
   background: #c6f6d5;
-  color: var(--status-operational);
+  color: var(--text-green);
 }
 
 .stat-icon.teal {
   background: #b2f5ea;
-  color: var(--accent-teal);
+  color: var(--text-teal);
 }
 
 .stat-icon svg {
@@ -375,19 +403,19 @@ body {
 }
 
 .stat-value.orange {
-  color: var(--accent-orange);
+  color: var(--text-orange);
 }
 
 .stat-value.red {
-  color: var(--accent-red);
+  color: var(--text-red);
 }
 
 .stat-value.green {
-  color: var(--status-operational);
+  color: var(--text-green);
 }
 
 .stat-value.teal {
-  color: var(--accent-teal);
+  color: var(--text-teal);
 }
 
 /* Main Grid Layout */
@@ -433,6 +461,15 @@ body {
   overflow: hidden;
 }
 
+/* A sentence directly in a card keeps the same distance from the edge as the heading. */
+.card-body > p {
+  padding: 12px 20px 0;
+}
+
+.card-body > p:last-child {
+  padding-bottom: 12px;
+}
+
 .card-header {
   display: flex;
   align-items: center;
@@ -472,7 +509,7 @@ body {
 }
 
 .btn-pause:hover {
-  background: #f56565;
+  background: #9b2c2c;
 }
 
 .btn-end {
@@ -483,7 +520,7 @@ body {
 }
 
 .btn-end:hover {
-  background: #f56565;
+  background: #9b2c2c;
 }
 
 .btn-alert {
@@ -563,7 +600,7 @@ body {
 
 .status-badge.failed {
   background: #fed7d7;
-  color: #c53030;
+  color: var(--text-red);
 }
 
 .status-badge.ending {
@@ -573,7 +610,7 @@ body {
 
 .status-badge.end-failed {
   background: #fed7d7;
-  color: #c53030;
+  color: var(--text-red);
 }
 
 .status-badge.ended {
@@ -638,12 +675,12 @@ body {
 
 .health-status-icon.green {
   background: #c6f6d5;
-  color: var(--status-operational);
+  color: var(--text-green);
 }
 
 .health-status-icon.orange {
   background: #feebc8;
-  color: var(--accent-orange);
+  color: var(--text-orange);
 }
 
 .health-status-icon.gray {
@@ -672,11 +709,11 @@ body {
 }
 
 .health-label .operational {
-  color: var(--status-operational);
+  color: var(--text-green);
 }
 
 .health-label .degraded {
-  color: var(--accent-orange);
+  color: var(--text-orange);
 }
 
 .health-right {
@@ -717,7 +754,7 @@ body {
   width: 24px;
   height: 24px;
   background: #fed7d7;
-  color: var(--accent-red);
+  color: var(--text-red);
   border-radius: 4px;
   display: flex;
   align-items: center;
@@ -768,7 +805,7 @@ body {
   width: 32px;
   height: 32px;
   background: #ebf8ff;
-  color: var(--accent-blue);
+  color: var(--text-blue);
   border-radius: 6px;
   display: flex;
   align-items: center;
@@ -826,17 +863,17 @@ body {
 
 .connector-icon.blue {
   background: #ebf8ff;
-  color: var(--accent-blue);
+  color: var(--text-blue);
 }
 
 .connector-icon.orange {
   background: #feebc8;
-  color: var(--accent-orange);
+  color: var(--text-orange);
 }
 
 .connector-icon.green {
   background: #c6f6d5;
-  color: var(--status-operational);
+  color: var(--text-green);
 }
 
 .connector-icon svg {
@@ -858,11 +895,11 @@ body {
 }
 
 .connector-status.connected {
-  color: var(--status-operational);
+  color: var(--text-green);
 }
 
 .connector-status.error {
-  color: var(--accent-orange);
+  color: var(--text-orange);
 }
 
 .connector-status.refreshing {
@@ -967,7 +1004,7 @@ body {
 .footer-icon {
   width: 20px;
   height: 20px;
-  color: var(--accent-blue);
+  color: var(--text-blue);
 }
 
 .footer-text {
@@ -1062,7 +1099,7 @@ body {
   background: #fed7d7;
   border: 1px solid #fc8181;
   border-radius: var(--border-radius);
-  color: #c53030;
+  color: var(--text-red);
   font-size: 13px;
   margin-bottom: 24px;
 }
@@ -1197,7 +1234,7 @@ body {
 
 .access-denied h1 {
   font-size: 32px;
-  color: var(--accent-red);
+  color: var(--text-red);
   margin-bottom: 16px;
 }
 
@@ -1214,6 +1251,10 @@ body {
   justify-content: space-between;
   gap: 16px;
   margin-bottom: 24px;
+}
+
+.page-header > .page-header-icon + div {
+  margin-right: auto;
 }
 
 .page-header-content-left {
@@ -1307,16 +1348,16 @@ body {
 }
 
 .btn-pause:hover {
-  background-color: #e53e3e;
+  background-color: #9b2c2c;
 }
 
 .btn-resume {
-  background-color: var(--accent-green);
+  background-color: var(--fill-green);
   color: #fff;
 }
 
 .btn-resume:hover {
-  background-color: #38a169;
+  background-color: #22543d;
 }
 
 .btn-pause:disabled,
@@ -1364,7 +1405,7 @@ body {
 }
 
 .btn-confirm-yes {
-  background-color: var(--accent-red);
+  background-color: var(--fill-red);
   color: #fff;
 }
 
@@ -1384,7 +1425,7 @@ body {
 /* Pause Banner */
 .pause-banner {
   background-color: #fed7d7;
-  color: #c53030;
+  color: var(--text-red);
   padding: 10px 16px;
   font-size: 13px;
   font-weight: 500;
@@ -1477,6 +1518,33 @@ body {
 
 .filter-select:focus {
   border-color: var(--accent-blue);
+}
+
+/* Buttons without a class of their own; every other rule wins over this one. */
+:where(button:not([class])) {
+  padding: 6px 12px;
+  font: inherit;
+  font-size: 13px;
+  color: var(--text-primary);
+  background: var(--bg-card);
+  border: 1px solid var(--border-color);
+  border-radius: var(--border-radius);
+  cursor: pointer;
+}
+
+:where(button:not([class])):disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.data-table th button {
+  padding: 0;
+  font: inherit;
+  color: inherit;
+  letter-spacing: inherit;
+  text-transform: inherit;
+  background: none;
+  border: none;
 }
 
 /* Data Table */
@@ -1666,7 +1734,7 @@ body {
 }
 
 .action-menu-item.danger {
-  color: var(--accent-red);
+  color: var(--text-red);
 }
 
 .action-menu-item.danger:hover {
@@ -1817,7 +1885,7 @@ body {
 }
 
 .btn-danger {
-  background: var(--accent-red);
+  background: var(--fill-red);
   color: #fff;
 }
 
@@ -1845,12 +1913,12 @@ body {
 }
 
 .error-banner p {
-  color: var(--accent-red);
+  color: var(--text-red);
   font-size: 14px;
 }
 
 .error-banner button {
-  background: var(--accent-red);
+  background: var(--fill-red);
   color: #fff;
   border: none;
   padding: 6px 12px;
@@ -1903,30 +1971,30 @@ body {
 .call-status-badge.status-in-progress,
 .call-status-badge.status-in_progress {
   background: rgba(34, 197, 94, 0.15);
-  color: var(--accent-green);
+  color: var(--text-green);
 }
 
 .call-status-badge.status-ringing {
   background: rgba(59, 130, 246, 0.15);
-  color: var(--accent-blue);
+  color: var(--text-blue);
 }
 
 .call-status-badge.status-queued,
 .call-status-badge.status-initiated {
   background: rgba(245, 158, 11, 0.15);
-  color: var(--accent-orange);
+  color: var(--text-orange);
 }
 
 .call-status-badge.status-completed {
   background: rgba(34, 197, 94, 0.15);
-  color: var(--accent-green);
+  color: var(--text-green);
 }
 
 .call-status-badge.status-failed,
 .call-status-badge.status-no_answer,
 .call-status-badge.status-busy {
   background: rgba(239, 68, 68, 0.15);
-  color: var(--accent-red);
+  color: var(--text-red);
 }
 
 .call-status-badge.status-terminated,
@@ -1937,12 +2005,12 @@ body {
 
 .call-status-badge.status-ending {
   background: rgba(245, 158, 11, 0.15);
-  color: var(--accent-orange);
+  color: var(--text-orange);
 }
 
 .call-status-badge.status-end-failed {
   background: rgba(239, 68, 68, 0.15);
-  color: var(--accent-red);
+  color: var(--text-red);
 }
 
 /* Table Cells */
@@ -1984,7 +2052,7 @@ body {
 }
 
 .confirm-inline span {
-  color: var(--accent-red);
+  color: var(--text-red);
   font-weight: 500;
 }
 
@@ -2013,7 +2081,7 @@ body {
 }
 
 .termination-error {
-  color: var(--accent-red);
+  color: var(--text-red);
   overflow-wrap: anywhere;
 }
 
@@ -2093,7 +2161,7 @@ body {
 }
 
 .page-tab.active {
-  background: var(--accent-blue);
+  background: var(--fill-blue);
   color: #fff;
 }
 
@@ -2316,7 +2384,7 @@ body {
 }
 
 .call-phone svg {
-  color: var(--accent-green);
+  color: var(--text-green);
 }
 
 /* Quick Stats */
@@ -2343,11 +2411,11 @@ body {
 }
 
 .stat-item.goal-achieved {
-  color: var(--accent-green);
+  color: var(--text-green);
 }
 
 .stat-item.goal-achieved svg {
-  color: var(--accent-green);
+  color: var(--text-green);
 }
 
 /* Call Meta */
@@ -2461,14 +2529,14 @@ body {
 .call-status-badge.status-done,
 .call-status-badge.status-uploaded,
 .call-status-badge.status-qualified {
-  color: var(--accent-green);
+  color: var(--text-green);
   background: rgba(34, 197, 94, 0.15);
 }
 
 .media-indicator.transcript-failed,
 .call-status-badge.status-unqualified,
 .call-status-badge.status-deleted {
-  color: var(--accent-red);
+  color: var(--text-red);
   background: rgba(239, 68, 68, 0.15);
 }
 
@@ -2476,7 +2544,7 @@ body {
 .call-status-badge.status-pending,
 .call-status-badge.status-uploading,
 .call-status-badge.status-nurture {
-  color: var(--accent-orange);
+  color: var(--text-orange);
   background: rgba(245, 158, 11, 0.15);
 }
 
@@ -2521,7 +2589,7 @@ body {
   padding: 0;
   border: 0;
   background: transparent;
-  color: var(--accent-blue);
+  color: var(--text-blue);
   font-size: 12px;
   cursor: pointer;
 }
@@ -2550,7 +2618,7 @@ body {
 
 .media-load-error,
 .transcript-error {
-  color: var(--accent-red);
+  color: var(--text-red);
   font-size: 12px;
   line-height: 1.45;
 }
@@ -2869,7 +2937,7 @@ body {
 
 .chat-bubble.assistant {
   align-self: flex-start;
-  background: var(--accent-blue);
+  background: var(--fill-blue);
   color: #fff;
   border-bottom-left-radius: 4px;
 }
@@ -3109,7 +3177,7 @@ body {
 
 .status-failed {
   background: #fff5f5;
-  color: #c53030;
+  color: var(--text-red);
   border: 1px solid #feb2b2;
 }
 
@@ -3355,17 +3423,17 @@ body {
 /* Stat Card Variants */
 .stat-card.stat-success .stat-icon {
   background: linear-gradient(135deg, rgba(34, 197, 94, 0.2), rgba(22, 163, 74, 0.1));
-  color: var(--accent-green);
+  color: var(--text-green);
 }
 
 .stat-card.stat-warning .stat-icon {
   background: linear-gradient(135deg, rgba(251, 146, 60, 0.2), rgba(234, 88, 12, 0.1));
-  color: var(--accent-orange);
+  color: var(--text-orange);
 }
 
 .stat-card.stat-danger .stat-icon {
   background: linear-gradient(135deg, rgba(239, 68, 68, 0.2), rgba(220, 38, 38, 0.1));
-  color: var(--accent-red);
+  color: var(--text-red);
 }
 
 /* Token Status Indicator */
@@ -3402,13 +3470,13 @@ body {
 }
 
 .scope-item svg {
-  color: var(--accent-blue);
+  color: var(--text-blue);
   flex-shrink: 0;
 }
 
 /* Error Title and Message */
 .error-title {
-  color: var(--accent-red);
+  color: var(--text-red);
 }
 
 .error-message {
@@ -3416,7 +3484,7 @@ body {
   background: rgba(239, 68, 68, 0.1);
   border: 1px solid rgba(239, 68, 68, 0.2);
   border-radius: var(--border-radius);
-  color: var(--accent-red);
+  color: var(--text-red);
   font-size: 13px;
 }
 
@@ -3490,12 +3558,12 @@ body {
 
 .usage-stat .stat-icon.cost {
   background: linear-gradient(135deg, rgba(34, 197, 94, 0.2), rgba(22, 163, 74, 0.1));
-  color: var(--accent-green);
+  color: var(--text-green);
 }
 
 .usage-stat .stat-icon.calls {
   background: linear-gradient(135deg, rgba(59, 130, 246, 0.2), rgba(37, 99, 235, 0.1));
-  color: var(--accent-blue);
+  color: var(--text-blue);
 }
 
 .usage-stat .stat-icon.api {
@@ -3596,7 +3664,7 @@ body {
 }
 
 .btn.btn-warning {
-  background: var(--accent-orange);
+  background: var(--fill-orange);
   color: white;
 }
 
@@ -3682,18 +3750,18 @@ body {
 
 .status-badge.status-active {
   background: rgba(34, 197, 94, 0.1);
-  color: var(--accent-green);
+  color: var(--text-green);
 }
 
 .status-badge.status-pending {
   background: rgba(251, 146, 60, 0.1);
-  color: var(--accent-orange);
+  color: var(--text-orange);
 }
 
 .status-badge.status-error,
 .status-badge.status-expired {
   background: rgba(239, 68, 68, 0.1);
-  color: var(--accent-red);
+  color: var(--text-red);
 }
 
 .status-badge.status-disconnected {
@@ -3751,7 +3819,7 @@ body {
 .usage-disclaimer svg {
   flex-shrink: 0;
   margin-top: 2px;
-  color: var(--accent-blue);
+  color: var(--text-blue);
 }
 
 .data-table tfoot td {
@@ -3764,7 +3832,7 @@ body {
 .success-banner {
   background: rgba(34, 197, 94, 0.1);
   border: 1px solid rgba(34, 197, 94, 0.35);
-  color: var(--accent-green);
+  color: var(--text-green);
   border-radius: var(--border-radius);
   padding: 10px 14px;
   margin-bottom: 16px;
@@ -3812,17 +3880,17 @@ body {
 }
 
 .icon-btn.warn:hover:not(:disabled) {
-  color: var(--accent-orange);
+  color: var(--text-orange);
   border-color: var(--accent-orange);
 }
 
 .icon-btn.ok:hover:not(:disabled) {
-  color: var(--accent-green);
+  color: var(--text-green);
   border-color: var(--accent-green);
 }
 
 .icon-btn.danger:hover:not(:disabled) {
-  color: var(--accent-red);
+  color: var(--text-red);
   border-color: var(--accent-red);
 }
 
@@ -3840,7 +3908,7 @@ body {
 
 .role-badge.role-admin {
   background: rgba(99, 102, 241, 0.12);
-  color: #6366f1;
+  color: #4f46e5;
 }
 
 .role-badge.role-user {
@@ -4001,7 +4069,7 @@ body {
 .inbound-stat-grid .stat-card > svg {
   width: 24px;
   height: 24px;
-  color: var(--accent-blue);
+  color: var(--text-blue);
 }
 
 .inbound-stat-grid .stat-card > div {
@@ -4203,12 +4271,12 @@ body {
 
 .direction-inbound {
   background: rgba(59, 130, 246, 0.12);
-  color: var(--accent-blue);
+  color: var(--text-blue);
 }
 
 .direction-outbound {
   background: rgba(139, 92, 246, 0.12);
-  color: #8b5cf6;
+  color: #6d28d9;
 }
 
 .called-did {
