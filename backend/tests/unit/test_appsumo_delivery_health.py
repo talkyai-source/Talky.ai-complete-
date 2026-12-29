@@ -133,6 +133,20 @@ async def test_a_connection_without_its_settings_is_reported(store, monkeypatch,
         assert "product number or signing key is missing" in sentence and "not applied" not in sentence
 
 
+async def test_an_unreadable_database_raises_no_appsumo_alert_while_it_is_off(monkeypatch):
+    """The payments check already reports the database itself."""
+    _connect(monkeypatch, APPSUMO_ENABLED="")
+    assert await check_appsumo_deliveries(None, object()) == {}
+
+
+def test_the_switched_off_alert_says_what_to_do():
+    detail = watch.fingerprint("appsumo_events", {
+        "status": "alert", "failed": 0, "signature_refused": False, "settings_missing": False, "switched_off": True})
+    assert detail == "appsumo_events:alert:0+off" and _valid_detail(detail)
+    sentence = _sentences(detail)[0]
+    assert "refunds are not received" in sentence and "APPSUMO_ENABLED" in sentence and "not applied" not in sentence
+
+
 @pytest.mark.parametrize("failed,signature,evidence,expected", [
     (1, False, "1", "1 AppSumo license message was not applied."),
     (2, False, "2", "2 AppSumo license messages were not applied."),

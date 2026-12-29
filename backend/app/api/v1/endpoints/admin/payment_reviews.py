@@ -155,16 +155,24 @@ async def appsumo_review(
     offset: int = Query(0, ge=0, le=10_000),
     user: CurrentUser = Depends(require_platform_admin),
     db: Client = Depends(get_db_client),
+    audit: AuditLogger = Depends(get_audit_logger),
     settings: Settings = Depends(get_settings),
 ):
-    """One workspace at a time. No financial changes or contact with a payment provider."""
+    """One workspace at a time, never without an audit record. No financial changes or provider contact."""
     response.headers["Cache-Control"] = "no-store"
     if not settings.appsumo_enabled:
         return {"enabled": False}
     try:
         async with asyncio.timeout(8), acquire_with_tenant(db.pool, None, user_id=user.id, timeout=3) as conn:
+            await audit.lock_transaction(conn)
             await _session(conn, request, user)
-            return {"enabled": True, **await review_workspace(conn, tenant_id, offset)}
+            record = await review_workspace(conn, tenant_id, offset)
+            await audit.log_in_transaction(
+                conn, event_type=AuditEvent.RECORD_VIEWED, action="appsumo_license_review",
+                actor_id=user.id, actor_role="platform_admin", resource_type="appsumo_license",
+                metadata={"workspace_id": str(tenant_id), "offset": offset},
+            )
+            return {"enabled": True, **record}
     except HTTPException:
         raise
     except DealError as exc:

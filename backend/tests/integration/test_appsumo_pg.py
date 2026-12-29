@@ -169,7 +169,8 @@ async def test_upgrade_old_key_and_duplicate_delivery_cannot_double_grant_or_rev
     assert await apply_change(db, upgrade) == "applied"
     assert await apply_change(db, upgrade) == "duplicate"
     assert await apply_change(db, _event("deactivate", 5)) == "stale"
-    assert await apply_change(db, _event("deactivate", 3, 2, ref="two")) == "stale"
+    with pytest.raises(DealError, match="ambiguous_order"):  # a refund is never filed away unseen
+        await apply_change(db, _event("deactivate", 3, 2, ref="two"))
     assert (await read_grant(db, deal.a))["minutes"] == 20
     assert await db.fetchval("SELECT allowance_anchor_at FROM tenants WHERE id=$1", deal.a) == before
     with pytest.raises(DealError, match="inactive_license"):
@@ -490,3 +491,24 @@ async def test_browser_rehearsal_never_occupies_a_phone_slot_and_still_respects_
     assert (await compute_minutes_status(deal.conn, str(deal.a))).used_minutes == 1
     await apply_change(deal.conn, _event("deactivate", 3))
     assert await _tenant_test_refusal(pool, deal.a) == "license_revoked"
+
+
+@pytest.mark.asyncio
+async def test_licenses_in_use_raise_an_alert_while_the_connection_is_off(deal, monkeypatch):
+    from contextlib import asynccontextmanager
+
+    from scripts import healthwatch_appsumo as watch
+
+    @asynccontextmanager
+    async def lease(pool, tenant_id, **_):
+        assert pool == "pool" and tenant_id is None
+        yield deal.conn
+
+    monkeypatch.setattr(watch, "acquire_with_tenant", lease)
+    monkeypatch.setenv("APPSUMO_ENABLED", "")
+    assert await watch.check_appsumo_deliveries(None, "pool") == {}
+    await _bind(deal)
+    assert await watch.check_appsumo_deliveries(None, "pool") == {"appsumo_events": {
+        "status": "alert", "failed": 0, "signature_refused": False, "settings_missing": False, "switched_off": True}}
+    assert await apply_change(deal.conn, _event("deactivate", 5)) == "applied"
+    assert await watch.check_appsumo_deliveries(None, "pool") == {}

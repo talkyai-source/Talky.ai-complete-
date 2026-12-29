@@ -16,6 +16,7 @@ from app.core.config import Settings
 from app.domain.services.appsumo.licenses import apply_change
 from app.domain.services.appsumo.review import PAGE_SIZE, review_workspace
 from app.domain.services.appsumo.webhook import parse_delivery
+from app.domain.services.audit_logger import AuditLogger
 from tests.integration.test_appsumo_pg import _bind, _event, workspace_fixture as workspace_fixture
 
 pytestmark = pytest.mark.integration
@@ -115,6 +116,7 @@ async def test_staff_view_requires_current_platform_session_and_keeps_proofs_pri
     app.dependency_overrides[get_current_user] = authenticate
     app.dependency_overrides[admin.get_settings] = lambda: Settings(_env_file=None, appsumo_enabled=True)
     app.dependency_overrides[admin.get_db_client] = lambda: SimpleNamespace(pool=pool)
+    app.dependency_overrides[admin.get_audit_logger] = lambda: AuditLogger(db_pool=None)
     async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="https://example.invalid") as http:
         assert (await http.get(path)).status_code == 403
         current.role = "platform_admin"
@@ -133,5 +135,7 @@ async def test_staff_view_requires_current_platform_session_and_keeps_proofs_pri
         assert response.json()["current"]["version"] == "sample-1"
         for private in ("fingerprint", "buyer_digest", "receipt", "ticket", "license_key", "api_key_fp"):
             assert private not in response.text
+        seen = await db.fetch("SELECT event_type,metadata FROM audit_logs WHERE action='appsumo_license_review' AND actor_id=$1", operator)
+        assert len(seen) == 3 and all(str(deal.a) in str(row["metadata"]) for row in seen)
         await db.execute("UPDATE security_sessions SET revoked=true,revoked_at=now() WHERE id=$1", session_id)
         assert (await http.get(path)).status_code == 401

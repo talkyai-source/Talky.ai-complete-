@@ -139,6 +139,10 @@ async def _update(conn, change, current, receipt):
         # AppSumo ends the old key only after we accept its replacement. Accepting
         # one for an ended license would bill a tier the buyer never receives.
         raise DealError("ambiguous_order")
+    if (change.kind == "deactivate" and change.event_ms < current["event_ms"]
+            and current["retired_at"] is None and current["state"] != "deactivated"):
+        # Filing this away as old would leave a refunded buyer with the plan.
+        raise DealError("ambiguous_order")
     if (current["retired_at"] is not None or current["state"] == "deactivated"
             or change.event_ms < current["event_ms"]
             or change.kind == "purchase"

@@ -588,7 +588,8 @@ def fingerprint(name, value):
                     f"+{_count(value['bundles_repaired_24h'])}")
         if name == "appsumo_events":
             return (f"{base}:{_count(value['failed'])}" + ("+signature" if value["signature_refused"] is True else "")
-                    + ("+settings" if value.get("settings_missing") is True else ""))
+                    + ("+settings" if value.get("settings_missing") is True else "")
+                    + ("+off" if value.get("switched_off") is True else ""))
         if name == "units":
             failed = sorted(value["failed"])
             if failed and all(_UNIT_NAME.match(unit) and ":" not in unit for unit in failed):
@@ -692,7 +693,7 @@ async def run():
                 result.update(await check_database(pool, redis, now=now))
                 result["card_payments"] = await check_card_payments(pool)
                 result.update(await check_call_budgets(pool))
-                result.update(await check_appsumo_deliveries(redis))
+                result.update(await check_appsumo_deliveries(redis, pool))
             if roles != ["edge"]:
                 await _record_failing_checks(redis, result)
                 await _record_run(redis, now)

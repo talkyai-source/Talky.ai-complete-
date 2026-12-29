@@ -35,15 +35,16 @@ A paid but unused purchase stays valid. The page tells the buyer so. Reopen acti
 
 Platform administrators open **Payments** in the admin panel, then **AppSumo licenses** and **Review workspace**. Enter the full license key or code under **Find by license key or code**. The search needs an exact match. It shows the tier, the state, a refund or a replacement after a tier change, and the linked workspace. **Open license record** shows the history, limits and minutes.
 
-Every search is recorded in the audit log with the staff account, the time, whether something was found and the workspace. The key is not stored there, only a short digest of it. If the record cannot be written, the search fails and shows nothing. Never ask a buyer to put a key or code in a public ticket.
+Every search and every opened license record is recorded in the audit log with the staff account, the time, whether something was found and the workspace. The key is not stored there, only a short digest of it. If the record cannot be written, the search fails and shows nothing. Never ask a buyer to put a key or code in a public ticket.
 
 ## When an AppSumo message fails
 
-The health check raises the alert `appsumo_events` in three cases while `APPSUMO_ENABLED` is on:
+The health check raises the alert `appsumo_events` in four cases. The first three apply while `APPSUMO_ENABLED` is on:
 
 - **A signed message was not applied.** It stays listed for seven days, or until the same message succeeds.
 - **Three or more messages had a wrong signature within a day.** Either the signing key does not match, or somebody else is sending messages. One or two wrong signatures raise no alert, so compare the partner snapshot below after every key change.
 - **The product number or the signing key is missing on the server.** The API then refuses every message. Set the value and restart the API. Then ask AppSumo to send the missed messages again.
+- **`APPSUMO_ENABLED` is off while a license is in use.** Refund messages do not arrive then. Switch it on, restart the API and compare the partner snapshot below.
 
 1. Look at the API log for the time of the alert. It names the reason without keys or buyer details.
 2. For a failed message, repair the cause first. A plan name or tier that is not in the published offer is the usual one. Then ask AppSumo to send the message again and confirm the alert clears.

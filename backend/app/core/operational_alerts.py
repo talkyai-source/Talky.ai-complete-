@@ -114,6 +114,8 @@ _SENTENCES = {
            if "signature" in (ev or "").split("+")[1:] else "")
         + ("The AppSumo product number or signing key is missing on the server, so every message is refused. "
            if "settings" in (ev or "").split("+")[1:] else "")
+        + ("The connection to AppSumo is off while licenses are in use, so refunds are not received. "
+           "Set APPSUMO_ENABLED to true and restart the API. " if "off" in (ev or "").split("+")[1:] else "")
         + "See the AppSumo guide for the next steps."
         if status == "alert" else "The AppSumo license messages could not be checked."),
     "call_usage": lambda status, ev: (
