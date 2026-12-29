@@ -141,9 +141,14 @@ export function AlertTimeline({ campaigns }: { campaigns: Campaign[] }) {
     // The open alert as last seen. Acknowledging or resolving it can move it out
     // of the filtered list; its window keeps the text and the Close button.
     const listed = useMemo(() => alerts.find((a) => a.id === detailsId) || null, [alerts, detailsId]);
+    // A row that was already shown never replaces the answer to a saved change.
     const [lastSeen, setLastSeen] = useState<AlertItem | null>(null);
-    if (listed && listed !== lastSeen) setLastSeen(listed);
-    const details = listed ?? (lastSeen?.id === detailsId ? lastSeen : null);
+    const [lastListed, setLastListed] = useState<AlertItem | null>(null);
+    if (listed && listed !== lastListed) {
+        setLastListed(listed);
+        setLastSeen(listed);
+    }
+    const details = lastSeen?.id === detailsId ? lastSeen : listed;
 
     // One scroll area around the alert list, capped to ~6 rows on md+ and ~4
     // rows below md. Height is measured from the first rendered row so the
@@ -432,7 +437,7 @@ function FilterPills<T extends string>({
                         className={cn(
                             "inline-flex items-center rounded-full px-3 py-1 text-xs font-semibold transition-[background-color,border-color,box-shadow] duration-150 ease-out hover:bg-muted/60 hover:shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
                             value.has(o)
-                                ? cn(_classFor(o), "border border-teal-500/60 bg-teal-600 text-white hover:bg-teal-700")
+                                ? cn(_classFor(o), "border border-teal-500/60 bg-teal-700 text-white hover:bg-teal-800")
                                 : "border border-teal-500/40 bg-background text-foreground hover:bg-teal-600/15 dark:bg-zinc-900/60 dark:text-white/90 dark:hover:bg-teal-600/20"
                         )}
                         aria-pressed={value.has(o)}

@@ -186,6 +186,29 @@ test("an alert that leaves the filtered list while it is open keeps its text and
     await waitFor(() => assert.equal(dialog() === null, true));
 });
 
+test("an acknowledged alert says so at once, also when it leaves the filtered list", async () => {
+    window.requestAnimationFrame = (callback) => window.setTimeout(() => callback(performance.now()), 0);
+    window.cancelAnimationFrame = (id) => window.clearTimeout(id);
+    notificationsStore.setIdentity({ tenantId: "synthetic-tenant", userId: "synthetic-user" });
+    const actor = notificationsStore.getSnapshot();
+    const key = alertsQueryKeys.list({ severity: [], type: [], status: [] }, actor.scopeKey, actor.generation);
+    mock.method(backendApi.alerts, "ack", async () => ({
+        ...alert, status: "Investigating", acknowledged: true, updatedAt: "2026-11-06T12:05:00Z", metadata: null, resolutionNotes: null }) as never);
+    mock.method(backendApi.alerts, "list", () => new Promise(() => undefined) as never); // the list is read again, slowly
+    const client = mount(<AlertTimeline campaigns={[]} />, (c) => { c.setQueryData(key, [alert]); });
+    fireEvent.click((await screen.findByText("Carrier refused calls")).closest("button")!);
+    const open = within(await screen.findByRole("dialog", { name: "Carrier refused calls" }));
+    const acknowledge = () => open.getByRole("button", { name: /^Acknowledge/ }) as HTMLButtonElement;
+    assert.equal(acknowledge().disabled, false);
+    fireEvent.click(acknowledge());
+    await waitFor(() => assert.equal(open.queryByText(/Investigating$/) !== null, true), { timeout: SLOW });
+    assert.equal(acknowledge().disabled, true, "it cannot be acknowledged twice");
+    await act(async () => { client.setQueryData(key, []); });
+    await waitFor(() => assert.equal(shown("0 alerts"), true), { timeout: SLOW });
+    assert.equal(open.queryByText(/Investigating$/) !== null, true, "the saved status stays");
+    assert.equal(acknowledge().disabled, true);
+});
+
 test("resolving an alert asks for the note in the app's own dialog; Cancel sends nothing", async () => {
     window.requestAnimationFrame = (callback) => window.setTimeout(() => callback(performance.now()), 0);
     window.cancelAnimationFrame = (id) => window.clearTimeout(id);

@@ -98,7 +98,7 @@ const PACING_BLOCK_CODES = new Set([
 // last-writer-wins, so a per-contact reason (one number's cooldown, DNC, daily
 // cap or guard block) must not read as "the campaign is not dialing".
 const CAMPAIGN_LEVEL_BLOCK_CODES = new Set([
-    "schedule_day_not_allowed", "schedule_outside_window", "out_of_minutes", "metering_unavailable",
+    "schedule_day_not_allowed", "schedule_outside_window", "out_of_minutes", "metering_unavailable", "plan_limit",
     "max_concurrent_calls", "voice_pipeline_unavailable", "caller_id_not_verified", "line_not_ready",
     "telephony_unavailable", "testing_mode_schedule_bypassed",
 ]);
