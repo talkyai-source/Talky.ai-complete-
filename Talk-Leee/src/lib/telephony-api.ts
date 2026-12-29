@@ -443,7 +443,7 @@ export interface OutboundRoute {
  * dialer can fall back to the account's calling-rules number). Keyed under
  * sipTrunks so every trunk or pool change refreshes it.
  */
-export function useOutboundRoute() {
+export function useOutboundRoute(refetchInterval = 10000) {
     return useQuery({
         queryKey: [...telephonyKeys.sipTrunks, "outbound-route"] as const,
         queryFn: async () => {
@@ -452,7 +452,7 @@ export function useOutboundRoute() {
             if (typeof route?.ready !== "boolean") throw new Error();
             return route;
         },
-        refetchInterval: 10000,
+        refetchInterval,
     });
 }
 

@@ -31,6 +31,7 @@ import { CampaignReadinessNotice, useCampaignReadiness } from "@/components/camp
 import { CallingScheduleLine } from "@/components/campaigns/calling-schedule-notice";
 import { CampaignStartDialog, useCampaignStartDialog } from "@/components/campaigns/campaign-start-dialog";
 import { CampaignControlNoticeBox } from "@/components/campaigns/campaign-control-notice";
+import { CampaignEndCallsDialog, useEndCallsQuestion } from "@/components/campaigns/campaign-end-calls-dialog";
 import {
     campaignStartLabel,
     canStartCampaign,
@@ -422,7 +423,11 @@ function CampaignDetailScope({ campaignId }: { campaignId: string }) {
         startDialog.open([{ ...campaign, effective_schedule: effectiveSchedule }]);
     }
 
+    // Pause and Stop end live calls at once: the person is asked first.
+    const endCalls = useEndCallsQuestion();
+
     async function handlePause() {
+        if (!campaign || !(await endCalls.ask("pause", [campaign]))) return;
         setControlBusy(true);
         setControlNotice(null);
         try {
@@ -434,6 +439,7 @@ function CampaignDetailScope({ campaignId }: { campaignId: string }) {
     }
 
     async function handleStop() {
+        if (!campaign || !(await endCalls.ask("stop", [campaign]))) return;
         setControlBusy(true);
         setControlNotice(null);
         try {
@@ -1157,6 +1163,7 @@ function CampaignDetailScope({ campaignId }: { campaignId: string }) {
             ) : null}
 
             <CampaignStartDialog dialog={startDialog} />
+            <CampaignEndCallsDialog dialog={endCalls} />
             <ConfirmDialog
                 open={removeTarget !== null}
                 onOpenChange={(open) => { if (!open) setRemoveTarget(null); }}

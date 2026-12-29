@@ -396,6 +396,8 @@ export async function mockDashboardApi(page: Page, options: { nowMs?: number } =
         },
         // dashboardApi.listCampaigns (dashboard-api.ts:503): { campaigns }. Empty list = "No campaigns yet" (page.tsx:1999-2002).
         { path: "/campaigns", body: { campaigns: [] } },
+        // PhoneLineNotice (phone-line-notice.tsx), shown with "No campaigns yet": this account does not need a line.
+        { path: "/telephony/sip/trunks/outbound-route", body: { ready: true, reason_code: "sip_not_required", reason: null } },
         { path: "/analytics/calls/by-campaign", body: { timezone: "UTC", campaigns: [], direction: "outbound", include_tests: false } },
         { path: "/analytics/calls", body: (url) => callAnalytics(url, nowMs) },
         // DialerInsights (src/components/dashboard/dialer-insights.tsx:39): both answers are read after Promise.all.

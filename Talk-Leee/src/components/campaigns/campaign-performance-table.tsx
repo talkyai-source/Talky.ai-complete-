@@ -32,6 +32,7 @@ import type { CampaignActions } from "@/lib/permissions";
 import { CampaignDuplicateStatus, useCampaignDuplicate } from "@/components/campaigns/campaign-duplicate";
 import type { CampaignDuplicateResult } from "@/lib/campaign-duplicate";
 import { CampaignControlNoticeBox } from "@/components/campaigns/campaign-control-notice";
+import { CampaignEndCallsDialog, useEndCallsQuestion } from "@/components/campaigns/campaign-end-calls-dialog";
 import { campaignStartLabel, canStartCampaign, useCampaignsInFlight, type CampaignControlNotice } from "@/lib/campaign-control";
 import { campaignDisplayStatus, campaignStatusFilterOptions, campaignStatusLabel, migrateStatusFilterLabels } from "@/lib/campaign-status";
 
@@ -752,11 +753,17 @@ export function CampaignPerformanceTable({
         setExportStatus(ok ? "Print view opened." : EXPORT_FAILED_TEXT);
     };
 
+    // Pause and Stop end live calls at once: the person is asked first.
+    const endCalls = useEndCallsQuestion();
+
     const bulkPause = async () => {
         if (bulkPausing) return;
+        const chosen = campaigns.filter((campaign) => selected.has(campaign.id));
+        const running = chosen.filter((campaign) => campaign.status === "running");
+        if (running.length > 0 && !(await endCalls.ask("pause", running))) return;
         setBulkPausing(true);
         try {
-            await onPauseSelected(campaigns.filter((campaign) => selected.has(campaign.id)));
+            await onPauseSelected(chosen);
         } finally {
             setBulkPausing(false);
         }
@@ -1507,11 +1514,11 @@ export function CampaignPerformanceTable({
                                 />
                             ) : detailsCanPause ? (
                                 <>
-                                    <Button type="button" variant="outline" disabled={detailsBusy} onClick={() => { void onPause(detailsCampaign.id); }}>
+                                    <Button type="button" variant="outline" disabled={detailsBusy} onClick={async () => { if (await endCalls.ask("pause", [detailsCampaign])) void onPause(detailsCampaign.id); }}>
                                         {detailsPausing ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : null}
                                         {detailsPausing ? "Pausing…" : "Pause"}
                                     </Button>
-                                    <Button type="button" variant="outline" disabled={detailsBusy} onClick={() => { void onStop(detailsCampaign.id); }}>
+                                    <Button type="button" variant="outline" disabled={detailsBusy} onClick={async () => { if (await endCalls.ask("stop", [detailsCampaign])) void onStop(detailsCampaign.id); }}>
                                         {detailsStopping ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : null}
                                         {detailsStopping ? "Stopping…" : "Stop"}
                                     </Button>
@@ -1569,6 +1576,7 @@ export function CampaignPerformanceTable({
                 ) : null}
             </Modal>
 
+            <CampaignEndCallsDialog dialog={endCalls} />
             <Modal
                 open={confirmDeleteId !== null}
                 onOpenChange={(next) => {

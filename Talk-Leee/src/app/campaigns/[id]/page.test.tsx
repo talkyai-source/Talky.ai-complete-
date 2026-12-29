@@ -71,6 +71,7 @@ test("a failed reload after Pause keeps the campaign controls and clears once a 
 
     contactsFail = true;
     fireEvent.click(screen.getByRole("button", { name: /Stop/ }));
+    fireEvent.click(await screen.findByRole("button", { name: "Stop campaign" }));
     await waitFor(() => assert.ok(screen.getByText(/listContacts 503/)), { timeout: SLOW });
     // The campaign is still live: its controls and stats must stay on screen.
     assert.ok(screen.getByRole("button", { name: /Stop/ }), "Stop control must survive a failed reload");

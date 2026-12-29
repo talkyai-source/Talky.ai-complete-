@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { ArrowUpRight } from "lucide-react";
+import { PhoneLineNotice } from "@/components/dashboard/phone-line-notice";
 
 const steps = [
     {
@@ -44,6 +45,7 @@ export function FirstCallSetup() {
             <p className="mt-1 text-sm text-muted-foreground">
                 Follow these steps before requesting your first call. You can return here whenever you need them.
             </p>
+            <PhoneLineNotice />
             <ol className="mt-5 grid gap-5 md:grid-cols-2 xl:grid-cols-3">
                 {steps.map((step, index) => (
                     <li key={step.href} className="flex min-w-0 gap-3">

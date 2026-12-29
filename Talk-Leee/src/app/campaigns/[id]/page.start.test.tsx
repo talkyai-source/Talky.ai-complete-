@@ -121,6 +121,12 @@ async function readyButton(name: string): Promise<HTMLButtonElement> {
     return button(name)!;
 }
 
+/** Presses Pause or Stop and answers yes to the question about live calls. */
+async function endCampaign(action: "Pause" | "Stop") {
+    fireEvent.click(await readyButton(action));
+    fireEvent.click(await screen.findByRole("button", { name: `${action} campaign` }, { timeout: SLOW }));
+}
+
 function startDialog() {
     const dialog = screen.queryByRole("dialog", { name: "Start campaign" });
     return dialog ? within(dialog) : null;
@@ -324,7 +330,7 @@ test("while Stop runs the campaign reads Stopping and the button shows Stopping�
     let finish!: (value: CampaignControlResponse) => void;
     const state = wire("running", { stop: () => new Promise((resolve) => { finish = resolve; }) });
     await mount();
-    fireEvent.click(await readyButton("Stop"));
+    await endCampaign("Stop");
     await waitFor(() => assert.equal(pill(), "Stopping"), { timeout: SLOW });
     const stopping = button("Stopping…")!;
     assert.equal(stopping.querySelector("svg.animate-spin") !== null, true);
@@ -349,7 +355,7 @@ test("Stop reports each termination summary inline with its exact sentence, neve
     for (const [summary, text, kind] of cases) {
         const state = wire("running", { stop: async () => control(summary) });
         await mount();
-        fireEvent.click(await readyButton("Stop"));
+        await endCampaign("Stop");
         await waitFor(() => assert.equal(noticeText(), text), { timeout: SLOW });
         const notice = screen.getByTestId("campaign-control-notice");
         assert.equal(notice.getAttribute("role"), "status");
@@ -366,7 +372,7 @@ test("while Pause runs the button shows Pausing…, then the same inline notice,
     let finish!: (value: CampaignControlResponse) => void;
     const state = wire("running", { pause: () => new Promise((resolve) => { finish = resolve; }) });
     await mount();
-    fireEvent.click(await readyButton("Pause"));
+    await endCampaign("Pause");
     await waitFor(() => assert.equal(button("Pausing…") !== null, true), { timeout: SLOW });
     const pausing = button("Pausing…")!;
     assert.equal(pausing.querySelector("svg.animate-spin") !== null, true);
@@ -390,11 +396,35 @@ test("a refused Stop or Pause shows the server's message inline, never an alert"
         pause: async () => { throw new Error("Campaign cannot be paused right now"); },
     });
     await mount();
-    fireEvent.click(await readyButton("Stop"));
+    await endCampaign("Stop");
     await waitFor(() => assert.equal(noticeText(), "Campaign cannot be stopped right now"), { timeout: SLOW });
     assert.equal(screen.getByTestId("campaign-control-notice").getAttribute("role"), "alert");
-    fireEvent.click(await readyButton("Pause"));
+    await endCampaign("Pause");
     await waitFor(() => assert.equal(noticeText(), "Campaign cannot be paused right now"), { timeout: SLOW });
     assert.equal(pill(), "Running");
     assert.equal(alerts.length, 0);
+});
+
+test("Pause and Stop ask first and say how many live calls are cut off; no answers nothing", async () => {
+    const cases: Array<["Pause" | "Stop", number | null, string]> = [
+        ["Pause", 2, "2 live calls will be cut off now. No new calls go out until you resume."],
+        ["Stop", 1, "1 live call will be cut off now. No new calls go out until you start again."],
+        ["Stop", 0, "No call is live right now. No new calls go out until you start again."],
+        ["Pause", null, "Any call in progress will be cut off now. No new calls go out until you resume."],
+    ];
+    for (const [action, live, text] of cases) {
+        const state = wire("running");
+        mock.method(dashboardApi, "getCampaign", async () => ({
+            campaign: { ...base, status: state.status }, progress: live === null ? null : { live_calls: live, phase: "running" },
+        }));
+        await mount();
+        fireEvent.click(await readyButton(action));
+        const question = within(await screen.findByRole("dialog", { name: `${action} "Spring push"?` }, { timeout: SLOW }));
+        await waitFor(() => assert.equal(question.queryByText(text) !== null, true), { timeout: SLOW });
+        fireEvent.click(question.getByRole("button", { name: "Cancel" }));
+        await waitFor(() => assert.equal(screen.queryByRole("dialog") === null, true), { timeout: SLOW });
+        assert.deepEqual([state.stops, state.pauses], [0, 0]);
+        cleanup();
+        mock.restoreAll();
+    }
 });
