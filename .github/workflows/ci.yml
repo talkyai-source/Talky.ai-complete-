@@ -39,7 +39,7 @@ jobs:
   changed-line-coverage:
     name: Changed-line coverage
     if: github.event_name == 'pull_request'
-    needs: backend
+    needs: [backend, license-recovery]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -56,10 +56,15 @@ jobs:
         with:
           name: backend-coverage
           path: backend
+      # The AppSumo tests need their own empty databases, so another job runs them.
+      - uses: actions/download-artifact@v4
+        with:
+          name: appsumo-coverage
+          path: backend
       - name: Require 80 percent of changed backend executable lines
         env:
           COVERAGE_BASE: ${{ github.event.pull_request.base.sha }}
-        run: python backend/scripts/check_diff_coverage.py --base-ref "$COVERAGE_BASE" --coverage backend/coverage.xml --threshold 80
+        run: python backend/scripts/check_diff_coverage.py --base-ref "$COVERAGE_BASE" --coverage backend/coverage.xml backend/coverage-appsumo.xml --threshold 80
 
   # ──────────────────────────────────────────────────────────────────
   # Secret scanning — runs first, blocks everything if secrets found
@@ -746,10 +751,12 @@ jobs:
             DATABASE_URL="$url" TEST_DATABASE_URL="$url" TEST_BUYER_DATABASE_URL="$url" MIGRATION_DATABASE_URL="$url" \
               pytest -o addopts='' -p no:cacheprovider -q --tb=short "$@" --junitxml="$RUNNER_TEMP/appsumo-$report.xml"
           }
-          rehearse buyer tests/integration/test_appsumo_buyer.py
-          rehearse reviewer tests/integration/test_appsumo_reviewer.py
+          # Not for the check of every function: it only proves that they answer.
+          measure="--cov=app --cov-append --cov-report="
+          rehearse buyer $measure tests/integration/test_appsumo_buyer.py
+          rehearse reviewer $measure tests/integration/test_appsumo_reviewer.py
           rehearse functions tests/integration/test_every_function_answers.py
-          rehearse rules \
+          rehearse rules $measure \
             tests/integration/test_appsumo_pg.py \
             tests/integration/test_appsumo_codes.py \
             tests/integration/test_appsumo_concurrency.py \
@@ -770,8 +777,17 @@ jobs:
               assert not report.findall(".//skipped"), f"A {name} test was skipped. A skip is not a pass"
           print("Every AppSumo test ran")
           PY
+          coverage xml -o coverage-appsumo.xml
         env:
           TEST_DEAL_REDIS_URL: redis://127.0.0.1:6379/5
+
+      - name: Upload the AppSumo coverage report
+        uses: actions/upload-artifact@v4
+        with:
+          name: appsumo-coverage
+          path: backend/coverage-appsumo.xml
+          if-no-files-found: error
+          retention-days: 14
 
   # ──────────────────────────────────────────────────────────────────
   # Frontend: lint + typecheck + audit + build

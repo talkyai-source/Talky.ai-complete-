@@ -109,10 +109,7 @@ def _executable_lines(path, repo_root):
         raise ValueError("Changed source cannot be independently inspected") from exc
 
 
-def check_coverage(path, changed_lines, *, repo_root, threshold=80.0):
-    repo_root = Path(repo_root).resolve()
-    if not 0 <= threshold <= 100:
-        raise ValueError("Coverage threshold outside 0..100")
+def _read_report(path, repo_root):
     try:
         if Path(path).stat().st_size > 32 * 1024 * 1024:
             raise ValueError("Oversized coverage XML")
@@ -138,6 +135,23 @@ def check_coverage(path, changed_lines, *, repo_root, threshold=80.0):
                 raise ValueError("Invalid duplicate coverage line")
             lines[number] = hits > 0
         covered_files[filename] = lines
+    return covered_files
+
+
+def check_coverage(paths, changed_lines, *, repo_root, threshold=80.0):
+    """A line counts as covered when at least one of the reports ran it."""
+    repo_root = Path(repo_root).resolve()
+    if not 0 <= threshold <= 100:
+        raise ValueError("Coverage threshold outside 0..100")
+    paths = [paths] if isinstance(paths, (str, Path)) else list(paths)
+    if not paths:
+        raise ValueError("Missing coverage report")
+    covered_files = {}
+    for path in paths:
+        for filename, lines in _read_report(path, repo_root).items():
+            merged = covered_files.setdefault(filename, {})
+            for number, hit in lines.items():
+                merged[number] = merged.get(number, False) or hit
     total = covered = 0
     violations = []
     for filename, changed in sorted(changed_lines.items()):
@@ -174,7 +188,7 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--repo", type=Path, default=Path(__file__).resolve().parents[2])
     parser.add_argument("--base-ref", required=True)
-    parser.add_argument("--coverage", type=Path, required=True)
+    parser.add_argument("--coverage", type=Path, nargs="+", required=True)
     parser.add_argument("--threshold", type=float, default=80.0)
     args = parser.parse_args(argv)
     try:

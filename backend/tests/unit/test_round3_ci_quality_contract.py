@@ -63,6 +63,9 @@ def test_required_ci_executes_read_only_quarantine_and_backend_diff_gates():
     assert "check_diff_coverage.py" in text and "--threshold 80" in text
     assert "download-artifact" in text and "name: backend-coverage" in text
     assert "github.event.pull_request.base.sha" in text
+    # The AppSumo database tests run in another job; their measured lines count too.
+    assert "needs: [backend, license-recovery]" in text and text.count("name: appsumo-coverage") == 2
+    assert "--coverage backend/coverage.xml backend/coverage-appsumo.xml --threshold 80" in text
     # Existing canonical coverage and parity gates must remain intact.
     assert "--cov-fail-under=20" in text
     assert "verify_schema_parity.py" in text and "16.14" in text
