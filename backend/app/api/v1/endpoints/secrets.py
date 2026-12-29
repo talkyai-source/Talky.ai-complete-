@@ -10,14 +10,17 @@ from datetime import datetime
 from typing import Optional
 from uuid import UUID
 
+import asyncpg
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import BaseModel, Field
 
+from app.api.v1.endpoints.audit_logs import resolve_tenant_scope
 from app.core.api_security_middleware import resolve_client_ip
 from app.api.v1.dependencies import get_current_user, require_permissions, get_audit_logger, get_secrets_manager
 from app.domain.services.audit_logger import AuditEvent, AuditLogger
 from app.domain.services.secrets_manager import (
     SecretMetadata,
+    SecretNotCurrent,
     SecretsManager,
     SecretType,
     SecretValueRequired,
@@ -77,25 +80,25 @@ async def create_secret(
     audit_logger: AuditLogger = Depends(get_audit_logger),
 ):
     """Create a new encrypted secret"""
-    # Check tenant access. Path `tenant_id` is parsed by FastAPI as `uuid.UUID`,
-    # while current_user.tenant_id is a string from the JWT — compare as strings
-    # so the check doesn't 403 the legitimate owner.
-    user_tenant_id = current_user.get("tenant_id")
-    if user_tenant_id and str(tenant_id) != str(user_tenant_id):
-        raise HTTPException(status_code=403, detail="Cannot create secrets for other tenant")
+    # Platform staff may name any workspace; everyone else only their own.
+    resolve_tenant_scope(current_user, tenant_id, denied_detail="Cannot create secrets for other tenant")
 
-    secret_id, api_key = await secrets_manager.create(
-        secret_type=data.secret_type,
-        owner_type="tenant",
-        owner_id=tenant_id,
-        value=data.value,
-        secret_name=data.secret_name,
-        description=data.description,
-        created_by=current_user["id"],
-        permissions=data.permissions,
-        rotation_days=data.rotation_days,
-        test_key=data.test_key,
-    )
+    try:
+        secret_id, api_key = await secrets_manager.create(
+            secret_type=data.secret_type,
+            owner_type="tenant",
+            owner_id=tenant_id,
+            value=data.value,
+            secret_name=data.secret_name,
+            description=data.description,
+            created_by=current_user["id"],
+            permissions=data.permissions,
+            rotation_days=data.rotation_days,
+            test_key=data.test_key,
+        )
+    except asyncpg.UniqueViolationError as exc:
+        raise HTTPException(
+            status_code=409, detail="A current key already has this name. Replace that key instead.") from exc
 
     await audit_logger.log(
         event_type=AuditEvent.API_KEY_CREATED,
@@ -127,9 +130,7 @@ async def list_secrets(
     secrets_manager: SecretsManager = Depends(get_secrets_manager),
 ):
     """List secrets (metadata only - no values)"""
-    user_tenant_id = current_user.get("tenant_id")
-    if user_tenant_id and str(tenant_id) != str(user_tenant_id):
-        raise HTTPException(status_code=403, detail="Cannot access other tenant secrets")
+    resolve_tenant_scope(current_user, tenant_id, denied_detail="Cannot access other tenant secrets")
 
     secrets = await secrets_manager.list_secrets(
         tenant_id=tenant_id,
@@ -148,9 +149,7 @@ async def get_secret(
     secrets_manager: SecretsManager = Depends(get_secrets_manager),
 ):
     """Get secret metadata"""
-    user_tenant_id = current_user.get("tenant_id")
-    if user_tenant_id and str(tenant_id) != str(user_tenant_id):
-        raise HTTPException(status_code=403, detail="Cannot access other tenant secrets")
+    resolve_tenant_scope(current_user, tenant_id, denied_detail="Cannot access other tenant secrets")
 
     metadata = await secrets_manager.get_metadata(secret_id, tenant_id=tenant_id)
 
@@ -170,9 +169,7 @@ async def rotate_secret(
     audit_logger: AuditLogger = Depends(get_audit_logger),
 ):
     """Rotate a secret to a new value"""
-    user_tenant_id = current_user.get("tenant_id")
-    if user_tenant_id and str(tenant_id) != str(user_tenant_id):
-        raise HTTPException(status_code=403, detail="Cannot rotate other tenant secrets")
+    resolve_tenant_scope(current_user, tenant_id, denied_detail="Cannot rotate other tenant secrets")
 
     # Scope the rotation to the path tenant so a secret owned by another
     # tenant reads as not-found (tenant_secrets has no RLS). rotate() raises
@@ -190,6 +187,8 @@ async def rotate_secret(
             status_code=400,
             detail="A new value is required to rotate this secret type",
         )
+    except SecretNotCurrent as exc:
+        raise HTTPException(status_code=409, detail="This secret was already replaced or revoked") from exc
     except ValueError:
         raise HTTPException(status_code=404, detail="Secret not found")
 
@@ -226,9 +225,7 @@ async def revoke_secret(
     audit_logger: AuditLogger = Depends(get_audit_logger),
 ):
     """Revoke a secret immediately"""
-    user_tenant_id = current_user.get("tenant_id")
-    if user_tenant_id and str(tenant_id) != str(user_tenant_id):
-        raise HTTPException(status_code=403, detail="Cannot revoke other tenant secrets")
+    resolve_tenant_scope(current_user, tenant_id, denied_detail="Cannot revoke other tenant secrets")
 
     result = await secrets_manager.revoke(
         secret_id=secret_id,
@@ -263,9 +260,7 @@ async def mark_secret_compromised(
     audit_logger: AuditLogger = Depends(get_audit_logger),
 ):
     """Mark a secret as compromised and revoke immediately"""
-    user_tenant_id = current_user.get("tenant_id")
-    if user_tenant_id and str(tenant_id) != str(user_tenant_id):
-        raise HTTPException(status_code=403, detail="Cannot modify other tenant secrets")
+    resolve_tenant_scope(current_user, tenant_id, denied_detail="Cannot modify other tenant secrets")
 
     result = await secrets_manager.mark_compromised(
         secret_id=secret_id,
@@ -431,6 +426,8 @@ async def rotate_platform_secret(
             status_code=400,
             detail="A new value is required to rotate this secret type",
         )
+    except SecretNotCurrent as exc:
+        raise HTTPException(status_code=409, detail="This secret was already replaced or revoked") from exc
     except ValueError:
         raise HTTPException(status_code=404, detail="Secret not found")
 
@@ -460,12 +457,12 @@ async def get_expiring_secrets(
     """Get secrets expiring within specified days (scoped to the caller's tenant).
 
     ``secrets:read`` is a tenant-level permission, so this endpoint must only
-    return the caller's own expiring secrets. A caller without a tenant in
-    their token (platform admin) sees all tenants, matching the other
-    platform-scoped list endpoints.
+    return the caller's own expiring secrets. Platform staff see all tenants,
+    matching the other platform-scoped list endpoints.
     """
+    scope = resolve_tenant_scope(current_user, None, denied_detail="Cannot access other tenant secrets")
     secrets = await secrets_manager.get_expiring_secrets(
         days=days,
-        tenant_id=current_user.get("tenant_id"),
+        tenant_id=scope,
     )
     return {"secrets": secrets, "count": len(secrets)}
