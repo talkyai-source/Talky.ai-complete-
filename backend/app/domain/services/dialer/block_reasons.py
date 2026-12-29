@@ -33,6 +33,7 @@ from enum import Enum
 from typing import Any, Optional
 
 from app.domain.models.calling_rules import CallingRules
+from app.domain.services.appsumo.messages import LIMIT_MESSAGES
 
 
 class BlockCode(str, Enum):
@@ -74,6 +75,7 @@ class BlockCode(str, Enum):
     PLATFORM_GAP = "platform_gap"
     PLATFORM_AT_CAPACITY = "platform_at_capacity"
     DESTINATION_BUSY = "destination_busy"
+    PLAN_LIMIT = "plan_limit"
 
     # Safety
     CALL_GUARD_BLOCKED = "call_guard_blocked"
@@ -530,6 +532,15 @@ def classify(
             "AI minute allowance could not be verified. This queued call is deferred; "
             "the same request will be checked again when metering recovers.",
             severity="warning", stage="quota", details=extra,
+        )
+    if low in LIMIT_MESSAGES:
+        waiting = low == "deal_concurrency"
+        return BlockReason(
+            BlockCode.MAX_CONCURRENT_CALLS if waiting else BlockCode.PLAN_LIMIT,
+            LIMIT_MESSAGES[low],
+            severity="info" if waiting else "error", stage="concurrency" if waiting else "quota",
+            next_eligible_at=_fallback_next(),
+            retry_after_seconds=retry_after_seconds, details=extra,
         )
     if "out_of_minutes" in low or "minutes_quota" in low:
         return BlockReason(

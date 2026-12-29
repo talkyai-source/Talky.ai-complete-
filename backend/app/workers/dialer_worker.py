@@ -34,6 +34,7 @@ except ImportError as e:
 from app.domain.models.dialer_job import DialerJob, JobStatus, CallOutcome
 from app.domain.models.calling_rules import CallingRules
 from app.domain.models.voice_contract import generate_talklee_call_id
+from app.domain.services.appsumo.messages import limit_code
 from app.domain.services.queue_service import DialerQueueService, QueueUnavailableError
 from app.workers.dialer_campaign_gate_memo import (
     REASON_CALL_GAP,
@@ -1465,6 +1466,17 @@ class DialerWorker:
                 )
             return
         except Exception as e:
+            plan_limit = limit_code(e) if call_intent is None else None
+            if plan_limit:
+                # The plan refused the call row. Nothing was written or dialled,
+                # so the contact keeps this attempt and waits.
+                await release_tenant_dial_slot(self._redis, job.tenant_id)
+                await release_platform_dial_slot(self._redis)
+                delay = (_GUARD_INFRA_DEFER_SECONDS if plan_limit == "deal_concurrency"
+                         else _GUARD_DEFER_SECONDS)
+                await self._publish_block(job, plan_limit, rules=rules, retry_after_seconds=delay)
+                await self._redefer_before_intent_resolution(job, reason=plan_limit, delay_seconds=delay)
+                return
             if call_intent is not None:
                 # Once the durable row exists, an unexpected downstream error
                 # must not manufacture attempt N+1 unless Postgres still proves

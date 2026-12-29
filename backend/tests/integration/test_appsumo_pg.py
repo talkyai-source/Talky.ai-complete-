@@ -180,6 +180,17 @@ async def test_upgrade_old_key_and_duplicate_delivery_cannot_double_grant_or_rev
 
 
 @pytest.mark.asyncio
+async def test_a_tier_change_for_an_ended_license_is_never_confirmed(deal):
+    await _bind(deal)
+    assert await apply_change(deal.conn, _event("deactivate", 4)) == "applied"
+    for event in (_event("upgrade", 5, 2, old="one", ref="two"), _event("downgrade", 3, 1, old="one", ref="three")):
+        with pytest.raises(DealError, match="ambiguous_order"):
+            await apply_change(deal.conn, event)
+    assert await read_grant(deal.conn, deal.a) is None
+    assert await deal.conn.fetchval("SELECT count(*) FROM appsumo_license_refs") == 1
+
+
+@pytest.mark.asyncio
 async def test_refund_revokes_grant_keeps_paid_balance_and_cannot_be_undone_by_delayed_activation(deal):
     db = deal.conn
     await _bind(deal)

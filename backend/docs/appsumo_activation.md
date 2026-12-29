@@ -78,6 +78,16 @@ During the approved release, provide the reviewed target's `DATABASE_URL` and ma
 python -m scripts.appsumo_offer publish "$OFFER_FILE" --approve "$REVIEWED_SHA256"
 ```
 
+### Check saved call limits before this release
+
+This version refuses calls when a saved country, prefix, time zone or calling hour is not valid. Earlier versions ignored such an entry. Before the release, list the workspaces that need a correction. The command only reads. It uses the owner connection in `MIGRATION_DATABASE_URL`.
+
+```sh
+python scripts/check_call_limits.py
+```
+
+Exit 0 means every active limit can be applied. Exit 1 lists each workspace ID with the settings to correct, for example `1900` instead of `+1900` or `UK` instead of `GB`. Exit 2 means the check could not run. Correct the listed workspaces first, otherwise their campaigns wait.
+
 ## Verify runtime access
 
 The database checks the tenant plan on new calls, campaign starts and membership changes as soon as migration 0111 is present. This also applies to ordinary accounts with marketplace activation switched off. In the restored test environment, run the existing-worker checks against each intended database role before rollout. A restricted dialer must be able to read the tenant ID and plan and take a row lock. The standard service contract already includes tenant reads and updates. The isolated dialer tests limit the row-lock permission to the timestamp column and verify that the role cannot change plans or balances. A missing permission must stop the dial before a provider receives it.

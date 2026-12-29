@@ -1915,7 +1915,7 @@
       "reason": "Existing unresolved debt; tenant-scoping review required."
     },
     {
-      "id": "3ae90748c18e00a45a4aaca75adf4920107601a0a9c4586e4e0646fd15a4cc8c",
+      "id": "0d2f07e65f8b2af92fc46c44150197fb5fc2f4197d445e90d52afcb38d5eb3d6",
       "file": "app/api/v1/endpoints/calls.py",
       "function": "list_call_issues",
       "line": 1220,
@@ -1925,7 +1925,7 @@
         "campaigns",
         "dialer_jobs"
       ],
-      "sql": "SELECT DISTINCT ON (dj.phone_number) dj.id, dj.phone_number, dj.campaign_id, dj.lead_id, dj.status, dj.last_outcome, dj.last_error, dj.failure_category, dj.failure_reason, dj.attempt_number, dj.updated_at, camp.name AS campaign_name, camp.status AS campaign_status, camp.calling_config AS calling_config FROM dialer_jobs dj LEFT JOIN campaigns camp ON camp.id = dj.campaign_id AND camp.tenant_id = dj.tenant_id WHERE dj.tenant_id = $1 AND dj.updated_at >= NOW() - make_interval(mins => $2) AND dj.status NOT IN ('completed', 'goal_achieved') AND (dj.failure_reason IS NOT NULL OR dj.last_error IS NOT NULL) AND COALESCE(dj.failure_reason, dj.last_error, '') NOT IN ('call_gap', 'batch_capacity', 'tenant_gap', 'platform_gap', 'platform_at_capacity', 'call_guard_throttled', 'call_guard_queued', 'destination_busy', 'contact_permission_missing') AND NOT EXISTS ( SELECT 1 FROM calls c2 WHERE c2.lead_id = dj.lead_id AND c2.tenant_id = dj.tenant_id AND c2.created_at > dj.updated_at ) {branch} ORDER BY dj.phone_number, dj.updated_at DESC",
+      "sql": "SELECT DISTINCT ON (dj.phone_number) dj.id, dj.phone_number, dj.campaign_id, dj.lead_id, dj.status, dj.last_outcome, dj.last_error, dj.failure_category, dj.failure_reason, dj.attempt_number, dj.updated_at, camp.name AS campaign_name, camp.status AS campaign_status, camp.calling_config AS calling_config FROM dialer_jobs dj LEFT JOIN campaigns camp ON camp.id = dj.campaign_id AND camp.tenant_id = dj.tenant_id WHERE dj.tenant_id = $1 AND dj.updated_at >= NOW() - make_interval(mins => $2) AND dj.status NOT IN ('completed', 'goal_achieved') AND (dj.failure_reason IS NOT NULL OR dj.last_error IS NOT NULL) AND COALESCE(dj.failure_reason, dj.last_error, '') NOT IN ('call_gap', 'batch_capacity', 'tenant_gap', 'platform_gap', 'platform_at_capacity', 'call_guard_throttled', 'call_guard_queued', 'destination_busy', 'deal_concurrency', 'contact_permission_missing') AND NOT EXISTS ( SELECT 1 FROM calls c2 WHERE c2.lead_id = dj.lead_id AND c2.tenant_id = dj.tenant_id AND c2.created_at > dj.updated_at ) {branch} ORDER BY dj.phone_number, dj.updated_at DESC",
       "scoped": false,
       "unresolved": true,
       "bypass": null,
@@ -3742,10 +3742,10 @@
       "reason": "Existing unresolved debt; tenant-scoping review required."
     },
     {
-      "id": "b406dfbcdf521448a44d5c1c062bf1567a48d31f253ff6b87d7dcdeb0aa6ee26",
+      "id": "22790aa059272dc807679530f8320943cad7d0fb7d5a5b4bbc0e3f472cb880ef",
       "file": "app/workers/dialer_worker.py",
       "function": "DialerWorker._update_lead_status",
-      "line": 4268,
+      "line": 4280,
       "method": "execute",
       "tables": [
         "leads"
@@ -5644,7 +5644,7 @@
       "reason": "Existing unresolved debt; tenant-scoping review required."
     },
     {
-      "id": "f1e8d3d97a5973326d45688e68e88c34c1791723c5d001ecc5bded6f37b1f321",
+      "id": "0e0ea72bd4e4670d90301be6521c20abd9987709ef3230d50c21d059a447e6e4",
       "file": "app/api/v1/endpoints/calls.py",
       "function": "list_rejected_inbound_calls",
       "line": 1090,
@@ -6304,10 +6304,10 @@
       "reason": "Existing unresolved debt; tenant-scoping review required."
     },
     {
-      "id": "709160e4531de4e01a4f1f7f68700bf853e71fa9746b965ebda5c9c3a108d20e",
+      "id": "e7f4b4b32c29903dafe5a8852fcbe874c9d71718076aae72120e120489a7e19f",
       "file": "app/workers/dialer_worker.py",
       "function": "DialerWorker._release_intent_line_not_ready",
-      "line": 3947,
+      "line": 3959,
       "method": "execute",
       "tables": [
         "calls"
@@ -6658,7 +6658,7 @@
       "reason": "Existing unresolved debt; tenant-scoping review required."
     },
     {
-      "id": "8a47e0e6c9444a697789accdb8aac9122f99588337a520f0b1ad6baa6e3b0c56",
+      "id": "93fede56dc25b6fc9b53c86f9818f102363307f0eaf962d41509d264ce09c2a5",
       "file": "app/api/v1/endpoints/calls.py",
       "function": "_list_inbound_call_issues",
       "line": 482,
@@ -7298,7 +7298,7 @@
       "reason": "Existing unresolved debt; tenant-scoping review required."
     },
     {
-      "id": "a8e7137fccfbb267dd304a9cfcc825836aee128d5f06054b5f8e507e26c69057",
+      "id": "2af4ec837fb1724e1be772a2f0191554b65c0d5261ce4e881a6de967ac929606",
       "file": "app/api/v1/endpoints/calls.py",
       "function": "list_live_calls",
       "line": 943,
@@ -8011,10 +8011,10 @@
       "category": "reviewed_tenant_scoped"
     },
     {
-      "id": "b36f298bb8c50857fe6fa8c4cd4c0211020c18c58661b76251b5de2c393f2669",
+      "id": "bd3bb7cc8becd8984bab425d91d035b33f041b5c7e3b81a2515f2a5e070004a4",
       "file": "app/api/v1/endpoints/calls.py",
       "function": "get_call",
-      "line": 1769,
+      "line": 1770,
       "method": "fetchrow",
       "tables": [
         "call_legs",
@@ -10601,10 +10601,10 @@
       "category": "platform_admin"
     },
     {
-      "id": "946e637fb917d73b63a14b22c06cc2e2544987eb94cddf3c304465929380e9dd",
+      "id": "bddaa4ea6ebf82bfd3e197846c5992119d867ff858b73901f3fab1593cf5079f",
       "file": "app/api/v1/endpoints/calls.py",
       "function": "list_calls",
-      "line": 1583,
+      "line": 1584,
       "method": "fetchval",
       "tables": [
         "calls"
@@ -11420,10 +11420,10 @@
       "category": "platform_admin"
     },
     {
-      "id": "5f4e75a078b1121e2aa34f24b07bdfe9da882f83195d572f699ab60c351004eb",
+      "id": "96f18a12adb9832ab43abc39f92e391aec74cf9608b58ffa68b03242b89dd0a1",
       "file": "app/api/v1/endpoints/calls.py",
       "function": "list_calls",
-      "line": 1529,
+      "line": 1530,
       "method": "fetch",
       "tables": [
         "call_feedback",
