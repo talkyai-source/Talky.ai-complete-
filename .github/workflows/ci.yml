@@ -38,13 +38,20 @@ jobs:
 
   changed-line-coverage:
     name: Changed-line coverage
-    if: github.event_name == 'pull_request'
+    # A failed job below would otherwise skip this check, and GitHub counts a
+    # skipped check as passed.
+    if: ${{ !cancelled() && github.event_name == 'pull_request' }}
     needs: [backend, license-recovery]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
       contents: read
     steps:
+      - name: Require both measured jobs to have passed
+        if: needs.backend.result != 'success' || needs.license-recovery.result != 'success'
+        run: |
+          echo "::error::Backend and License recovery must pass before coverage can be judged"
+          exit 1
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0

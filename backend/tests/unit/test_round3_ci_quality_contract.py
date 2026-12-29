@@ -71,6 +71,16 @@ def test_required_ci_executes_read_only_quarantine_and_backend_diff_gates():
     assert "verify_schema_parity.py" in text and "16.14" in text
 
 
+def test_changed_line_coverage_fails_instead_of_being_skipped_when_a_measured_job_fails():
+    """GitHub counts a skipped required check as passed."""
+    text = _text(".github/workflows/ci.yml")
+    job = text.split("\n  changed-line-coverage:\n", 1)[1].split("\n  secret-scan:\n", 1)[0]
+    assert "if: ${{ !cancelled() && github.event_name == 'pull_request' }}" in job
+    first_step = job.split("    steps:\n", 1)[1].split("      - uses:", 1)[0]
+    assert "needs.backend.result != 'success' || needs.license-recovery.result != 'success'" in first_step
+    assert "exit 1" in first_step
+
+
 def test_owner_ruleset_targets_main_and_requires_real_nonoptional_contexts():
     ruleset = json.loads(_text(".github/main-ruleset.json"))
     assert ruleset["target"] == "branch" and ruleset["enforcement"] == "active"
