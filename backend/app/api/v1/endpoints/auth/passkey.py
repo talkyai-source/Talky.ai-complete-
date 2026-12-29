@@ -12,7 +12,7 @@ from app.core.db_utils import acquire_with_tenant
 from app.core.postgres_adapter import Client
 
 from ._shared import limiter
-from .schemas import LoginRequest
+from .schemas import PasskeyCheckRequest
 
 router = APIRouter(tags=["auth"])
 
@@ -21,7 +21,7 @@ router = APIRouter(tags=["auth"])
 @limiter.limit("10/minute")
 async def passkey_check(
     request: Request,
-    body: LoginRequest,  # Reuse email field from LoginRequest
+    body: PasskeyCheckRequest,
     db_client: Client = Depends(get_db_client),
 ) -> dict[str, bool]:
     """

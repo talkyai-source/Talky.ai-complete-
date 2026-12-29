@@ -21,7 +21,10 @@ def _service(result):
     async def acquire():
         async def execute(sql, *args):
             return result
-        yield SimpleNamespace(execute=execute)
+
+        async def fetchrow(sql, *args):  # the deny route then asks whether the request exists
+            return None
+        yield SimpleNamespace(execute=execute, fetchrow=fetchrow)
 
     return EmergencyAccess(SimpleNamespace(acquire=acquire))
 
@@ -108,8 +111,55 @@ async def test_stored_secret_with_an_expiry_can_be_listed_and_opened(monkeypatch
 @pytest.mark.asyncio
 async def test_open_alerts_with_a_deadline_are_counted(monkeypatch):
     now = datetime.now(timezone.utc)
-    rows = [{"severity": "HIGH", "sla_deadline": now + timedelta(hours=offset)} for offset in (-1, 1)]
+    totals = {"all_critical": 0, "all_high": 2, "all_overdue": 1}  # counted by the database over every open alert
+    rows = [{"severity": "HIGH", "sla_deadline": now + timedelta(hours=offset), **totals} for offset in (-1, 1)]
     _store(monkeypatch, security_events, rows)
     monkeypatch.setattr(security_events, "_row_to_response", lambda row: SimpleNamespace(model_dump=lambda mode: {}))
     answer = await security_events.get_open_alerts(current_user={"id": str(uuid4()), "role": "platform_admin", "tenant_id": None}, db_pool=None)
-    assert answer["overdue_count"] == 1
+    assert (answer["critical_count"], answer["high_count"], answer["overdue_count"]) == (0, 2, 1)
+
+
+def _person(role, tenant_id):
+    return SimpleNamespace(get=lambda key, default=None: {"role": role, "tenant_id": tenant_id}.get(key, default))
+
+
+@pytest.mark.asyncio
+async def test_staff_reach_every_workspaces_keys_and_customers_only_their_own():
+    from app.api.v1.endpoints import secrets as key_routes
+
+    home, other, asked = uuid4(), uuid4(), []
+
+    async def read(**filters):
+        asked.append(filters.get("tenant_id"))
+        return []
+
+    store = SimpleNamespace(list_secrets=read, get_expiring_secrets=read)
+    staff, owner = _person("platform_admin", str(home)), _person("tenant_admin", str(home))
+    await key_routes.list_secrets(other, None, False, staff, store)
+    await key_routes.get_expiring_secrets(7, staff, store)
+    await key_routes.get_expiring_secrets(7, owner, store)
+    assert asked == [other, None, str(home)]
+    for person in (owner, _person("tenant_admin", None)):
+        with pytest.raises(HTTPException) as refused:
+            await key_routes.list_secrets(other, None, False, person, store)
+        assert refused.value.status_code == 403
+    assert len(asked) == 3
+
+
+@pytest.mark.asyncio
+async def test_a_key_name_that_is_in_use_is_explained():
+    import asyncpg
+
+    from app.api.v1.endpoints import secrets as key_routes
+
+    async def taken(**_):
+        raise asyncpg.UniqueViolationError("duplicate key value")
+
+    data = key_routes.CreateSecretRequest(secret_name="CRM key", secret_type="TENANT_API_KEY", value={})
+    person = SimpleNamespace(get=_person("platform_admin", None).get)
+    person = type("Staff", (), {"get": staticmethod(person.get), "__getitem__": lambda self, key: str(uuid4())})()
+    audit = _Audit()
+    with pytest.raises(HTTPException) as refused:
+        await key_routes.create_secret(uuid4(), data, person, SimpleNamespace(create=taken), audit)
+    assert refused.value.status_code == 409 and "already has this name" in refused.value.detail
+    assert audit.actions == []

@@ -20,6 +20,7 @@ from .billing_packages import router as billing_packages_router
 from .dsar import router as dsar_router
 from .campaigns import router as campaigns_router
 from .sip_trunks import router as sip_trunks_router
+from .staff_controls import router as staff_controls_router
 from .client_errors import router as client_errors_router
 from .appsumo_lookup import router as appsumo_lookup_router
 from .payment_reviews import router as payment_reviews_router
@@ -46,6 +47,7 @@ router.include_router(billing_packages_router)
 router.include_router(dsar_router)
 router.include_router(campaigns_router)
 router.include_router(sip_trunks_router)
+router.include_router(staff_controls_router)
 router.include_router(client_errors_router)
 router.include_router(payment_reviews_router)
 router.include_router(appsumo_lookup_router)

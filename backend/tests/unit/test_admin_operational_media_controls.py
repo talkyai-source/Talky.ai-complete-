@@ -304,6 +304,7 @@ async def test_admin_terminate_keeps_call_live_without_provider_confirmation(mon
     assert exc_info.value.detail["error"] == "termination_unconfirmed"
     assert exc_info.value.detail["termination_status"] == "requested"
     assert exc_info.value.detail["call_status"] == "termination_pending"
+    assert "message" not in exc_info.value.detail  # a live call must not be called ended
     assert any("status='termination_pending'" in query for query, _args in conn.queries)
     assert not any("duration_seconds" in query for query, _args in conn.queries)
     assert audit.events[0]["action"] == "admin_call_termination_unconfirmed"
@@ -354,6 +355,8 @@ async def test_admin_terminal_replay_still_requires_provider_absence_proof(monke
 
     assert exc_info.value.status_code == 504
     assert exc_info.value.detail["call_status"] == "ended"
+    # The staff panel shows `message`; without one it showed the code "termination_unconfirmed".
+    assert exc_info.value.detail["message"].startswith("This call has already ended.")
     assert not any("UPDATE calls" in query for query, _args in conn.queries)
     assert audit.events[0]["action"] == "admin_call_termination_unconfirmed"
 

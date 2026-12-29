@@ -166,6 +166,19 @@ for path, function in (("/admin/usage/statements", "import_statement"),
     AUDITED["POST", path] = record("admin.supplier_evidence", function,
         "integration/test_supplier_evidence.py", "app.api.v1.endpoints.admin.supplier_evidence._record")
 
+for path, function, helpers in (
+    ("/admin/campaigns/{campaign_id}/pause", "pause_customer_campaign", ("_campaign_customer", "_customer_of")),
+    ("/admin/campaigns/{campaign_id}/stop", "stop_customer_campaign", ("_campaign_customer", "_customer_of")),
+    ("/admin/tenants/{tenant_id}/sip-trunks", "add_customer_line", ("_customer_of",)),
+    ("/admin/sip-trunks/{trunk_id}/activate", "activate_customer_line", ("_switch_line", "_customer_of")),
+    ("/admin/sip-trunks/{trunk_id}/deactivate", "deactivate_customer_line", ("_switch_line", "_customer_of")),
+):
+    AUDITED["POST", path] = record("admin.staff_controls", function, "integration/test_staff_controls_pg.py",
+                                   *(f"app.api.v1.endpoints.admin.staff_controls.{name}" for name in helpers))
+AUDITED["POST", "/admin/tenants/{tenant_id}/plan"] = record(
+    "admin.staff_controls", "change_tenant_plan", "integration/test_staff_controls_pg.py",
+    "app.api.v1.endpoints.admin.tenants._lock_operator_write")
+
 AUDITED["POST", "/admin/billing/payment-reviews/close"] = record(
     "admin.payment_reviews", "close_review", "unit/test_payment_reviews.py")
 AUDITED["POST", "/admin/billing/appsumo/lookup"] = record(

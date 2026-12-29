@@ -1,11 +1,12 @@
 """Platform staff support console (current platform admin + support:manage)."""
 from __future__ import annotations
 
-from typing import Literal, Optional
+from typing import Annotated, Literal, Optional
 from uuid import UUID
 
 import asyncpg
 from fastapi import APIRouter, BackgroundTasks, Depends, Query
+from pydantic import BeforeValidator
 
 from app.api.v1.dependencies import get_audit_logger, get_db_pool
 from app.api.v1.endpoints.support import schemas
@@ -90,6 +91,6 @@ async def update_article(article_id: UUID, body: schemas.ArticlePatch, actor: Su
 
 
 @admin_router.get("/admin/support/metrics")
-async def metrics(days: Literal[7, 30] = 7, actor: SupportActor = Depends(staff_actor),
+async def metrics(days: Annotated[Literal[7, 30], BeforeValidator(int)] = 7, actor: SupportActor = Depends(staff_actor),
                   pool: asyncpg.Pool = Depends(get_db_pool)):
     return await run(staff.metrics_summary(pool, actor, days=days))

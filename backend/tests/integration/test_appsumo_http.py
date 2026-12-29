@@ -285,6 +285,37 @@ async def test_no_claim_before_partner_activation_or_while_disabled(shop):
     assert (await _details(shop)) == {"enabled": False}
 
 
+@pytest.mark.asyncio
+async def test_a_buyer_who_returns_before_the_partner_message_still_gets_exactly_one_plan(shop):
+    async def come_back():
+        response = await shop.http.get(oidc.CALLBACK, params=await _start(shop))
+        return response.headers["location"].rsplit("=", 1)[1]
+
+    async def held():
+        return tuple(await shop.conn.fetchrow(
+            "SELECT count(*), count(*) FILTER (WHERE tenant_id=$1 AND state='active') FROM appsumo_licenses", shop.tenant))
+
+    before = (await held())[0]
+    # Sign-in first: nothing to confirm yet, and nothing is given.
+    assert await come_back() == "pending"
+    assert oidc.CLAIM not in shop.http.cookies and (await held()) == (before, 0)
+    # The messages arrive, each of them twice.
+    for kind, moment in (("purchase", 1), ("purchase", 1), ("activate", 2), ("activate", 2)):
+        await _event(shop, kind, moment)
+    assert (await held()) == (before + 1, 0), "a message alone never picks a workspace"
+    assert await come_back() == "confirm"
+    first = await shop.http.post(BASE + "/claim", headers=HEADERS, json=_body(shop))
+    assert first.status_code == 200 and first.json() == {"result": "bound"}
+    # Every later try finds the same plan: another message, another sign-in, another confirmation.
+    await _event(shop, "activate", 2)
+    assert await come_back() == "confirm"
+    again = await shop.http.post(BASE + "/claim", headers=HEADERS, json=_body(shop))
+    assert again.status_code == 200 and again.json() == {"result": "unchanged"}
+    assert (await held()) == (before + 1, 1)
+    view = await _details(shop)
+    assert view["status"] == "active" and view["usage"]["remaining_minutes"] == 10
+
+
 SIGNOUT = "/api/v1/auth/appsumo/logout"
 
 

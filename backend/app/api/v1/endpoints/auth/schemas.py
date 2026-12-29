@@ -46,6 +46,10 @@ class RegisterRequest(BaseModel):
 LOGIN_PASSWORD_MAX_LENGTH = 1024
 
 
+class PasskeyCheckRequest(BaseModel):
+    email: EmailStr
+
+
 class LoginRequest(BaseModel):
     email: EmailStr
     password: str = Field(..., max_length=LOGIN_PASSWORD_MAX_LENGTH)

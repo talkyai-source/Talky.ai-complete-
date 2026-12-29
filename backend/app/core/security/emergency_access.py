@@ -396,7 +396,7 @@ class EmergencyAccess:
         denied_by: UUID | str,
         reason: str,
     ) -> dict:
-        """Deny an emergency access request"""
+        """Deny a request that waits or has not been used yet. A used one keeps its record."""
         request_uuid = UUID(request_id) if isinstance(request_id, str) else request_id
         denier_uuid = UUID(denied_by) if isinstance(denied_by, str) else denied_by
 
@@ -405,10 +405,10 @@ class EmergencyAccess:
                 """
                 UPDATE emergency_access_requests
                 SET status = $1, reviewed_by = $2, reviewed_at = $3, review_notes = $4
-                WHERE request_id = $5
+                WHERE request_id = $5 AND status = ANY($6::text[])
                 """,
                 EmergencyStatus.DENIED.value, denier_uuid, datetime.now(timezone.utc),
-                reason, request_uuid
+                reason, request_uuid, [EmergencyStatus.PENDING.value, EmergencyStatus.APPROVED.value]
             )
 
         return {"request_id": request_uuid, "denied": changed != "UPDATE 0"}
@@ -610,6 +610,20 @@ class EmergencyAccess:
                 ORDER BY created_at DESC
                 """,
                 EmergencyStatus.PENDING.value
+            )
+
+        return [self._row_to_model(row) for row in rows]
+
+    async def get_requests(self, status: Optional[str] = None) -> list[EmergencyAccessRequest]:
+        """The newest 200 requests, all or with one stored status."""
+        async with self.db_pool.acquire() as conn:
+            rows = await conn.fetch(
+                """
+                SELECT * FROM emergency_access_requests
+                WHERE $1::text IS NULL OR status = $1
+                ORDER BY created_at DESC LIMIT 200
+                """,
+                status
             )
 
         return [self._row_to_model(row) for row in rows]

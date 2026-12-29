@@ -220,6 +220,8 @@ async def run_benchmark(config: AIProviderConfig, current_user=Depends(get_curre
             total_pipeline_ms=llm_total_ms + tts_total_ms
         )
 
+    except HTTPException:
+        raise
     except Exception as e:
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,

@@ -15,6 +15,7 @@ from app.core.security.emergency_access import (
     EmergencyAccess,
     EmergencyScenario,
 )
+from app.core.security.rbac import UserRole, normalize_role
 from app.core.error_handlers import safe_exception_message
 from app.domain.services.audit_logger import AuditEvent, AuditLogger
 
@@ -145,6 +146,8 @@ async def deny_emergency_request(
         reason=data.reason,
     )
     if not result["denied"]:
+        if await emergency_access.get_request(request_id):
+            raise HTTPException(status_code=409, detail="This request is already closed or in use, so it cannot be denied.")
         raise HTTPException(status_code=404, detail="Request not found")
 
     await audit_logger.log(
@@ -237,12 +240,11 @@ async def list_emergency_requests(
     current_user: dict = Depends(require_permissions(["emergency:admin"])),
     emergency_access: EmergencyAccess = Depends(get_emergency_access),
 ):
-    """List emergency access requests (admin only)"""
+    """List emergency access requests, newest first (admin only)"""
     if status == "pending":
         requests = await emergency_access.get_pending_requests()
     else:
-        # Would implement filtered query
-        requests = []
+        requests = await emergency_access.get_requests(status)
 
     return {
         "requests": [
@@ -250,6 +252,8 @@ async def list_emergency_requests(
                 "request_id": r.request_id,
                 "requestor_id": r.requestor_id,
                 "scenario": r.scenario.value,
+                "justification": r.justification,
+                "requested_access": r.requested_access,
                 "status": r.status.value,
                 "created_at": r.created_at,
                 "approvals": len(r.approvals),
@@ -272,10 +276,12 @@ async def get_emergency_request(
     if not request:
         raise HTTPException(status_code=404, detail="Request not found")
 
-    # Only requestor, approvers, or admins can view
+    # Only requestor, admins, and whoever may approve it: nobody should approve a reason they cannot read
     is_requestor = str(request.requestor_id) == current_user["id"]
     is_approver = str(current_user["id"]) in [str(a.approver_id) for a in request.approvals]
-    is_admin = "emergency:admin" in current_user.get("permissions", [])
+    is_admin = (normalize_role(current_user["role"]) == UserRole.PLATFORM_ADMIN
+                or current_user.has_permission("emergency:admin")
+                or current_user.has_permission("emergency:approve"))
 
     if not (is_requestor or is_approver or is_admin):
         raise HTTPException(status_code=403, detail="Cannot view this request")
@@ -302,6 +308,8 @@ async def get_emergency_request(
         "session_created_at": request.session_created_at,
         "session_terminated_at": request.session_terminated_at,
         "actions_taken": request.actions_taken,
+        "reviewed_at": request.reviewed_at,
+        "review_notes": request.review_notes,
     }
 
 

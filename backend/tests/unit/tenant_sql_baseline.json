@@ -50,22 +50,6 @@
       "reason": "Existing unresolved debt; tenant-scoping review required."
     },
     {
-      "id": "9b971b237fc6374ad820860d1853b8a855e1014a859364977e099f5c10b864aa",
-      "file": "app/api/v1/endpoints/security_events.py",
-      "function": "get_open_alerts",
-      "line": 446,
-      "method": "fetch",
-      "tables": [
-        "security_events"
-      ],
-      "sql": "SELECT * FROM security_events WHERE status IN ('open', 'investigating', 'escalated') AND severity IN ('CRITICAL', 'HIGH') {branch} ORDER BY severity = 'CRITICAL' DESC, created_at DESC LIMIT 50",
-      "scoped": false,
-      "unresolved": true,
-      "bypass": false,
-      "count": 1,
-      "reason": "Existing unresolved debt; tenant-scoping review required."
-    },
-    {
       "id": "4fcfa4899261fbfd34dfdcd27247c4894615c13795b8ca12e05f35eb7f71d927",
       "file": "app/core/db.py",
       "function": "Database.insert_many",
@@ -921,22 +905,6 @@
       "reason": "Existing unresolved debt; tenant-scoping review required."
     },
     {
-      "id": "b2b26ca51fd818f60e2d4c439e7bdb71b417a75e4b5e63c39af7d57f28e3fbe8",
-      "file": "app/domain/services/secrets_manager.py",
-      "function": "SecretsManager.list_secrets",
-      "line": 960,
-      "method": "fetch",
-      "tables": [
-        "tenant_secrets"
-      ],
-      "sql": "SELECT secret_id, tenant_id, secret_type, secret_name, description, version, created_at, updated_at, expires_at, last_accessed_at, access_count, is_active, is_compromised, permissions, rotated_from, rotated_to, revoked_at FROM tenant_secrets {IfExp(test=Name(id='conditions', ctx=Load()), body=BinOp(left=Constant(value='WHERE '), op=Add(), right=Call(func=Attribute(value=Constant(value=' AND '), attr='join', ctx=Load()), args=[Name(id='conditions', ctx=Load())], keywords=[])), orelse=Constant(value=''))} ORDER BY created_at DESC",
-      "scoped": false,
-      "unresolved": true,
-      "bypass": null,
-      "count": 1,
-      "reason": "Existing unresolved debt; tenant-scoping review required."
-    },
-    {
       "id": "11a163d6a57788f503a712047df0579592a0920270b7f6a971151ccae4008680",
       "file": "app/domain/services/call_redial_service.py",
       "function": "_job_state",
@@ -1734,22 +1702,6 @@
       "scoped": false,
       "unresolved": true,
       "bypass": null,
-      "count": 1,
-      "reason": "Existing unresolved debt; tenant-scoping review required."
-    },
-    {
-      "id": "9bb11aa0d6764545a706dc9a29f9b5d3dc2abc9c07a55a6ae647f346c8c9970d",
-      "file": "app/api/v1/endpoints/security_events.py",
-      "function": "resolve_security_event",
-      "line": 404,
-      "method": "fetchrow",
-      "tables": [
-        "security_events"
-      ],
-      "sql": "UPDATE security_events SET status = 'resolved', resolved_at = $1, resolved_by = $2, resolution_notes = $3 {branch} RETURNING *",
-      "scoped": false,
-      "unresolved": true,
-      "bypass": false,
       "count": 1,
       "reason": "Existing unresolved debt; tenant-scoping review required."
     },
@@ -2886,22 +2838,6 @@
       "scoped": false,
       "unresolved": true,
       "bypass": null,
-      "count": 1,
-      "reason": "Existing unresolved debt; tenant-scoping review required."
-    },
-    {
-      "id": "b94a79fee549c7dfe3da3258e99ec5de553a20b1d5ec899c60ca1ffc501b51ef",
-      "file": "app/api/v1/endpoints/security_events.py",
-      "function": "update_security_event",
-      "line": 357,
-      "method": "fetchrow",
-      "tables": [
-        "security_events"
-      ],
-      "sql": "UPDATE security_events SET {Call(func=Attribute(value=Constant(value=', '), attr='join', ctx=Load()), args=[Name(id='assignments', ctx=Load())], keywords=[])} {branch} RETURNING *",
-      "scoped": false,
-      "unresolved": true,
-      "bypass": false,
       "count": 1,
       "reason": "Existing unresolved debt; tenant-scoping review required."
     },
@@ -5247,22 +5183,6 @@
       "reason": "Existing unresolved debt; tenant-scoping review required."
     },
     {
-      "id": "0e1c08b394ad16f20de4375eea16868cb45c988d8909719d7fc0492472fdd9e8",
-      "file": "app/api/v1/endpoints/security_events.py",
-      "function": "list_security_events",
-      "line": 215,
-      "method": "fetch",
-      "tables": [
-        "security_events"
-      ],
-      "sql": "SELECT s.* FROM security_events s {IfExp(test=Name(id='conditions', ctx=Load()), body=JoinedStr(values=[Constant(value='WHERE '), FormattedValue(value=Call(func=Attribute(value=Constant(value=' AND '), attr='join', ctx=Load()), args=[Name(id='conditions', ctx=Load())], keywords=[]), conversion=-1)]), orelse=Constant(value=''))} ORDER BY created_at DESC,event_id DESC LIMIT ${branch} OFFSET ${branch}{Constant(value=1)}",
-      "scoped": false,
-      "unresolved": true,
-      "bypass": null,
-      "count": 1,
-      "reason": "Existing unresolved debt; tenant-scoping review required."
-    },
-    {
       "id": "d0ddc0b9dc003ff7de9ce0b9d3bf43560624836666860d03a9e6e14b92060afa",
       "file": "app/core/postgres_adapter.py",
       "function": "RpcBuilder._execute_async",
@@ -6422,22 +6342,6 @@
       "reason": "Existing unresolved debt; tenant-scoping review required."
     },
     {
-      "id": "d9fd1d6df62e22f9384828796de6d05392d6bca363fdd74708176776bdb7cdd0",
-      "file": "app/domain/services/secrets_manager.py",
-      "function": "SecretsManager.rotate",
-      "line": 533,
-      "method": "fetchrow",
-      "tables": [
-        "tenant_secrets"
-      ],
-      "sql": "SELECT * FROM tenant_secrets WHERE secret_id = $1 AND ($2::uuid IS NULL OR tenant_id = $2)",
-      "scoped": false,
-      "unresolved": false,
-      "bypass": null,
-      "count": 1,
-      "reason": "Existing unresolved debt; tenant-scoping review required."
-    },
-    {
       "id": "5e6451908724c663b4454414c4ffd072724095d1d25df59b974d8120060504e7",
       "file": "app/domain/services/topup_usage.py",
       "function": "_closed_windows",
@@ -7019,22 +6923,6 @@
       "reason": "Existing unresolved debt; tenant-scoping review required."
     },
     {
-      "id": "83822bd1f1ba2edb06d99cd294bfb1849d12a36fa71b200cdd08f1c0af17da35",
-      "file": "app/api/v1/endpoints/security_events.py",
-      "function": "get_overdue_alerts",
-      "line": 481,
-      "method": "fetch",
-      "tables": [
-        "security_events"
-      ],
-      "sql": "SELECT * FROM security_events WHERE status IN ('open', 'investigating', 'escalated') AND sla_deadline IS NOT NULL AND sla_deadline < $1 {branch} ORDER BY sla_deadline ASC",
-      "scoped": false,
-      "unresolved": true,
-      "bypass": false,
-      "count": 1,
-      "reason": "Existing unresolved debt; tenant-scoping review required."
-    },
-    {
       "id": "5b035e2f67f0085ebc8a8a918543f4b18d99cc8adb6b8927d0f592a5eb65f585",
       "file": "app/api/v1/endpoints/alerts.py",
       "function": "list_alerts",
@@ -7363,6 +7251,86 @@
       "bypass": true,
       "count": 1,
       "reason": "Existing unresolved debt; tenant-scoping review required."
+    },
+    {
+      "id": "66013fa354decea53272d30e8acd2e7f6d2181d03a932b9cfebb30d228933781",
+      "file": "app/domain/services/secrets_manager.py",
+      "function": "SecretsManager.list_secrets",
+      "line": 971,
+      "method": "fetch",
+      "tables": [
+        "tenant_secrets"
+      ],
+      "sql": "SELECT secret_id, tenant_id, secret_type, secret_name, description, version, created_at, updated_at, expires_at, last_accessed_at, access_count, is_active, is_compromised, permissions, rotated_from, rotated_to, revoked_at FROM tenant_secrets {IfExp(test=Name(id='conditions', ctx=Load()), body=BinOp(left=Constant(value='WHERE '), op=Add(), right=Call(func=Attribute(value=Constant(value=' AND '), attr='join', ctx=Load()), args=[Name(id='conditions', ctx=Load())], keywords=[])), orelse=Constant(value=''))} ORDER BY created_at DESC",
+      "scoped": false,
+      "unresolved": true,
+      "bypass": null,
+      "count": 1,
+      "reason": "Existing unresolved debt; tenant-scoping review required."
+    },
+    {
+      "id": "6f0f8d3eb23258889d120335d7effc13dc2395154b2cc94fec19413df20f2548",
+      "file": "app/api/v1/endpoints/security_events.py",
+      "function": "update_security_event",
+      "line": 357,
+      "method": "fetchrow",
+      "tables": [
+        "security_events"
+      ],
+      "sql": "UPDATE security_events SET {Call(func=Attribute(value=Constant(value=', '), attr='join', ctx=Load()), args=[Name(id='assignments', ctx=Load())], keywords=[])} {branch} RETURNING *",
+      "scoped": false,
+      "unresolved": true,
+      "bypass": false,
+      "count": 1,
+      "reason": "Existing unresolved debt; tenant-scoping review required."
+    },
+    {
+      "id": "aef2ecc01ef2f16554ce21112e40815551db27ff4dd690c2a9c90a9ef0038c27",
+      "file": "app/api/v1/endpoints/security_events.py",
+      "function": "resolve_security_event",
+      "line": 404,
+      "method": "fetchrow",
+      "tables": [
+        "security_events"
+      ],
+      "sql": "UPDATE security_events SET status = 'resolved', resolved_at = $1, resolved_by = $2, resolution_notes = $3 {branch} RETURNING *",
+      "scoped": false,
+      "unresolved": true,
+      "bypass": false,
+      "count": 1,
+      "reason": "Existing unresolved debt; tenant-scoping review required."
+    },
+    {
+      "id": "b45c9512ca10a03733c7e0ab81b530920ca0fe23ea3ee51109b462c98a0b0e97",
+      "file": "app/api/v1/endpoints/security_events.py",
+      "function": "list_security_events",
+      "line": 215,
+      "method": "fetch",
+      "tables": [
+        "security_events"
+      ],
+      "sql": "SELECT s.* FROM security_events s {IfExp(test=Name(id='conditions', ctx=Load()), body=JoinedStr(values=[Constant(value='WHERE '), FormattedValue(value=Call(func=Attribute(value=Constant(value=' AND '), attr='join', ctx=Load()), args=[Name(id='conditions', ctx=Load())], keywords=[]), conversion=-1)]), orelse=Constant(value=''))} ORDER BY created_at DESC,event_id DESC LIMIT ${branch} OFFSET ${branch}{Constant(value=1)}",
+      "scoped": false,
+      "unresolved": true,
+      "bypass": null,
+      "count": 1,
+      "reason": "Existing unresolved debt; tenant-scoping review required."
+    },
+    {
+      "id": "b6829f6751b836d42df92a7baddb7dc5306e5a9e09eafcddc8957a3e7fe9febe",
+      "file": "app/api/v1/endpoints/security_events.py",
+      "function": "get_overdue_alerts",
+      "line": 485,
+      "method": "fetch",
+      "tables": [
+        "security_events"
+      ],
+      "sql": "SELECT * FROM security_events WHERE status IN ('open', 'investigating', 'escalated') AND sla_deadline IS NOT NULL AND sla_deadline < $1 {branch} ORDER BY sla_deadline ASC",
+      "scoped": false,
+      "unresolved": true,
+      "bypass": false,
+      "count": 1,
+      "reason": "Existing unresolved debt; tenant-scoping review required."
     }
   ],
   "exceptions": [
@@ -7665,22 +7633,6 @@
       "count": 1,
       "reason": "Platform-admin account deletion/deactivation (line 809) locks the selected global identity and removes its memberships across tenants; tenant filtering would leave orphan memberships. Exact reviewed operation: execute; app/api/v1/endpoints/admin/users.py:872.",
       "category": "platform_admin"
-    },
-    {
-      "id": "0e1d79878c5ef16e51d2252b3ce62ab1a2d0e1275d5be463f4163e3d7461b688",
-      "file": "app/core/security/emergency_access.py",
-      "function": "EmergencyAccess.deny",
-      "line": 404,
-      "method": "execute",
-      "tables": [
-        "emergency_access_requests"
-      ],
-      "sql": "UPDATE emergency_access_requests SET status = $1, reviewed_by = $2, reviewed_at = $3, review_notes = $4 WHERE request_id = $5",
-      "scoped": false,
-      "unresolved": false,
-      "bypass": null,
-      "count": 1,
-      "reason": "Inherited platform break-glass query newly discovered by 0087 schema inventory; table has no tenant_id. Platform emergency approver endpoint:114â€“123 denies one UUID request and records the authenticated denier. A platform operator may deny another operator's request; no tenant table is touched."
     },
     {
       "id": "88f35fff60cb59b9a98e20316917ca26c3a3db1b116f6d76b785e7d26ca4666b",
@@ -9053,23 +9005,6 @@
       "bypass": false,
       "count": 1,
       "reason": "Before-state membership SELECT binds authenticated tenant for every non-platform caller; only normalized PLATFORM_ADMIN supplies NULL for deliberate platform administration. The mutable membership is locked, and the later UPDATE repeats the selected tenant. roles is a shared role catalog. Parent exercised foreign-membership denial before read/lock. Exact reviewed operation: fetchrow; app/api/v1/endpoints/rbac/tenant_users.py:288.",
-      "category": "reviewed_tenant_scoped"
-    },
-    {
-      "id": "995863c1be9bc06f473e337aa9f5fca748610b1e1492934194f2f61800e142ae",
-      "file": "app/api/v1/endpoints/security_events.py",
-      "function": "escalate_event",
-      "line": 518,
-      "method": "fetchrow",
-      "tables": [
-        "security_events"
-      ],
-      "sql": "UPDATE security_events SET status = 'escalated', resolution_notes = CASE WHEN resolution_notes IS NULL OR resolution_notes = '' THEN $1 ELSE resolution_notes || E'\n\nEscalation: ' || $1 END {branch} RETURNING *",
-      "scoped": false,
-      "unresolved": true,
-      "bypass": false,
-      "count": 1,
-      "reason": "resolve_tenant_scope refuses tenantless/non-owner ordinary callers and appends tenant_id=$3 to the UPDATE. Only PLATFORM_ADMIN may resolve a NULL scope and deliberately administer events across tenants. New fingerprint preserves the literal newline bytes in the escalation note; no scope was removed. Exact reviewed operation: fetchrow; app/api/v1/endpoints/security_events.py:518.",
       "category": "reviewed_tenant_scoped"
     },
     {
@@ -12752,6 +12687,176 @@
       "count": 1,
       "reason": "The reminder worker creates one platform-only review receipt for an unsettled Stripe bundle. Its INSERT SELECT requires matching tenant, order, pending status, provider and session. Duplicate events preserve staff decisions.",
       "category": "operator_billing_reconciliation"
+    },
+    {
+      "id": "4f73a3a9bee3ef929c87b6ee3a573b413a034ff9daf84228e4ebb1b92f0b1501",
+      "file": "app/api/v1/endpoints/admin/staff_controls.py",
+      "function": "add_customer_line",
+      "line": 256,
+      "method": "_customer_of",
+      "tables": [],
+      "sql": "SELECT id FROM tenants WHERE id = $1",
+      "scoped": false,
+      "unresolved": true,
+      "bypass": null,
+      "count": 1,
+      "reason": "Staff name one workspace by id. The query only confirms that it exists; the line is then added by the customer's own handler for that workspace."
+    },
+    {
+      "id": "513be32a7f8b288c4579eb7c3f8d08f425b43e39ec965c1105a4e1c3304a6a0f",
+      "file": "app/core/security/emergency_access.py",
+      "function": "EmergencyAccess.get_requests",
+      "line": 620,
+      "method": "fetch",
+      "tables": [
+        "emergency_access_requests"
+      ],
+      "sql": "SELECT * FROM emergency_access_requests WHERE $1::text IS NULL OR status = $1 ORDER BY created_at DESC LIMIT 200",
+      "scoped": false,
+      "unresolved": false,
+      "bypass": null,
+      "count": 1,
+      "reason": "Emergency requests are made by platform staff and belong to no workspace. The route needs the emergency administrator permission."
+    },
+    {
+      "id": "5e1f4e7eb4feb2abbdf482b4998e5553862c90760ba82215193a1804bbecf798",
+      "file": "app/api/v1/endpoints/admin/staff_controls.py",
+      "function": "_campaign_customer",
+      "line": 214,
+      "method": "_customer_of",
+      "tables": [
+        "campaigns"
+      ],
+      "sql": "SELECT tenant_id FROM campaigns WHERE id = $1 AND status <> 'deleted'",
+      "scoped": false,
+      "unresolved": true,
+      "bypass": null,
+      "count": 1,
+      "reason": "Staff name one campaign by id. The query returns only its workspace id; every later statement runs in the customer's own handler with that workspace."
+    },
+    {
+      "id": "784327ec198622b756c2429e6e8aaf43e12d92c0f4d75133e4a9ac2bf0645426",
+      "file": "app/api/v1/endpoints/admin/staff_controls.py",
+      "function": "_customer_of",
+      "line": 203,
+      "method": "fetchval",
+      "tables": [],
+      "sql": "{query}",
+      "scoped": false,
+      "unresolved": true,
+      "bypass": true,
+      "count": 1,
+      "reason": "Staff open one record by its id to learn which workspace owns it. The caller passes one of three fixed queries, the staff role is checked again in the same transaction, and the audit record names that workspace."
+    },
+    {
+      "id": "8f56a871a049a27e756aaa5b108443ee8a7aa22e9cc66cbc30542af634fef616",
+      "file": "app/api/v1/endpoints/admin/staff_controls.py",
+      "function": "_refuse_managed_plan",
+      "line": 190,
+      "method": "fetchval",
+      "tables": [],
+      "sql": "{loop-value}",
+      "scoped": false,
+      "unresolved": true,
+      "bypass": null,
+      "count": 1,
+      "reason": "Staff change one named workspace's plan. Each of the three fixed queries takes that workspace's id, which the caller has just locked, and only answers whether a payment provider decides the plan."
+    },
+    {
+      "id": "965046209db7ca8874bdf9db84ba3c62a7756492d19c3e65d5e48ab1b260e3a2",
+      "file": "app/domain/services/secrets_manager.py",
+      "function": "SecretsManager.rotate",
+      "line": 620,
+      "method": "execute",
+      "tables": [
+        "tenant_secrets"
+      ],
+      "sql": "UPDATE tenant_secrets SET is_active = TRUE WHERE secret_id = $1",
+      "scoped": false,
+      "unresolved": false,
+      "bypass": null,
+      "count": 1,
+      "reason": "The same transaction has read this row FOR UPDATE and refused it when it belongs to another workspace than the one asked for. The statement names exactly that locked row or its new copy."
+    },
+    {
+      "id": "b500bf6d81ce0b8836882041005603f247dec76429d4839fc7aeb73c1365c9b7",
+      "file": "app/api/v1/endpoints/security_events.py",
+      "function": "get_open_alerts",
+      "line": 446,
+      "method": "fetch",
+      "tables": [
+        "security_events"
+      ],
+      "sql": "SELECT *, COUNT(*) FILTER (WHERE severity = 'CRITICAL') OVER () AS all_critical, COUNT(*) FILTER (WHERE severity = 'HIGH') OVER () AS all_high, COUNT(*) FILTER (WHERE sla_deadline < NOW()) OVER () AS all_overdue FROM security_events WHERE status IN ('open', 'investigating', 'escalated') AND severity IN ('CRITICAL', 'HIGH') {branch} ORDER BY severity = 'CRITICAL' DESC, created_at DESC LIMIT 50",
+      "scoped": false,
+      "unresolved": true,
+      "bypass": false,
+      "count": 1,
+      "reason": "resolve_tenant_scope decides the reader: platform staff see every workspace's alerts, everyone else gets the workspace condition added to this statement. The totals use the same rows."
+    },
+    {
+      "id": "bfbcc4b1b8dc9c2d67a378ec2b7d3ce62bdbe0e19e99a2b1e09dea860a4dd3c3",
+      "file": "app/api/v1/endpoints/security_events.py",
+      "function": "escalate_event",
+      "line": 522,
+      "method": "fetchrow",
+      "tables": [
+        "security_events"
+      ],
+      "sql": "UPDATE security_events SET status = 'escalated', resolution_notes = CASE WHEN resolution_notes IS NULL OR resolution_notes = '' THEN $1 ELSE resolution_notes || E'\n\nEscalation: ' || $1 END {branch} RETURNING *",
+      "scoped": false,
+      "unresolved": true,
+      "bypass": false,
+      "count": 1,
+      "reason": "resolve_tenant_scope refuses tenantless/non-owner ordinary callers and appends tenant_id=$3 to the UPDATE. Only PLATFORM_ADMIN may resolve a NULL scope and deliberately administer events across tenants. New fingerprint preserves the literal newline bytes in the escalation note; no scope was removed. Exact reviewed operation: fetchrow; app/api/v1/endpoints/security_events.py:518."
+    },
+    {
+      "id": "cde919ba1101b83efce81f302c93ed9a0ba41ff72398277c2f4ab83ce606dc81",
+      "file": "app/api/v1/endpoints/admin/staff_controls.py",
+      "function": "_switch_line",
+      "line": 266,
+      "method": "_customer_of",
+      "tables": [
+        "tenant_sip_trunks"
+      ],
+      "sql": "SELECT tenant_id FROM tenant_sip_trunks WHERE id = $1 AND deleted_at IS NULL",
+      "scoped": false,
+      "unresolved": true,
+      "bypass": null,
+      "count": 1,
+      "reason": "Staff name one phone line by id. The query returns only its workspace id; the switch itself runs in the customer's own handler with that workspace."
+    },
+    {
+      "id": "eca5ed76dd25980f96a94d1ae2bd2df4c626d19e36f4c8c3b1bf198403b0318e",
+      "file": "app/domain/services/secrets_manager.py",
+      "function": "SecretsManager.rotate",
+      "line": 537,
+      "method": "fetchrow",
+      "tables": [
+        "tenant_secrets"
+      ],
+      "sql": "SELECT * FROM tenant_secrets WHERE secret_id = $1 AND ($2::uuid IS NULL OR tenant_id = $2) FOR UPDATE",
+      "scoped": false,
+      "unresolved": false,
+      "bypass": null,
+      "count": 1,
+      "reason": "The same transaction has read this row FOR UPDATE and refused it when it belongs to another workspace than the one asked for. The statement names exactly that locked row or its new copy."
+    },
+    {
+      "id": "fd37385cef076559c6396515516598d087ee5b0d972e459735891149ade7e686",
+      "file": "app/core/security/emergency_access.py",
+      "function": "EmergencyAccess.deny",
+      "line": 404,
+      "method": "execute",
+      "tables": [
+        "emergency_access_requests"
+      ],
+      "sql": "UPDATE emergency_access_requests SET status = $1, reviewed_by = $2, reviewed_at = $3, review_notes = $4 WHERE request_id = $5 AND status = ANY($6::text[])",
+      "scoped": false,
+      "unresolved": false,
+      "bypass": null,
+      "count": 1,
+      "reason": "Emergency requests belong to no workspace. The statement names one request by id and only changes one that is still open; the route needs the approver permission."
     }
   ]
 }

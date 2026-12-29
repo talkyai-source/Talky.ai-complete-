@@ -1052,6 +1052,10 @@ async def terminate_call(
                 ),
                 detail={
                     "error": "termination_unconfirmed",
+                    # A person reads this one. An ended call is no failed attempt to end it.
+                    **({} if retry_is_durable else {"message": (
+                        "This call has already ended. The phone system could not confirm that "
+                        "every line of it is closed. Nothing was changed.")}),
                     "reason": proof.code,
                     "call_id": call_id,
                     "call_status": ("termination_pending" if retry_is_durable else current_status),
