@@ -194,6 +194,7 @@ Overridable via environment:
 | `TALKY_DEPLOY_DRAIN_MANIFEST_SHA256` | **required 64-character lowercase digest; no default** |
 | `TALKY_DEPLOY_DRAIN_REPLAY_DIR` | local Git common-dir replay ledger |
 | `TALKY_LOCAL_PYTHON` | first available `python3` or `python` |
+| `TALKY_SHARED_DB_ROLE` | unset. Set to `1` only where one database login both owns the tables and runs the app, as on today's server. With AppSumo on, the deploy otherwise stops at its first database check, before any service stops. The checks then report `license_rights_not_separate` for each license table instead of failing |
 
 Do not bypass the drain inputs for an application-only change: the supported
 script deploys and restarts a commit-matched gateway every time so an old media

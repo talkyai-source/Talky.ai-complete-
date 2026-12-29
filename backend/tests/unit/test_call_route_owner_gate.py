@@ -52,6 +52,8 @@ CALL_SAMPLES = [
     ("POST", "/api/v1/admin/calls/1234/terminate"),
     ("POST", "/api/v1/campaigns/c1/pause"),
     ("POST", "/api/v1/campaigns/c1/stop/"),
+    ("POST", "/api/v1/admin/campaigns/c1/pause"),
+    ("POST", "/api/v1/admin/campaigns/c1/stop/"),
     ("DELETE", "/api/v1/campaigns/c1"),
 ]
 # Same leading text as a call route, another segment, method or version.
@@ -67,6 +69,7 @@ LOOKALIKES = [
     ("POST", "/api/v1/admin/calls/1234/terminate/now"),
     ("POST", "/api/v1/campaigns/c1/pauses"),
     ("POST", "/api/v1/campaigns/c1/start"),
+    ("GET", "/api/v1/admin/campaigns/c1/pause"),
     ("GET", "/api/v1/campaigns/c1"),
     ("DELETE", "/api/v1/campaigns/c1/contacts/x"),
     ("POST", "/api/v2/campaigns/c1/pause"),

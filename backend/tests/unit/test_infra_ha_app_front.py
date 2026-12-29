@@ -321,6 +321,19 @@ class RouteMapTests(unittest.TestCase):
         self.assertEqual(upgrade_map(_parse(SITE.read_text(encoding="utf-8"))), today)
         self.assertEqual(len(today), 1)
 
+    def test_the_log_keeps_no_ticket_exactly_as_today(self) -> None:
+        def log_rules(text):
+            items = _parse(text)
+            maps = [(args, children) for args, children in _blocks(items, "map") if args[0] in ("$uri", "$http_referer")]
+            return maps, [entry for entry in _simple(items) if entry[0] == "log_format"]
+
+        today = log_rules(_today_site().read_text(encoding="utf-8"))
+        self.assertEqual(log_rules(SITE.read_text(encoding="utf-8")), today)
+        self.assertEqual((len(today[0]), len(today[1])), (3, 1))
+        for node in NODES:
+            for server in _servers_listening(_resolved(SITE, node), lambda a: a and a[0] in ("443", "80")):
+                self.assertEqual(_args_of(server, "access_log"), [("/var/log/nginx/access.log", "talky_api")])
+
     def test_only_the_call_upstream_changed_and_it_is_the_local_haproxy_listener(self) -> None:
         today = _upstreams(_parse(_today_site().read_text(encoding="utf-8")))
         self.assertEqual(today["talky_call"][0], ("server", (CALL_PROCESS,)))
@@ -333,12 +346,15 @@ class RouteMapTests(unittest.TestCase):
                 self.assertEqual(new, expected)
                 self.assertEqual([d for d in new["talky_call"] if d[0] == "server"], [("server", (listener,))])
 
-    def test_the_location_block_is_todays(self) -> None:
+    def test_the_location_blocks_are_todays(self) -> None:
+        today = _parse(_today_site().read_text(encoding="utf-8"))
+        (today_server,) = _servers_listening(today, lambda a: a and a[0] == "443")
+        expected = [(args, _simple(children)) for args, children in _blocks(today_server, "location")]
+        self.assertEqual([args for args, _ in expected], [("~*", "^/api/v1/(auth|connectors)/"), ("/",)])
         for node in NODES:
             with self.subTest(node=node):
                 (server,) = _servers_listening(_resolved(SITE, node), lambda a: a and a[0] == "443")
-                self.assertEqual([args for args, _ in _blocks(server, "location")], [("/",)])
-                self.assertEqual(_simple(_location(server, "/")), _today_location())
+                self.assertEqual([(args, _simple(children)) for args, children in _blocks(server, "location")], expected)
 
     def test_upload_size_and_proxy_timeouts_equal_todays(self) -> None:
         today = dict(_today_location())

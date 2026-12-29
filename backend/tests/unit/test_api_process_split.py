@@ -112,6 +112,8 @@ CALL = [
     ("POST", "/api/v1/admin/calls/1234/terminate"),
     ("POST", "/api/v1/campaigns/c1/pause"),
     ("POST", "/api/v1/campaigns/c1/stop"),
+    ("POST", "/api/v1/admin/campaigns/c1/pause"),
+    ("POST", "/api/v1/admin/campaigns/c1/stop"),
     ("DELETE", "/api/v1/campaigns/c1"),
 ]
 WEB = [
@@ -145,6 +147,35 @@ def test_dashboard_upstream_falls_back_to_the_call_process():
     assert "server 127.0.0.1:8001" in web and "server 127.0.0.1:8000 backup;" in web
     call = text[text.index("upstream talky_call {"):]
     assert "server 127.0.0.1:8000;" in call[: call.index("}")]
+
+
+@pytest.mark.parametrize("uri,hidden", [
+    ("/api/v1/auth/appsumo/redeem", True), ("/api/v1/auth/appsumo/callback/", True),
+    ("/api/v1/auth/verify-email", True), ("/api/v1/connectors/callback", True), ("//api/v1/auth/appsumo/redeem", True),
+    ("/api/v1/calls/", False), ("/api/v1/authors", False), ("/health", False),
+])
+def test_one_time_tickets_never_reach_the_access_log(uri, hidden):
+    text = NGINX.read_text(encoding="utf-8")
+    for name, shown in (("$talky_log_request", '"$request_method $uri $server_protocol"'), ("$talky_log_referer", '"-"')):
+        block = text[text.index(f"map $uri {name} {{"):]
+        block = block[: block.index("}")]
+        pattern, value = re.search(r'"~\*([^"]+)"\s+(".*");', block).groups()
+        assert value == shown
+        assert bool(re.search(pattern, uri, re.I)) is hidden
+    assert "$request " not in text[text.index("log_format talky_api"): text.index("upstream talky_call")]
+    # Both servers (https and the redirect from http) write that format, and nothing else.
+    assert re.findall(r"access_log (.+);", text) == ["/var/log/nginx/access.log talky_api"] * 2
+
+
+def test_requests_with_a_ticket_have_the_same_proxy_settings_and_no_error_lines():
+    text = NGINX.read_text(encoding="utf-8")
+
+    def settings(start):
+        block = text[text.index(start):]
+        return {re.sub(r"\s+", " ", line.split("#")[0].strip()) for line in block[: block.index("}")].splitlines()[1:]} - {""}
+
+    general, partner = settings("location / {"), settings("location ~* ^/api/v1/(auth|connectors)/ {")
+    assert partner == general | {"error_log /var/log/nginx/error.log emerg;"}
 
 
 def test_certbot_tls_lines_are_preserved():
