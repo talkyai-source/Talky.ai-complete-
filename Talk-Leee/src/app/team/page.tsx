@@ -128,7 +128,7 @@ export default function TeamPage() {
                     </CardHeader>
                     <CardContent className="space-y-4">
                         {canManage && rolesQuery.isError ? (
-                            <div role="alert" className="rounded-2xl border border-red-500/30 bg-background/70 p-4 text-sm text-red-500" data-testid="team-roles-error">
+                            <div role="alert" className="rounded-2xl border border-red-500/30 bg-background/70 p-4 text-sm text-red-700 dark:text-red-400" data-testid="team-roles-error">
                                 {failedReadMessage(rolesQuery.error, "Request failed")}
                             </div>
                         ) : null}

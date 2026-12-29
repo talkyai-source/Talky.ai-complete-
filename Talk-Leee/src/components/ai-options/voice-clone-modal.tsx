@@ -162,11 +162,11 @@ export function VoiceCloneModal({
                     {/* Record ↔ Upload */}
                     <div className="inline-flex rounded-lg border border-border p-0.5 text-sm">
                         <button type="button" onClick={() => setMode("record")}
-                            className={`rounded-md px-3 py-1 font-medium ${mode === "record" ? "bg-emerald-600 text-white" : "text-muted-foreground hover:text-foreground"}`}>
+                            className={`rounded-md px-3 py-1 font-medium ${mode === "record" ? "bg-emerald-700 text-white" : "text-muted-foreground hover:text-foreground"}`}>
                             Record
                         </button>
                         <button type="button" onClick={() => setMode("upload")}
-                            className={`rounded-md px-3 py-1 font-medium ${mode === "upload" ? "bg-emerald-600 text-white" : "text-muted-foreground hover:text-foreground"}`}>
+                            className={`rounded-md px-3 py-1 font-medium ${mode === "upload" ? "bg-emerald-700 text-white" : "text-muted-foreground hover:text-foreground"}`}>
                             Upload
                         </button>
                     </div>

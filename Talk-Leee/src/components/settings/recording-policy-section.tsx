@@ -249,7 +249,7 @@ export function RecordingPolicyView({
                 </div>
 
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div className="text-xs text-red-500">{saveError}</div>
+                    <div className="text-xs text-red-700 dark:text-red-400">{saveError}</div>
                     {canEdit ? (
                         <Button type="button" disabled={!dirty || saving || !policy} onClick={() => void save()} data-testid="recording-policy-save">
                             {saving ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : null}

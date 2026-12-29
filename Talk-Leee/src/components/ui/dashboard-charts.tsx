@@ -1166,14 +1166,14 @@ export function Heatmap({
         <div className="grid" style={{ gridTemplateColumns: `120px repeat(${cols.length}, minmax(0, 1fr))` }} onKeyDown={(e) => moveChartPointFocus(e, cols.length)}>
           <div />
           {cols.map((c) => (
-            <div key={c} className="text-[11px] font-semibold text-gray-600 text-center pb-2">
+            <div key={c} className="text-[11px] font-semibold text-gray-600 dark:text-muted-foreground text-center pb-2">
               {c}
             </div>
           ))}
 
           {rows.map((r, ri) => (
             <div key={r} className="contents">
-              <div className="text-xs font-semibold text-gray-700 pr-3 flex items-center">{r}</div>
+              <div className="text-xs font-semibold text-gray-700 dark:text-muted-foreground pr-3 flex items-center">{r}</div>
               {cols.map((c, ci) => {
                 const v = cellValues[ri]?.[ci] ?? 0;
                 const t = maxValue > 0 ? clamp(v / maxValue, 0, 1) : 0;

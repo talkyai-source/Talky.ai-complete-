@@ -11,6 +11,7 @@ import { motion } from "framer-motion";
 import { InfoTip } from "@/components/ui/info-tip";
 
 export const ACCENT = "#10b981"; // single theme accent (emerald)
+const ACCENT_FILL = "#047857"; // the same green, dark enough for white text on it
 
 // ── RadialKnob ────────────────────────────────────────────────
 // 270° sweep, 90° gap at the bottom. Angles measured clockwise from up:
@@ -118,7 +119,7 @@ export function RadialKnob({
 
 // ── Segmented control ─────────────────────────────────────────
 export function Segmented<T extends string>({
-    options, value, onChange, color = ACCENT, size = "md",
+    options, value, onChange, color = ACCENT_FILL, size = "md",
 }: {
     options: { value: T; label: React.ReactNode; disabled?: boolean; describedBy?: string }[];
     value: T; onChange: (v: T) => void; color?: string; size?: "sm" | "md";

@@ -1070,7 +1070,7 @@ export function CampaignPerformanceTable({
                             type="button"
                             variant="outline"
                             onClick={() => setExportOpen(true)}
-                            className="h-10 border-teal-500/60 bg-teal-600 text-white shadow-sm hover:bg-teal-700 hover:text-white"
+                            className="h-10 border-teal-500/60 bg-teal-700 text-white shadow-sm hover:bg-teal-800 hover:text-white"
                         >
                             Export
                         </Button>
@@ -1078,7 +1078,7 @@ export function CampaignPerformanceTable({
                                 <Button
                                 asChild
                                 variant="outline"
-                                className="h-10 border-teal-500/60 bg-teal-600 text-white shadow-sm hover:bg-teal-700 hover:text-white"
+                                className="h-10 border-teal-500/60 bg-teal-700 text-white shadow-sm hover:bg-teal-800 hover:text-white"
                             >
                                 <Link href="/campaigns/new" className="shrink-0">
                                     Create campaign

@@ -151,7 +151,7 @@ export function CampaignBriefFields({
                         the identity fields above; everything here is saved and appears in prompt preview.
                     </p>
                 </div>
-                <span className="w-fit rounded-full border border-emerald-500/25 bg-emerald-500/10 px-2.5 py-1 text-xs font-medium text-emerald-700 dark:text-emerald-300">
+                <span className="w-fit rounded-full border border-emerald-500/25 bg-emerald-500/10 px-2.5 py-1 text-xs font-medium text-emerald-800 dark:text-emerald-300">
                     Live prompt layer
                 </span>
             </div>

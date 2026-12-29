@@ -195,7 +195,7 @@ export function EditProposalCard({
                     <button
                         type="button"
                         onClick={() => onApply(proposalId)}
-                        className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-emerald-500"
+                        className="inline-flex items-center gap-1 rounded-lg bg-emerald-700 px-3 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-emerald-800"
                     >
                         <Check className="h-3.5 w-3.5" />{applyLabel}
                     </button>

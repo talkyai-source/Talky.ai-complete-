@@ -73,3 +73,37 @@ test("a wide billing table can be scrolled with the keyboard", () => {
         for (const box of wide) assert.match(box, /role="region" aria-label="[^"]+" tabIndex=\{0\}/, file);
     }
 });
+
+test("white button text has a dark enough green behind it", () => {
+    const weak: string[] = [];
+    for (const root of ["src/app", "src/components"]) {
+        for (const entry of readdirSync(root, { recursive: true, encoding: "utf8" })) {
+            const file = `${root}/${entry.replaceAll("\\", "/")}`;
+            // The inbound wizard's step number is changed with the inbound screens.
+            if (!file.endsWith(".tsx") || /\.(test|stories)\.tsx$/.test(file) || EXCEPTIONS.has(file) || file === "src/app/inbound-campaigns/new/page.tsx") continue;
+            readFileSync(file, "utf8").split("\n").forEach((line, i) => {
+                for (const classes of line.match(/"[^"]*"|`[^`]*`/g) ?? []) {
+                    if (/(?<![\w:-])bg-(emerald|teal)-[56]00(?![\w/])/.test(classes) && /(?<![\w:-])text-white\b/.test(classes)) weak.push(`${file}:${i + 1}`);
+                }
+            });
+        }
+    }
+    assert.deepEqual(weak, []);
+});
+
+test("error text is readable in both themes", () => {
+    const luminance = (hex: string) => {
+        const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255).map((v) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4));
+        return 0.2126 * r! + 0.7152 * g! + 0.0722 * b!;
+    };
+    const contrast = (a: string, b: string) => { const [x, y] = [luminance(a), luminance(b)].sort((m, n) => n - m); return (x! + 0.05) / (y! + 0.05); };
+    const css = readFileSync("src/app/globals.css", "utf8");
+    const values = (name: string) => [...css.matchAll(new RegExp(`^\\s*--${name}:\\s*(#[0-9A-Fa-f]{6});`, "gm"))].map((m) => m[1]!).slice(0, 2);
+    assert.match(css, /--text-color-destructive: var\(--destructive-text\);/);
+    const [text, card, fill] = [values("destructive-text"), values("card"), values("destructive")];
+    assert.equal(text.length, 2); assert.equal(card.length, 2); assert.equal(fill.length, 2);
+    for (const i of [0, 1]) {
+        assert.ok(contrast(text[i]!, card[i]!) >= 4.5, `text ${text[i]} on ${card[i]}`);
+        assert.ok(contrast("#FFFFFF", fill[i]!) >= 4.5, `white on ${fill[i]}`);
+    }
+});

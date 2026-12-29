@@ -295,7 +295,7 @@ export default function AnalyticsPage() {
                                                     </span>
                                                 </div>
                                                 <div className="text-muted-foreground">
-                                                    Answered: <span className="font-black tabular-nums text-emerald-600">{activeBar.answered}</span>
+                                                    Answered: <span className="font-black tabular-nums text-emerald-700 dark:text-emerald-400">{activeBar.answered}</span>
                                                 </div>
                                                 <div className="text-muted-foreground">
                                                     Failed: <span className="font-black tabular-nums text-red-600">{activeBar.failed}</span>
@@ -450,7 +450,7 @@ export default function AnalyticsPage() {
                                         >
                                             <td className="px-4 py-3 text-sm text-muted-foreground truncate">{formatDate(item.date)}</td>
                                             <td className="px-4 py-3 text-sm text-right text-foreground font-semibold tabular-nums truncate">{item.total_calls}</td>
-                                            <td className="px-4 py-3 text-sm text-right text-emerald-600 tabular-nums truncate">
+                                            <td className="px-4 py-3 text-sm text-right text-emerald-700 dark:text-emerald-400 tabular-nums truncate">
                                                 {item.answered}
                                             </td>
                                             <td className="px-4 py-3 text-sm text-right text-red-600 tabular-nums truncate">
@@ -494,7 +494,7 @@ export default function AnalyticsPage() {
                                                 </div>
                                                 <div className="min-w-0">
                                                     <dt className="text-xs text-muted-foreground">Answered</dt>
-                                                    <dd className="break-all text-sm text-emerald-600 tabular-nums">{item.answered}</dd>
+                                                    <dd className="break-all text-sm text-emerald-700 dark:text-emerald-400 tabular-nums">{item.answered}</dd>
                                                 </div>
                                                 <div className="min-w-0">
                                                     <dt className="text-xs text-muted-foreground">Failed</dt>

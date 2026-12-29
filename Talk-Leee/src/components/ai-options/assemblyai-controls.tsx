@@ -83,7 +83,7 @@ export function AssemblyAIControls({ value, onChange }: { value?: AssemblyAISett
             <p className="mt-1 text-xs text-muted-foreground">Balanced mode, the recommended turn timing, quick interruptions, your campaign names boosted, and no redaction so contact details are saved. Your keyterms and audio context are kept.</p>
             {universal
                 ? <p className="mt-2 text-xs font-medium text-emerald-700 dark:text-emerald-400">✓ Using the universal settings</p>
-                : <button type="button" className="mt-2 rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-emerald-700" onClick={() => onChange({ ...settings, ...UNIVERSAL_ASSEMBLYAI_SETTINGS })}>Apply universal settings</button>}
+                : <button type="button" className="mt-2 rounded-lg bg-emerald-700 px-3 py-1.5 text-xs font-medium text-white hover:bg-emerald-800" onClick={() => onChange({ ...settings, ...UNIVERSAL_ASSEMBLYAI_SETTINGS })}>Apply universal settings</button>}
             <p className="mt-1 text-[11px] text-muted-foreground">Then click Save Config to use them on new calls.</p>
         </section>
         <Field label="Transcription language" hint="English is fixed for AssemblyAI calls, including calls started from campaigns.">{(id) => <input id={id} className={inputClass} value="English (en)" readOnly disabled />}</Field>

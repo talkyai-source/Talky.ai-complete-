@@ -138,7 +138,7 @@ export function OutboundNoticePlacement({
                     {formDirty ? <span className="text-xs text-muted-foreground">Save or undo the changes above first.</span> : null}
                 </div>
             ) : null}
-            {error ? <div className="text-xs text-red-500">{error}</div> : null}
+            {error ? <div className="text-xs text-red-700 dark:text-red-400">{error}</div> : null}
         </div>
     );
 }

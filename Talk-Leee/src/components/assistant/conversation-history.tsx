@@ -131,7 +131,7 @@ export function ConversationHistory({
 
     return (
         <div className="flex-1 space-y-1.5 overflow-y-auto px-3 py-3">
-            {error && <p className="px-1 text-xs text-red-500">{error}</p>}
+            {error && <p className="px-1 text-xs text-red-700 dark:text-red-400">{error}</p>}
             {rows.length === 0 && !error && (
                 <p className="px-1 py-4 text-center text-xs text-muted-foreground">
                     No conversations yet — say hi and one will appear here.

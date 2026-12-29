@@ -214,7 +214,7 @@ export function CallHistoryFormButton({
                         align="end"
                         sideOffset={8}
                         className={`w-72 max-w-[calc(100vw-2rem)] p-3 shadow-xl ${summaryLines.length
-                            ? "border-emerald-500/50 bg-emerald-600 text-white dark:bg-emerald-700"
+                            ? "border-emerald-500/50 bg-emerald-700 text-white dark:bg-emerald-700"
                             : ""}`}
                     >
                         {summaryLines.length ? (
@@ -255,7 +255,7 @@ export function CallHistoryFormButton({
                         <button
                             type="submit"
                             form={formId}
-                            className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-emerald-600 px-3 text-sm font-semibold text-white transition-colors hover:bg-emerald-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 focus-visible:ring-offset-2"
+                            className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-emerald-700 px-3 text-sm font-semibold text-white transition-colors hover:bg-emerald-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 focus-visible:ring-offset-2"
                         >
                             <CheckCircle2 className="h-4 w-4" aria-hidden />
                             Complete form

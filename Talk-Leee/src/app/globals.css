@@ -25,6 +25,8 @@
   --color-input: var(--input);
   --color-border: var(--border);
   --color-destructive: var(--destructive);
+  /* Text needs its own shade: the fill is too pale on white and too dark on black. */
+  --text-color-destructive: var(--destructive-text);
   --color-accent-foreground: var(--accent-foreground);
   --color-accent: var(--accent);
   --color-muted-foreground: var(--muted-foreground);
@@ -88,7 +90,8 @@
   --muted-foreground: #525252;
   --accent: #F5F5F5;
   --accent-foreground: #171717;
-  --destructive: #EF4444;
+  --destructive: #DC2626;
+  --destructive-text: #B91C1C;
   --border: #E5E5E5;
   --input: #E5E5E5;
   --ring: #171717;
@@ -199,6 +202,7 @@
   --accent: #262626;
   --accent-foreground: #EDEDED;
   --destructive: #7F1D1D;
+  --destructive-text: #F87171;
   --border: #262626;
   --input: #262626;
   --ring: #D4D4D4;

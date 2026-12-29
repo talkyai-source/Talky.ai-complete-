@@ -209,7 +209,7 @@ export function SalesforceSettingsView({
                 </CardDescription>
             </CardHeader>
             <CardContent className="space-y-6">
-                {error ? <div className="rounded-2xl border border-red-500/30 bg-background/70 p-4 text-sm text-red-500">{error}</div> : null}
+                {error ? <div className="rounded-2xl border border-red-500/30 bg-background/70 p-4 text-sm text-red-700 dark:text-red-400">{error}</div> : null}
                 {isLoading && !data ? <div className="h-4 w-1/2 animate-pulse rounded bg-foreground/10" /> : null}
 
                 {data && !data.server_configured ? (
@@ -249,7 +249,7 @@ export function SalesforceSettingsView({
                                 </Button>
                             </div>
                             {probe ? (
-                                <div className={cn("mt-3 text-xs", probe.ok ? "text-emerald-600" : "text-red-500")} data-testid="salesforce-probe">
+                                <div className={cn("mt-3 text-xs", probe.ok ? "text-emerald-700 dark:text-emerald-400" : "text-red-700 dark:text-red-400")} data-testid="salesforce-probe">
                                     {probe.ok ? `OK — ${probe.username ?? "authenticated"} on ${probe.instance_url ?? "Salesforce"}` : `Failed: ${probe.error ?? "unknown error"}`}
                                 </div>
                             ) : null}
@@ -310,7 +310,7 @@ export function SalesforceSettingsView({
                             </div>
 
                             <div className="flex flex-wrap items-center justify-between gap-2">
-                                <div className="text-xs text-red-500">{saveError}</div>
+                                <div className="text-xs text-red-700 dark:text-red-400">{saveError}</div>
                                 <Button type="button" disabled={!dirty || busy?.save} onClick={() => void save()} data-testid="salesforce-save">
                                     {busy?.save ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : null}
                                     Save settings
@@ -438,7 +438,7 @@ export function SalesforceSettingsView({
                             <ContactPermissionFields idPrefix="sf-import" disabled={busy?.import} {...importPermission.fieldProps} />
                             <div className="flex flex-wrap items-center justify-between gap-2">
                                 <div className="text-xs">
-                                    {importError ? <span className="text-red-500">{importError}</span> : null}
+                                    {importError ? <span className="text-red-700 dark:text-red-400">{importError}</span> : null}
                                     {importResult ? (
                                         <span className="text-muted-foreground" data-testid="salesforce-import-result">
                                             Fetched {importResult.fetched} · imported {importResult.imported} · revived {importResult.revived} · already present {importResult.duplicates_skipped} · invalid {importResult.invalid}

@@ -152,7 +152,7 @@ export function ContactSection({ sectionClassName }: ContactSectionProps = {}) {
                         aria-invalid={errors.name ? true : undefined}
                         aria-describedby={errors.name ? "contact-name-error" : undefined}
                       />
-                      {errors.name && <p id="contact-name-error" role="alert" aria-live="assertive" className="text-sm text-red-500" data-testid="name-error">{errors.name}</p>}
+                      {errors.name && <p id="contact-name-error" role="alert" aria-live="assertive" className="text-sm text-red-700 dark:text-red-400" data-testid="name-error">{errors.name}</p>}
                    </div>
                    
                    <div className="space-y-2">
@@ -175,7 +175,7 @@ export function ContactSection({ sectionClassName }: ContactSectionProps = {}) {
                         aria-invalid={errors.email ? true : undefined}
                         aria-describedby={errors.email ? "contact-email-error" : undefined}
                       />
-                      {errors.email && <p id="contact-email-error" role="alert" aria-live="assertive" className="text-sm text-red-500" data-testid="email-error">{errors.email}</p>}
+                      {errors.email && <p id="contact-email-error" role="alert" aria-live="assertive" className="text-sm text-red-700 dark:text-red-400" data-testid="email-error">{errors.email}</p>}
                    </div>
 
                    <div className="space-y-2">
@@ -193,7 +193,7 @@ export function ContactSection({ sectionClassName }: ContactSectionProps = {}) {
                         aria-describedby={errors.company ? "contact-company-error" : undefined}
                         className="rounded-xl h-12 bg-white text-gray-900 placeholder:text-gray-500 hover:bg-white dark:bg-background dark:text-foreground dark:placeholder:text-muted-foreground dark:hover:bg-accent/20"
                       />
-                      {errors.company && <p id="contact-company-error" role="alert" className="text-sm text-red-500">{errors.company}</p>}
+                      {errors.company && <p id="contact-company-error" role="alert" className="text-sm text-red-700 dark:text-red-400">{errors.company}</p>}
                    </div>
 
                    <div className="space-y-2">
@@ -214,7 +214,7 @@ export function ContactSection({ sectionClassName }: ContactSectionProps = {}) {
                         aria-invalid={errors.message ? true : undefined}
                         aria-describedby={[errors.message ? "contact-message-error" : null, "contact-message-count"].filter(Boolean).join(" ")}
                       />
-                      {errors.message && <p id="contact-message-error" role="alert" aria-live="assertive" className="text-sm text-red-500" data-testid="message-error">{errors.message}</p>}
+                      {errors.message && <p id="contact-message-error" role="alert" aria-live="assertive" className="text-sm text-red-700 dark:text-red-400" data-testid="message-error">{errors.message}</p>}
                       <p id="contact-message-count" className="text-xs text-gray-700 dark:text-muted-foreground text-right">{formData.message.length}/500</p>
                    </div>
 

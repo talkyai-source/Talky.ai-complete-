@@ -495,7 +495,7 @@ export function CampaignWizard({ afterCreateHref, direction = "outbound", draftS
                 {STEPS.map((label, i) => (
                     <li key={label} className="flex flex-1 items-center gap-2">
                         <div className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-xs font-semibold ${
-                            i < step ? "bg-emerald-500 text-white"
+                            i < step ? "bg-emerald-700 text-white"
                                 : i === step ? "bg-emerald-100 text-emerald-700 ring-2 ring-emerald-500 dark:bg-emerald-950 dark:text-emerald-300"
                                     : "bg-gray-100 text-gray-400 dark:bg-white/10"}`}>
                             {i < step ? <Check className="h-3.5 w-3.5" /> : i + 1}
