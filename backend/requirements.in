@@ -76,7 +76,6 @@ pyOpenSSL==26.4.0
 argon2-cffi==23.1.0
 pyotp==2.9.0
 qrcode==8.0
-Pillow>=10.0.0
 webauthn==2.7.1
 
 # --- AI Assistant Agent ---

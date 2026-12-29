@@ -48,9 +48,10 @@ TOTP_ENCRYPTION_KEY setup:
 from __future__ import annotations
 
 import base64
-import io
 import logging
 import os
+import struct
+import zlib
 from datetime import datetime, timezone
 from typing import Optional
 
@@ -244,6 +245,21 @@ def get_provisioning_uri(
     return totp.provisioning_uri(name=email, issuer_name=issuer)
 
 
+def _qr_png(matrix: list[list[bool]], box_size: int) -> bytes:
+    """A grey-scale PNG of the QR squares. No image package is needed for this."""
+    rows = b"".join(
+        (b"\x00" + b"".join((b"\x00" if dark else b"\xff") * box_size for dark in row)) * box_size
+        for row in matrix
+    )
+    side = len(matrix) * box_size
+
+    def chunk(kind: bytes, body: bytes) -> bytes:
+        return struct.pack(">I", len(body)) + kind + body + struct.pack(">I", zlib.crc32(kind + body))
+
+    header = struct.pack(">IIBBBBB", side, side, 8, 0, 0, 0, 0)
+    return b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", header) + chunk(b"IDAT", zlib.compress(rows)) + chunk(b"IEND", b"")
+
+
 def generate_qr_code_data_uri(provisioning_uri: str) -> str:
     """
     Render the provisioning URI as a base64-encoded PNG data URI.
@@ -273,12 +289,7 @@ def generate_qr_code_data_uri(provisioning_uri: str) -> str:
     qr.add_data(provisioning_uri)
     qr.make(fit=True)
 
-    img = qr.make_image(fill_color="black", back_color="white")
-    buffer = io.BytesIO()
-    img.save(buffer, "PNG")
-    buffer.seek(0)
-
-    encoded = base64.b64encode(buffer.getvalue()).decode("utf-8")
+    encoded = base64.b64encode(_qr_png(qr.get_matrix(), qr.box_size)).decode("utf-8")
     return f"data:image/png;base64,{encoded}"
 
 
