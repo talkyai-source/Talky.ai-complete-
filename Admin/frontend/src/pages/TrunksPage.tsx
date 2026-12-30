@@ -3,7 +3,7 @@ import { Header } from '../components/Header';
 import { TrunksTable } from '../components/TrunksTable';
 import { PhoneForwarded } from 'lucide-react';
 
-/** A read-only list of every account's phone lines and whether each is signed in (platform admin). */
+/** Every account's phone lines and whether each is signed in; add and switch lines (platform admin). */
 export function TrunksPage() {
     return (
         <div className="app-layout">

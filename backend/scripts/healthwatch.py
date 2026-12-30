@@ -27,6 +27,7 @@ from app.core.db_utils import acquire_with_tenant
 from app.core.operational_alerts import host_suffix
 from app.domain.services import recording_spool
 from app.domain.services.billing_mode import get_billing_mode
+from app.domain.services.telephony.trunk_resolver import platform_default_trunk_name, shared_default_trunk_enabled
 from app.domain.services.telephony.trunk_runtime import evaluate_trunk_runtime
 from app.infrastructure.metrics.email_delivery import ERRORS as EMAIL_ERRORS, read_email_outcome
 from app.infrastructure.metrics.provider_attempt_totals import check_limit, read_rate
@@ -223,8 +224,11 @@ async def check_email(redis, *, now):
 async def check_trunks(rows, redis, *, now):
     if len(rows) > _MAX_TRUNKS:
         return {"status": "unavailable", "reason": "trunk_limit_exceeded"}
-    pending, alerts, never_ready = 0, 0, 0
+    pending, alerts, never_ready, shared_down = 0, 0, 0, 0
     unavailable = False
+    # The line every workspace without its own depends on. It is ours, so it alerts even
+    # when nobody ever saw it working: a refused shared line stayed "ok" for weeks.
+    shared_name = platform_default_trunk_name().lower() if shared_default_trunk_enabled() else None
     try:
         for row in rows:
             # Inbound-only IP-auth trunks need loaded evidence; outbound/both
@@ -246,7 +250,9 @@ async def check_trunks(rows, redis, *, now):
             unavailable |= stale
             if mode == "unhealthy":
                 pending += not result
-                if result:
+                if result and shared_name and str(row.get("trunk_name") or "").strip().lower() == shared_name:
+                    shared_down += 1
+                elif result:
                     # One call: true when the marker exists, and it is renewed, so a line
                     # that stays down keeps alerting after the 7 days.
                     was_ready = await asyncio.wait_for(redis.expire(ready_key, _TRUNK_READY_SECONDS), IO_TIMEOUT_SECONDS)
@@ -256,8 +262,9 @@ async def check_trunks(rows, redis, *, now):
                     never_ready += not was_ready
         if unavailable:
             return {"status": "unavailable", "reason": "trunk_runtime_missing_or_stale", "alert_count": alerts}
-        return {"status": "alert" if alerts else "pending" if pending else "ok",
+        return {"status": "alert" if alerts or shared_down else "pending" if pending else "ok",
                 "alert_count": alerts, "pending_count": pending, "never_ready_count": never_ready,
+                "shared_line_down_count": shared_down,
                 "checked": len(rows)}
     except Exception:
         return dict(_UNAVAILABLE)
@@ -426,7 +433,7 @@ async def check_database(pool, redis, *, now, max_tenants=1000):
                 async with acquire_with_tenant(pool, tenant_id, timeout=1) as conn:
                     # Include disabled/deleted rows to clear any prior unhealthy
                     # continuity marker instead of counting that interval later.
-                    owned = await conn.fetch("""SELECT id,tenant_id,is_active,deleted_at,direction,
+                    owned = await conn.fetch("""SELECT id,tenant_id,trunk_name,is_active,deleted_at,direction,
                         jsonb_build_object('register',metadata->'register') AS metadata,
                         live_registration_status,live_status_checked_at FROM tenant_sip_trunks
                         WHERE tenant_id=$1::uuid
@@ -580,7 +587,8 @@ def fingerprint(name, value):
         return base
     try:
         if name == "trunks":
-            return f"{base}:{_count(value['alert_count'])}"
+            # A fixed word, not the number of workspaces: a new sign-up is not a new failure.
+            return f"{base}:{_count(value['alert_count'])}" + ("+shared" if value.get("shared_line_down_count") else "")
         if name == "payments":
             return f"{base}:{_count(value['needs_review'])}+{_count(value['stuck'])}"
         if name == "card_payments":

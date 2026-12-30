@@ -148,6 +148,7 @@ case "$*" in
   "bash backend/deploy/infra/prepare-service-user.sh") if [ "${FAIL_SERVICE_USER:-0}" = 1 ]; then exit 1; fi ;;
   *"reconcile_asterisk_release.sh") if [ "${FAIL_RECONCILE:-0}" = 1 ]; then exit 1; fi ;;
   *"verify_alembic_current_heads.py") if [ "${FAIL_HEAD:-0}" = 1 ]; then exit 1; fi ;;
+  *"verify_admin_runtime_privileges.py"*"--before-migration"*) if [ "${FAIL_EARLY_PRIVILEGES:-0}" = 1 ]; then exit 1; fi ;;
   *"verify_admin_runtime_privileges.py") if [ "${FAIL_PRIVILEGES:-0}" = 1 ]; then exit 1; fi ;;
   *"set_release_version.py"*"--env-file"*) if [ "${FAIL_VERSION_WRITE:-0}" = 1 ]; then exit 1; fi ;;
   *"set_release_version.py"*"--check-pid"*) if [ "${FAIL_PROCESS_VERSION:-0}" = 1 ]; then exit 1; fi ;;
@@ -370,7 +371,24 @@ def test_post_migration_release_gate_failure_blocks_backend_restart_without_roll
     if failure in {"FAIL_HEAD", "FAIL_PRIVILEGES"}:
         assert not any("set_release_version.py" in line for line in log)
     if failure == "FAIL_HEAD":
-        assert not any("verify_admin_runtime_privileges.py" in line for line in log)
+        assert not any(line.endswith("verify_admin_runtime_privileges.py") for line in log)
+
+
+def test_a_database_login_problem_stops_the_deploy_before_anything_is_stopped(tmp_path, captured_remote_script):
+    result, log, head = _run_remote(tmp_path, captured_remote_script, FAIL_EARLY_PRIVILEGES="1")
+    assert result.returncode != 0 and head == PREV_SHA
+    early = [line for line in log if "--before-migration" in line]
+    assert len(early) == 1 and early[0].endswith("/backend/.env") and "--shared-db-role" not in early[0]
+    assert "python -B " in early[0], "root must leave no files behind in the candidate folder"
+    assert not any(line.startswith("git checkout") or "systemctl stop" in line
+                   or "systemctl restart" in line or "talky-migrate" in line for line in log)
+
+
+def test_only_the_named_operator_choice_accepts_one_shared_database_login():
+    text = DEPLOY.read_text(encoding="utf-8")
+    assert "if [ \"${TALKY_SHARED_DB_ROLE:-0}\" = 1 ]; then RIGHTS_FLAG=' --shared-db-role'; fi" in text
+    calls = [line for line in text.splitlines() if "verify_admin_runtime_privileges.py" in line]
+    assert len(calls) == 2 and all(line.endswith("${RIGHTS_FLAG}") for line in calls)
 
 
 def test_running_process_version_mismatch_fails_acceptance_without_code_rollback(tmp_path, captured_remote_script):
@@ -409,7 +427,7 @@ def test_service_identity_preparation_failure_recovers_stopped_apps(tmp_path, ca
 def test_success_checks_privileges_then_publishes_and_observes_both_api_versions(tmp_path, captured_remote_script):
     result, log, _ = _run_remote(tmp_path, captured_remote_script)
     assert result.returncode == 0, result.stdout + result.stderr
-    privilege = next(i for i, line in enumerate(log) if "verify_admin_runtime_privileges.py" in line)
+    privilege = next(i for i, line in enumerate(log) if line.endswith("verify_admin_runtime_privileges.py"))
     publish = next(i for i, line in enumerate(log) if "set_release_version.py" in line and "--env-file" in line)
     restart = _index(log, "sudo systemctl restart talky-api talky-dialer-worker")
     checks = [i for i, line in enumerate(log) if "set_release_version.py" in line and "--check-pid" in line]

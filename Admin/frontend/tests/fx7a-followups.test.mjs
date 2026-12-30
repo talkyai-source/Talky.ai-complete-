@@ -39,9 +39,9 @@ test('0.1 campaigns table: carries its own class, and only the campaign and tena
     assert.equal(table !== null, true);
     assert.equal(table.className, 'data-table campaigns-table');
     assert.deepEqual([...table.querySelectorAll('thead th')].map((node) => node.textContent),
-        ['Campaign', 'Tenant', 'Status', 'Direction', 'Contacts', 'Calls', 'Live Calls', 'Created', 'Started']);
+        ['Campaign', 'Tenant', 'Status', 'Direction', 'Contacts', 'Calls', 'Live Calls', 'Created', 'Started', 'Actions']);
     const cells = [...table.querySelectorAll('tbody tr:first-child td')];
-    assert.deepEqual(cells.map((node) => node.classList.contains('campaigns-table-wrap')), [true, true, false, false, false, false, false, false, false]);
+    assert.deepEqual(cells.map((node) => node.classList.contains('campaigns-table-wrap')), [true, true, false, false, false, false, false, false, false, false]);
     // No text is removed: both long names are printed whole.
     assert.equal(cells[0].textContent, LONG_NAME);
     assert.equal(cells[1].textContent, LONG_TENANT);

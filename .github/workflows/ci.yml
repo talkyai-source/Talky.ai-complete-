@@ -369,6 +369,8 @@ jobs:
             tests/integration/test_legacy_object_hardening_pg.py \
             tests/integration/test_plan_retention_line_pg.py \
             tests/integration/test_privacy_notice_pg.py \
+            tests/integration/test_staff_controls_pg.py \
+            tests/integration/test_tenant_secret_rotation_pg.py \
             tests/integration/test_call_review_rating_pg.py \
             tests/integration/test_privacy_notice_email_job_pg.py \
             tests/integration/test_clean_install.py \
@@ -774,7 +776,9 @@ jobs:
             tests/integration/test_appsumo_operations.py \
             tests/integration/test_appsumo_parallel.py \
             tests/integration/test_appsumo_review.py \
-            tests/integration/test_appsumo_switch.py
+            tests/integration/test_appsumo_switch.py \
+            tests/integration/test_staff_controls_pg.py \
+            tests/integration/test_tenant_secret_rotation_pg.py
           python - <<'PY'
           import os
           import xml.etree.ElementTree as ET

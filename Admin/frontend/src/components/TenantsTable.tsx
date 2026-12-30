@@ -17,6 +17,7 @@ import { api } from '../lib/api';
 import { useAuthGeneration } from '../lib/use-auth-generation';
 import { useDialogFocus } from '../lib/use-dialog-focus';
 import { ConfirmationModal } from './ConfirmationModal';
+import { PlanChangeDialog } from './PlanChangeDialog';
 import { FLOATING_MENU_HIDDEN, placeFloatingMenu, type FloatingAnchor } from '../lib/floating-menu';
 
 interface TenantsTableProps {
@@ -129,6 +130,7 @@ function OwnedTenantsTable({
         tenant: TenantListItem | null;
         action: 'suspend' | 'resume';
     }>({ open: false, tenant: null, action: 'suspend' });
+    const [planTenant, setPlanTenant] = useState<TenantListItem | null>(null);
     const [actionLoading, setActionLoading] = useState(false);
     // The API client never throws: a 403/500/network failure comes back as
     // { error }. Keep the modal open and show it rather than looking like success.
@@ -374,7 +376,9 @@ function OwnedTenantsTable({
                                     <td>
                                         <span className="plan-badge">
                                             {tenant.plan_name || tenant.plan_id || 'No Plan'}
-                                        </span>
+                                        </span>{' '}
+                                        <button type="button" className="btn btn-secondary btn-sm" aria-label={`Change plan for ${tenant.business_name}`}
+                                            onClick={() => setPlanTenant(tenant)}>Change plan</button>
                                     </td>
                                     <td>
                                         <span className={getStatusClass(tenant.status)}>
@@ -502,6 +506,16 @@ function OwnedTenantsTable({
                 onConfirm={() => void handleSuspendResume()} onCancel={closeConfirm}
                 loading={actionLoading} error={actionError}
             />
+
+            {planTenant && <PlanChangeDialog
+                // The row as last loaded, so a retry after "Tenant changed" sends the new version.
+                tenant={tenants.find((row) => row.id === planTenant.id) ?? planTenant}
+                generation={generation}
+                returnFocusFallback={searchInputRef}
+                onClose={() => setPlanTenant(null)}
+                onStale={() => { void onRefresh(); }}
+                onSaved={(receipt) => { acknowledgeSave(planTenant, receipt, `${receipt.detail}.`); setPlanTenant(null); }}
+            />}
 
             {/* Quota Modal */}
             {quotaModal.open && quotaModal.tenant && (

@@ -56,6 +56,7 @@ CALL_ROUTE_RULES = (
     r"^[A-Z]+:/api/v1/admin/inbound/controls/?$",
     r"^POST:/api/v1/admin/calls/[^/]+/terminate/?$",
     r"^POST:/api/v1/campaigns/[^/]+/(pause|stop)/?$",
+    r"^POST:/api/v1/admin/campaigns/[^/]+/(pause|stop)/?$",
     r"^DELETE:/api/v1/campaigns/[^/]+/?$",
 )
 _CALL_ROUTES = tuple(re.compile(rule) for rule in CALL_ROUTE_RULES)

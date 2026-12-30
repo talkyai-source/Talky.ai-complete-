@@ -49,7 +49,7 @@ test('api: getAdminCampaigns reads GET /admin/campaigns with only the filters th
 
 test('menu: Campaigns sits directly after Calls, platform admins only, at /campaigns', () => {
     const ids = C.ADMIN_ROUTES.map((entry) => entry.id);
-    assert.equal(ids.length, 17);
+    assert.equal(ids.length, 23);
     assert.equal(ids.indexOf('campaigns'), ids.indexOf('calls') + 1);
     const entry = C.ADMIN_ROUTES.find((rule) => rule.id === 'campaigns');
     assert.deepEqual({ ...entry }, { id: 'campaigns', label: 'Campaigns', path: '/campaigns', platformOnly: true });
@@ -65,7 +65,7 @@ test('menu: a platform admin sees Campaigns after Calls and it is the current en
     await settle();
     const links = [...state.host.querySelectorAll('.sidebar-nav a')];
     const labels = links.map((node) => node.textContent.trim());
-    assert.equal(labels.length, 17);
+    assert.equal(labels.length, 23);
     assert.equal(labels[labels.indexOf('Calls') + 1], 'Campaigns');
     const current = links.filter((node) => node.getAttribute('aria-current') === 'page');
     assert.deepEqual(current.map((node) => node.textContent.trim()), ['Campaigns']);
@@ -114,23 +114,24 @@ test('page: a platform admin gets the Campaigns page with its list', async () =>
     assert.match(text(), /Campaign 1/);
 });
 
-test('table: the nine columns, the server values as sent, and dates in the Calls format', async () => {
+test('table: the ten columns, the server values as sent, and dates in the Calls format', async () => {
     route(() => response(pageOf([item(1), item(2, { status: 'draft', direction: 'inbound', tenant_name: 'Other tenant', started_at: null, live_calls: 0 })])));
     await draw();
-    assert.deepEqual(headings(), ['Campaign', 'Tenant', 'Status', 'Direction', 'Contacts', 'Calls', 'Live Calls', 'Created', 'Started']);
-    assert.deepEqual(cells(0), ['Campaign 1', 'Synthetic tenant', 'running', 'outbound', '101', '201', '1', stamp('2026-10-21T09:30:00Z'), stamp('2026-10-21T10:00:00Z')]);
-    assert.deepEqual(cells(1), ['Campaign 2', 'Other tenant', 'draft', 'inbound', '102', '202', '0', stamp('2026-10-21T09:30:00Z'), '-']);
+    assert.deepEqual(headings(), ['Campaign', 'Tenant', 'Status', 'Direction', 'Contacts', 'Calls', 'Live Calls', 'Created', 'Started', 'Actions']);
+    assert.deepEqual(cells(0), ['Campaign 1', 'Synthetic tenant', 'running', 'outbound', '101', '201', '1', stamp('2026-10-21T09:30:00Z'), stamp('2026-10-21T10:00:00Z'), 'PauseStop']);
+    assert.deepEqual(cells(1), ['Campaign 2', 'Other tenant', 'draft', 'inbound', '102', '202', '0', stamp('2026-10-21T09:30:00Z'), '-', '']);
     // The first read asks for page 1 of 20 and nothing else.
     assert.deepEqual(Object.fromEntries(new URL(`https://x.invalid${listReads()[0].path}`).searchParams), { page: '1', page_size: '20' });
 });
 
-test('table: a list only: no row opens, no row action', async () => {
+test('table: no row opens; the only row actions are Pause and Stop', async () => {
     route(() => response(pageOf([item(1)])));
     await draw();
     const row = state.host.querySelector('tbody tr');
     assert.equal(row.getAttribute('role'), null);
     assert.equal(row.getAttribute('tabindex'), null);
-    assert.equal(row.querySelectorAll('button, a').length, 0);
+    assert.equal(row.querySelectorAll('a').length, 0);
+    assert.deepEqual([...row.querySelectorAll('button')].map((node) => node.textContent), ['Pause', 'Stop']);
     const before = state.requests.length;
     await act(async () => row.click());
     assert.equal(state.requests.length, before);

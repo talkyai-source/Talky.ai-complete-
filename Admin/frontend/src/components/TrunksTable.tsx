@@ -9,6 +9,9 @@ import {
 import { api } from '../lib/api';
 import { useAuthGeneration } from '../lib/use-auth-generation';
 import { TenantFilter } from './TenantFilter';
+import { ConfirmationModal } from './ConfirmationModal';
+import { AddLineForm } from './AddLineForm';
+import { createAttemptKeys, serverMessage, switchCustomerLine } from '../lib/staff-api';
 import { useOperationOwner } from '../lib/use-operation-owner';
 import type { AdminSipTrunkItem, AdminSipTrunkListParams } from '../lib/api';
 
@@ -70,7 +73,7 @@ export function TrunksTable() {
     return <OwnedTrunksTable key={generation} generation={generation} />;
 }
 
-/** Read-only list of every account's phone lines: GET /admin/sip-trunks, newest first (the server's order). */
+/** Every account's phone lines: GET /admin/sip-trunks, newest first (the server's order), with add and switch. */
 function OwnedTrunksTable({ generation }: { generation: number }) {
     const [trunks, setTrunks] = useState<AdminSipTrunkItem[]>([]);
     const [loading, setLoading] = useState(true);
@@ -86,6 +89,23 @@ function OwnedTrunksTable({ generation }: { generation: number }) {
     const capture = useOperationOwner(generation, query);
     const request = useRef(0);
     const [loadedQuery, setLoadedQuery] = useState('');
+
+    const [keys] = useState(createAttemptKeys);
+    const [adding, setAdding] = useState(false);
+    const [change, setChange] = useState<{ trunk: AdminSipTrunkItem; on: boolean } | null>(null);
+    const [reason, setReason] = useState('');
+    const [sending, setSending] = useState(false);
+    const [changeError, setChangeError] = useState<string | null>(null);
+    const [notice, setNotice] = useState<{ text: string; problem: boolean } | null>(null);
+    const pending = useRef(false), mounted = useRef(false);
+    const addButton = useRef<HTMLButtonElement>(null);
+    useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
+
+    const ask = (trunk: AdminSipTrunkItem, on: boolean) => {
+        setReason('');
+        setChangeError(null);
+        setChange({ trunk, on });
+    };
 
     const fetchTrunks = useCallback(async () => {
         const owns = capture();
@@ -125,10 +145,41 @@ function OwnedTrunksTable({ generation }: { generation: number }) {
         fetchTrunks();
     }, [fetchTrunks]);
 
+    // The newest list read, so a write reloads what is on screen now and not what was there when it was sent.
+    const reload = useRef(fetchTrunks);
+    useEffect(() => { reload.current = fetchTrunks; }, [fetchTrunks]);
+
+    const send = async () => {
+        if (!change || pending.current) return;
+        const { trunk, on } = change;
+        const attempt = `${trunk.id}:${on}`;
+        pending.current = true;
+        setSending(true);
+        setChangeError(null);
+        const res = await switchCustomerLine(trunk.id, on, reason.trim(), keys.keyFor(attempt));
+        keys.answered(attempt, res.error);
+        if (!mounted.current || generation !== api.getAuthGeneration()) return;
+        pending.current = false;
+        setSending(false);
+        if (res.error || res.data?.is_active !== on) {
+            setChangeError(res.error ? serverMessage(res.error) : 'The server did not confirm this. Reload the list to check.');
+            return;
+        }
+        // An older unanswered key for the opposite switch would now replay a stale answer.
+        keys.forget(`${trunk.id}:${!on}`);
+        setNotice({ text: `The line "${trunk.trunk_name}" is switched ${on ? 'on' : 'off'}.`, problem: false });
+        setChange(null);
+        await reload.current();
+    };
+
     const totalPages = Math.ceil(total / pageSize);
 
     return (
         <div className="call-history-container">
+            {notice && <div className={notice.problem ? 'error-banner' : 'success-banner'} role={notice.problem ? 'alert' : 'status'}>
+                <p>{notice.text}</p>
+                <button type="button" onClick={() => setNotice(null)}>Dismiss</button>
+            </div>}
             {/* Toolbar */}
             <div className="table-toolbar">
                 <div className="filter-group">
@@ -174,6 +225,7 @@ function OwnedTrunksTable({ generation }: { generation: number }) {
                         Reset
                     </button>
                 )}
+                <button ref={addButton} type="button" className="btn btn-primary btn-sm" onClick={() => setAdding(true)}>Add a line</button>
             </div>
 
             {/* Table */}
@@ -208,6 +260,7 @@ function OwnedTrunksTable({ generation }: { generation: number }) {
                                 <th>Last checked</th>
                                 <th>Last tested</th>
                                 <th>Created</th>
+                                <th>Actions</th>
                             </tr>
                         </thead>
                         <tbody>
@@ -241,6 +294,10 @@ function OwnedTrunksTable({ generation }: { generation: number }) {
                                     <td>{formatDate(trunk.live_status_checked_at)}</td>
                                     <td>{formatDate(trunk.last_tested_at)}</td>
                                     <td>{formatDate(trunk.created_at)}</td>
+                                    <td>
+                                        <button type="button" className="btn btn-secondary btn-sm" aria-label={`Switch ${trunk.is_active ? 'off' : 'on'} ${trunk.trunk_name}`}
+                                            onClick={() => ask(trunk, !trunk.is_active)}>{trunk.is_active ? 'Switch off' : 'Switch on'}</button>
+                                    </td>
                                 </tr>
                             ))}
                         </tbody>
@@ -275,6 +332,30 @@ function OwnedTrunksTable({ generation }: { generation: number }) {
                     </div>
                 </div>
             )}
+
+            <ConfirmationModal
+                isOpen={change !== null}
+                title={change?.on ? 'Switch line on?' : 'Switch line off?'}
+                message={change ? `Switch ${change.on ? 'on' : 'off'} the line "${change.trunk.trunk_name}" of the workspace "${change.trunk.tenant_name ?? change.trunk.tenant_id}"? ${change.on
+                    ? 'Calls can use this line once it is on.' : 'Calls that need this line can no longer go out.'}` : ''}
+                confirmLabel={change?.on ? 'Switch on line' : 'Switch off line'}
+                variant={change?.on ? 'info' : 'danger'}
+                reason={reason}
+                onReasonChange={setReason}
+                reasonLabel="Reason"
+                reasonPlaceholder="Why are you doing this?"
+                reasonMinLength={3}
+                reasonHelp="Write 3 to 500 characters. We keep this reason in the staff records."
+                confirmDisabled={reason.trim().length > 500}
+                onConfirm={() => void send()}
+                onCancel={() => { if (!pending.current) setChange(null); }}
+                loading={sending}
+                error={changeError}
+                returnFocusFallback={addButton}
+            />
+            {adding && <AddLineForm generation={generation} keys={keys} returnFocusFallback={addButton}
+                onClose={() => setAdding(false)}
+                onAdded={(result) => { setAdding(false); setNotice(result); void reload.current(); }} />}
         </div>
     );
 }

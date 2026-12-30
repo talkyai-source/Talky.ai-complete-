@@ -111,6 +111,55 @@ def test_license_checks_require_positive_proof_that_operator_privileges_are_sepa
         }
 
 
+def owned_license_tables():
+    """One login owns the license tables and runs the app: every right on them is there."""
+    manifest = gate.contract(appsumo=True)
+    snapshot = healthy_snapshot(manifest)
+    for name in gate.LICENSE_RESTRICTIONS:
+        table(snapshot, name).update(owner_capability=True, is_owner=True, insert_ok=True, update_ok=True, delete_ok=True,
+                                     truncate_ok=True, trigger_ok=True)
+    return manifest, snapshot
+
+
+def test_one_shared_database_login_is_refused_unless_it_is_accepted_by_name():
+    manifest, snapshot = owned_license_tables()
+    refused = gate.evaluate_catalog(snapshot, manifest, ["test-head"], require_admin=True)
+    assert {f"runtime_owns_protected_table:{name}" for name in gate.LICENSE_RESTRICTIONS} <= set(refused["failures"])
+    accepted = gate.evaluate_catalog(snapshot, manifest, ["test-head"], require_admin=True, shared_role=True)
+    assert accepted["status"] == "passed"
+    assert {f"license_rights_not_separate:{name}" for name in gate.LICENSE_RESTRICTIONS} <= set(accepted["warnings"])
+
+
+def test_accepting_a_shared_login_excuses_only_its_own_tables():
+    manifest, snapshot = owned_license_tables()
+    # Not the owner, yet able to delete: that is a wrong grant, whatever was accepted.
+    table(snapshot, "appsumo_licenses").update(owner_capability=False, is_owner=False)
+    # A second login that is only a member of the owning role.
+    table(snapshot, "appsumo_events")["is_owner"] = False
+    table(snapshot, "supplier_charge_statements")["relforcerowsecurity"] = False
+    snapshot["role"]["rolbypassrls"] = True
+    result = gate.evaluate_catalog(snapshot, manifest, ["test-head"], require_admin=True, shared_role=True)
+    assert {"unexpected_runtime_privilege:appsumo_licenses:DELETE", "runtime_owns_protected_table:appsumo_events",
+            "required_rls_posture_missing:supplier_charge_statements", "runtime_role_bypasses_rls"} <= set(result["failures"])
+
+
+def test_the_check_before_a_migration_reports_only_what_the_migration_cannot_repair():
+    manifest, snapshot = owned_license_tables()
+    snapshot["heads"] = ["older"]
+    snapshot["tables"].remove(table(snapshot, "appsumo_claims"))
+    early = gate.before_migration(gate.evaluate_catalog(snapshot, manifest, ["test-head"], require_admin=True))
+    assert early["status"] == "failed"
+    assert "runtime_owns_protected_table:appsumo_licenses" in early["failures"]
+    assert {"alembic_head_mismatch", "table_missing:appsumo_claims"} <= set(early["after_migration"])
+    early = gate.before_migration(gate.evaluate_catalog(snapshot, manifest, ["test-head"], require_admin=True,
+                                                        shared_role=True))
+    assert (early["status"], early["failures"]) == ("passed", [])
+
+
+def test_a_database_that_cannot_be_read_also_fails_the_early_check():
+    assert gate.before_migration({"status": "failed", "failures": ["catalog_observation_unavailable"]})["status"] == "failed"
+
+
 def test_restricted_role_with_effective_privileges_passes_without_ownership():
     result = evaluate(healthy_snapshot())
     assert result["status"] == "passed"

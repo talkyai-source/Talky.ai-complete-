@@ -37,9 +37,9 @@ MASTER = b"k" * 32
 
 # tenant_secrets / secret_access_log as the database is at 0067: the pg_dump
 # tables of database/schema/baseline_2026-06-02.sql without the FKs to tenants and
-# user_profiles. The baseline's UNIQUE (tenant_id, secret_name, is_active) is kept:
-# it is why a TENANT-owned secret cannot be rotated today (reported as a separate
-# finding), so the rotation test below uses a platform-owned key (tenant_id NULL).
+# user_profiles. The baseline's UNIQUE (tenant_id, secret_name, is_active) is kept: it
+# refused every replacement of a TENANT-owned secret until 0112 (see
+# test_tenant_secret_rotation_pg.py); the rotation test below uses a platform-owned key.
 TABLES_AT_0067 = """
 CREATE TABLE public.tenant_secrets (
     secret_id uuid PRIMARY KEY DEFAULT gen_random_uuid(),

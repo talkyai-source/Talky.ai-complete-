@@ -376,3 +376,5 @@ When you start a single campaign, the window also offers:
 - **Wait between calls** — the minimum gap before the next call is dialed; set it to 0 for no wait
 
 While a campaign is running, select **Pause** to stop calling temporarily, then **Resume** to continue; **Resume** opens the same window. Select **Stop** to end calling; a stopped campaign can be started again.
+
+Both also end the campaign's live calls. Talk-Lee first shows how many calls that is and asks you to confirm.

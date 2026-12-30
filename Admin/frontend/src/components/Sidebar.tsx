@@ -18,6 +18,12 @@ import {
     PhoneForwarded,
     Wallet,
     FileCheck,
+    PhoneOff,
+    ShieldAlert,
+    Siren,
+    KeyRound,
+    UserSearch,
+    ScrollText,
 } from 'lucide-react';
 import { useAuth } from '../lib/auth';
 import { ADMIN_ROUTES, canAccessAdminRoute } from '../lib/admin-routes';
@@ -26,6 +32,8 @@ import { revealCurrentNavEntry, revealNavEntry } from '../lib/nav-strip';
 const icons = { 'command-center': <LayoutDashboard />, tenants: <Building2 />, enquiries: <Inbox />,
     users: <Users />, calls: <Phone />, campaigns: <Megaphone />, trunks: <PhoneForwarded />, payments: <Wallet />, inbound: <PhoneIncoming />, actions: <FileText />,
     connectors: <Link2 />, 'usage-cost': <DollarSign />, plans: <CreditCard />, incidents: <AlertTriangle />, 'system-health': <Activity />,
+    'do-not-call': <PhoneOff />, safety: <ShieldAlert />, 'emergency-access': <Siren />, 'stored-keys': <KeyRound />,
+    'data-requests': <UserSearch />, 'audit-log': <ScrollText />,
     support: <LifeBuoy />, 'number-requests': <FileCheck /> };
 
 export function Sidebar() {

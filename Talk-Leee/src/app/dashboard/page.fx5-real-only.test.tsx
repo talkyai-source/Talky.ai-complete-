@@ -19,6 +19,7 @@ loader._load = function (id, ...args) {
     if (id.includes("components/layout/dashboard-layout")) return { DashboardLayout: ({ children }: { children: React.ReactNode }) => <>{children}</> };
     if (id.includes("components/calls/call-issues-banner")) return { CallIssuesBanner: nothing };
     if (id.includes("components/dashboard/dialer-insights")) return { DialerInsights: nothing };
+    if (id.includes("components/dashboard/phone-line-notice")) return { PhoneLineNotice: nothing };
     if (id.includes("components/ui/dashboard-charts")) return {
         ActivityFeed: nothing, AlertTimeline: nothing, StackedAreaChart: nothing,
         DonutChart: nothing, Heatmap: nothing, LiveCallsTimeSeriesChart: nothing,

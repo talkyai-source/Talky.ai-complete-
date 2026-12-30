@@ -27,7 +27,7 @@ def _plans():
 
 
 def test_0109_sits_on_top_of_0108_under_one_head():
-    assert SCRIPTS.get_heads() == ["0111_appsumo_licenses"]
+    assert SCRIPTS.get_heads() == ["0112_tenant_secret_rotation"]
     assert SCRIPTS.get_revision("0110_privacy_notice").down_revision == REVISION
     assert SCRIPTS.get_revision(REVISION).down_revision == "0108_telephony_number_requests"
     assert len(REVISION) <= 32 and _module().revision == REVISION

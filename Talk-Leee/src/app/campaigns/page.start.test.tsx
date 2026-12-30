@@ -103,6 +103,9 @@ function wire(campaigns: Campaign[], options: Wiring = {}) {
     });
     mock.method(api, "getCampaignKnowledge", async (id: string) => ({ campaign_id: id, knowledge_mode: "none", sources: [], tree: [] }));
     mock.method(dashboardApi, "listCampaigns", async () => ({ campaigns: state.campaigns }));
+    mock.method(dashboardApi, "getCampaign", async (id: string) => ({
+        campaign: state.campaigns.find((c) => c.id === id)!, progress: { live_calls: 1, phase: "running" },
+    }));
     mock.method(dashboardApi, "getMinutesStatus", async () => { state.minutesReads++; return options.minutes ?? plenty; });
     mock.method(dashboardApi, "startCampaign", async (id: string, startOptions: CampaignStartOptions) => {
         state.starts.push({ id, options: startOptions });
@@ -123,6 +126,11 @@ function wire(campaigns: Campaign[], options: Wiring = {}) {
         return result;
     });
     return state;
+}
+
+/** Answers yes to the question that Pause and Stop ask about live calls. */
+async function confirmEnd(name: string) {
+    fireEvent.click(await screen.findByRole("button", { name }, { timeout: SLOW }));
 }
 
 async function mountPage(firstRow: string) {
@@ -446,6 +454,8 @@ test("Pause Selected pauses only running campaigns, lists the others, and shows 
     await mountPage("Romeo");
     select("Romeo", "Alpha", "Bravo");
     fireEvent.click(screen.getByRole("button", { name: "Pause Selected" }));
+    assert.deepEqual(state.pauses, [], "nothing is paused before the answer");
+    await confirmEnd("Pause campaign");
     await waitFor(() => assert.equal(screen.queryByRole("button", { name: "Pausing…" }) !== null, true), { timeout: SLOW });
     const pausing = screen.getByRole("button", { name: "Pausing…" }) as HTMLButtonElement;
     assert.equal(pausing.disabled, true);
@@ -491,6 +501,7 @@ test("a Stop that is refused after the quick view was closed is reported above t
     wire([camp("r", "Romeo", "running")], { stop: () => new Promise((_resolve, reject) => { refuse = reject; }) });
     await mountPage("Romeo");
     fireEvent.click(await enabledButton(openDetails("Romeo"), "Stop"));
+    await confirmEnd("Stop campaign");
     await waitFor(() => assert.equal(typeof refuse, "function"), { timeout: SLOW });
     await closeDialogs();
     await act(async () => { refuse(new Error("The campaign could not be stopped.")); });
@@ -504,6 +515,7 @@ test("the details modal has Stop for a running campaign: Stopping while it runs,
     await mountPage("Romeo");
     const details = openDetails("Romeo");
     fireEvent.click(await enabledButton(details, "Stop"));
+    await confirmEnd("Stop campaign");
     await waitFor(() => assert.equal(badge("Romeo"), "Stopping"), { timeout: SLOW });
     const stopping = details.getByRole("button", { name: "Stopping…" }) as HTMLButtonElement;
     assert.equal(stopping.querySelector("svg.animate-spin") !== null, true);
@@ -531,6 +543,7 @@ test("the details modal's Stop and Pause show each termination sentence, and Pau
         await mountPage("Romeo");
         const details = openDetails("Romeo");
         fireEvent.click(await enabledButton(details, "Stop"));
+        await confirmEnd("Stop campaign");
         await waitFor(() => assert.deepEqual(lines("campaign-control-notice", details), [text]), { timeout: SLOW });
         cleanup();
         mock.restoreAll();
@@ -541,6 +554,7 @@ test("the details modal's Stop and Pause show each termination sentence, and Pau
     await mountPage("Romeo");
     const details = openDetails("Romeo");
     fireEvent.click(await enabledButton(details, "Pause"));
+    await confirmEnd("Pause campaign");
     await waitFor(() => assert.equal(hasButton(details, "Pausing…"), true), { timeout: SLOW });
     const pausing = details.getByRole("button", { name: "Pausing…" }) as HTMLButtonElement;
     assert.equal(pausing.querySelector("svg.animate-spin") !== null, true);

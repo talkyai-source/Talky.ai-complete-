@@ -63,6 +63,10 @@ def _coerce_tenant_uuid(tenant_id: "UUID | str | None") -> Optional[UUID]:
     return UUID(tenant_id) if isinstance(tenant_id, str) else tenant_id
 
 
+class SecretNotCurrent(ValueError):
+    """Only the current version of a secret can be replaced."""
+
+
 class SecretValueRequired(ValueError):
     """rotate() was asked to rotate a non-API-key secret without a new value.
 
@@ -532,12 +536,14 @@ class SecretsManager:
             # so a cross-tenant secret is indistinguishable from a missing one.
             row = await conn.fetchrow(
                 "SELECT * FROM tenant_secrets "
-                "WHERE secret_id = $1 AND ($2::uuid IS NULL OR tenant_id = $2)",
+                "WHERE secret_id = $1 AND ($2::uuid IS NULL OR tenant_id = $2) FOR UPDATE",
                 secret_uuid, tenant_uuid,
             )
 
             if not row:
                 raise ValueError("Secret not found")
+            if row.get("rotated_to") is not None or row.get("is_active") is False:
+                raise SecretNotCurrent("Secret was already replaced or revoked")
 
             # Create new version
             new_secret_id = uuid4()
@@ -600,7 +606,9 @@ class SecretsManager:
                 "AES-256-GCM", row["permissions"], row["version"] + 1,
                 secret_uuid,
                 new_expires_at,
-                True,
+                # Active only once the old row points here: a name has one current
+                # secret (0112), and the old one stays active for the grace period.
+                False,
                 new_lookup_hash,
             )
 
@@ -608,6 +616,9 @@ class SecretsManager:
             await conn.execute(
                 "UPDATE tenant_secrets SET rotated_to = $1 WHERE secret_id = $2",
                 new_secret_id, secret_uuid
+            )
+            await conn.execute(
+                "UPDATE tenant_secrets SET is_active = TRUE WHERE secret_id = $1", new_secret_id
             )
 
             # Schedule old secret revocation after grace period

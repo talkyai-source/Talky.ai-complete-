@@ -91,6 +91,11 @@ echo "==> Verifying candidate-bound production drain manifest"
     --expected-sha256 "$DRAIN_MANIFEST_SHA256" \
     --replay-dir "$DRAIN_REPLAY_DIR"
 
+# One database login owns the tables and runs the app on this server. With AppSumo
+# on, the operator accepts that by name; without it the deploy stops early.
+RIGHTS_FLAG=''
+if [ "${TALKY_SHARED_DB_ROLE:-0}" = 1 ]; then RIGHTS_FLAG=' --shared-db-role'; fi
+
 echo "==> Deploying exact commit ${DEPLOY_SHA} to ${PROD}"
 echo "    (you will be prompted for the prod sudo password to restart services)"
 
@@ -235,6 +240,8 @@ ssh -t -i "$KEY" "$PROD" "
     echo '--> validating mandatory carrier-hairpin synthetic configuration'
     sudo bash \"\$candidate_worktree/backend/deploy/inbound-synthetic-call.sh\" \
         --check-config-file /etc/talky/inbound-synthetic.env
+    echo '--> checking the database login before anything is stopped'
+    sudo env -u DATABASE_URL -u READ_DATABASE_URL backend/venv/bin/python -B \"\$candidate_worktree/backend/scripts/verify_admin_runtime_privileges.py\" --before-migration --env-file /opt/talky/backend/.env${RIGHTS_FLAG}
     echo '--> checking service-user prerequisites without stopping writers'
     sudo bash \"\$candidate_worktree/backend/deploy/infra/prepare-service-user.sh\" --check
     git -C /opt/talky worktree remove --force \"\$candidate_worktree\"
@@ -351,7 +358,7 @@ ssh -t -i "$KEY" "$PROD" "
     deploy_phase=post_migration
     sudo env -u DATABASE_URL -u READ_DATABASE_URL backend/venv/bin/python backend/scripts/verify_alembic_current_heads.py
     echo '--> verifying the application runtime database privileges'
-    sudo env -u DATABASE_URL -u READ_DATABASE_URL backend/venv/bin/python backend/scripts/verify_admin_runtime_privileges.py
+    sudo env -u DATABASE_URL -u READ_DATABASE_URL backend/venv/bin/python backend/scripts/verify_admin_runtime_privileges.py${RIGHTS_FLAG}
     echo '--> reconciling repository-owned Asterisk configuration'
     sudo bash backend/scripts/reconcile_asterisk_release.sh
     echo '--> publishing the exact backend release version'

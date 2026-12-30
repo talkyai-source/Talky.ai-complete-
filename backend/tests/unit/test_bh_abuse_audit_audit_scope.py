@@ -459,6 +459,22 @@ async def test_security_open_alerts_platform_admin_sees_all_tenants(pool):
     assert len(out["alerts"]) == 1
 
 
+async def test_open_alert_totals_go_beyond_the_fifty_that_are_listed(pool):
+    async with pool.acquire() as conn:
+        await conn.execute(
+            """INSERT INTO security_events (event_type, severity, title, description, status, tenant_id,
+                                            detection_source, sla_deadline)
+               SELECT 'rate_limit', CASE WHEN n <= 60 THEN 'CRITICAL' ELSE 'HIGH' END, 't', 'd', 'open', $1::uuid, 'manual',
+                      now() + CASE WHEN n % 2 = 0 THEN interval '1 hour' ELSE interval '-1 hour' END
+               FROM generate_series(1, 90) AS n""", TENANT_A)
+
+    out = await se.get_open_alerts(current_user=_user("platform_admin", TENANT_A), db_pool=pool)
+
+    assert (out["critical_count"], out["high_count"], out["overdue_count"], len(out["alerts"])) == (60, 30, 45, 50)
+    empty = await se.get_open_alerts(current_user=_user("tenant_admin", TENANT_B), db_pool=pool)
+    assert (empty["critical_count"], empty["high_count"], empty["overdue_count"], empty["alerts"]) == (0, 0, 0, [])
+
+
 async def test_security_create_platform_admin_may_attribute_to_another_tenant(pool):
     row = await se.create_security_event(
         data=se.SecurityEventCreate(

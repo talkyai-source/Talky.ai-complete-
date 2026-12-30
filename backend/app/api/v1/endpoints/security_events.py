@@ -445,7 +445,10 @@ async def get_open_alerts(
     async with acquire_with_tenant(db_pool, scoped_tenant_id) as conn:
         rows = await conn.fetch(
             f"""
-            SELECT *
+            SELECT *,
+                   COUNT(*) FILTER (WHERE severity = 'CRITICAL') OVER () AS all_critical,
+                   COUNT(*) FILTER (WHERE severity = 'HIGH') OVER () AS all_high,
+                   COUNT(*) FILTER (WHERE sla_deadline < NOW()) OVER () AS all_overdue
             FROM security_events
             WHERE status IN ('open', 'investigating', 'escalated')
               AND severity IN ('CRITICAL', 'HIGH')
@@ -455,10 +458,11 @@ async def get_open_alerts(
             """,
             *params,
         )
+    # Every row carries the totals, which also count the alerts beyond the 50 listed.
     return {
-        "critical_count": sum(1 for row in rows if row["severity"] == "CRITICAL"),
-        "high_count": sum(1 for row in rows if row["severity"] == "HIGH"),
-        "overdue_count": sum(1 for row in rows if row["sla_deadline"] and row["sla_deadline"] < datetime.now(timezone.utc)),
+        "critical_count": rows[0]["all_critical"] if rows else 0,
+        "high_count": rows[0]["all_high"] if rows else 0,
+        "overdue_count": rows[0]["all_overdue"] if rows else 0,
         "alerts": [_row_to_response(row).model_dump(mode="json") for row in rows],
     }
 

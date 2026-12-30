@@ -1938,9 +1938,19 @@ class ApiClient {
         }
     }
 
-    private async requestBlob(endpoint: string, mayRefresh = true): Promise<Blob> {
+    /** For staff-api.ts and ops-api.ts: the same sign-in, time limit and error handling as the calls here. */
+    send<T>(endpoint: string, options: Pick<RequestOptions, 'method' | 'body' | 'headers' | 'timeoutMs'> = {}) {
+        return this.request<T>(endpoint, options);
+    }
+
+    /** A file the server builds on POST. Throws the server's message; never re-sent by itself. */
+    postForFile(endpoint: string, body?: unknown) {
+        return this.requestBlob(endpoint, true, { body });
+    }
+
+    private async requestBlob(endpoint: string, mayRefresh = true, post?: { body?: unknown }): Promise<Blob> {
         const controller = new AbortController();
-        const timer = setTimeout(() => controller.abort(), 30000);
+        const timer = setTimeout(() => controller.abort(), post ? 120000 : 30000);
         try {
         const headers: Record<string, string> = this.identityHeaders();
         if (this.token) {
@@ -1948,12 +1958,17 @@ class ApiClient {
         }
         const sentGeneration = this.authGeneration;
         const sentToken = this.token;
-        const response = await fetch(`${this.baseUrl}${endpoint}`, { headers, signal: controller.signal, credentials: 'include' });
+        if (post?.body !== undefined) headers['Content-Type'] = 'application/json';
+        const response = await fetch(`${this.baseUrl}${endpoint}`, { headers, signal: controller.signal, credentials: 'include',
+            ...(post ? { method: 'POST', body: post.body === undefined ? undefined : JSON.stringify(post.body) } : {}) });
         if (sentGeneration !== this.authGeneration) throw new Error(sessionChangedError.message);
         if (!response.ok) {
             if (response.status === 401 && mayRefresh) {
                 const refreshed = await this.renewSession(sentGeneration, sentToken);
-                if (refreshed.data) return this.requestBlob(endpoint, false);
+                if (refreshed.data) {
+                    if (post) throw new Error('Your session was renewed. Confirm the action again.');
+                    return this.requestBlob(endpoint, false);
+                }
                 if (refreshed.error?.code === 'IDENTITY_CHANGED') this.handleSessionRejected(endpoint, sentGeneration, sentToken);
                 if (refreshed.error?.status !== 401) throw new Error(refreshed.error?.message ?? 'Session renewal unavailable');
             }

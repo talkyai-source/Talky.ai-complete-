@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { CreditCard, Package, RefreshCw } from 'lucide-react';
 import { Sidebar } from '../components/Sidebar';
 import { Header } from '../components/Header';
@@ -5,9 +6,13 @@ import { api, type BillingPackage, type BillingPlan, type BillingPlanPriceOption
 import { formatMinorAmount } from '../lib/money-format';
 import { useAdminRead } from '../lib/use-admin-read';
 import { useAuthGeneration } from '../lib/use-auth-generation';
+import { useConfirmedAction } from '../components/ops/ops-hooks';
+import { ConfirmDialog, Saved } from '../components/ops/OpsUi';
+import { BundleForm } from '../components/ops/BundleForm';
+import { currencyExponent } from '../components/ops/bundle-money';
 
-// Read-only view of the billing catalogue. Every value shown comes from
-// GET /admin/billing/packages or GET /billing/plans; nothing is editable here.
+// The billing catalogue: GET /admin/billing/packages and GET /billing/plans.
+// Plans are read-only; minute bundles can be added and edited (POST and PATCH /admin/billing/packages).
 
 const isCount = (value: unknown) => typeof value === 'number' && Number.isFinite(value);
 const isOptionalCount = (value: unknown) => value === null || isCount(value);
@@ -49,6 +54,8 @@ function PlansContent() {
     const packages = useAdminRead(loadPackages, 60000, validPackages);
     const plans = useAdminRead(loadPlans, 60000, validPlans);
     const loading = packages.loading || plans.loading;
+    const action = useConfirmedAction();
+    const [editing, setEditing] = useState<{ bundle: BillingPackage | null } | null>(null);
     const refresh = () => { void packages.refresh(); void plans.refresh(); };
 
     return (
@@ -61,7 +68,7 @@ function PlansContent() {
                         <div className="page-header-icon"><CreditCard /></div>
                         <div>
                             <h1 className="page-title">Plans</h1>
-                            <p className="page-description">Read-only view of the subscription plans and minute bundles the backend offers</p>
+                            <p className="page-description">Subscription plans (view only) and minute bundles</p>
                         </div>
                         <div className="page-header-actions">
                             <button className="btn btn-secondary" onClick={refresh} disabled={loading}>
@@ -133,6 +140,11 @@ function PlansContent() {
                         </div>
                     </div>
 
+                    <Saved action={action} />
+                    {editing && <BundleForm key={editing.bundle?.code ?? 'new'} bundle={editing.bundle} action={action}
+                        close={() => setEditing(null)} saved={() => { setEditing(null); void packages.refresh(); }} />}
+                    <ConfirmDialog action={action} />
+
                     {packages.error && (
                         <div className="error-banner" role="alert">
                             <p>Minute bundles are unavailable: {packages.error}</p>
@@ -143,6 +155,7 @@ function PlansContent() {
                         <div className="card-header">
                             <h3 className="card-title"><Package size={18} />Minute bundles</h3>
                             <span className="card-count">{packages.data ? `${packages.data.items.length} bundles` : packages.loading ? 'Loading…' : 'Unavailable'}</span>
+                            <button className="btn btn-secondary" disabled={!packages.data} onClick={() => setEditing({ bundle: null })}>Add bundle</button>
                         </div>
                         <div className="card-body">
                             <div className="table-container">
@@ -161,6 +174,7 @@ function PlansContent() {
                                                 <th style={{ textAlign: 'right' }}>Minutes</th>
                                                 <th style={{ textAlign: 'right' }}>Price</th>
                                                 <th>Status</th>
+                                                <th>Action</th>
                                             </tr>
                                         </thead>
                                         <tbody>
@@ -169,8 +183,9 @@ function PlansContent() {
                                                     <td><div>{row.name}</div><div style={{ color: 'var(--text-muted)' }}>{row.code}</div></td>
                                                     <td>{row.audience}</td>
                                                     <td style={{ textAlign: 'right' }}>{row.minutes}</td>
-                                                    <td style={{ textAlign: 'right' }}>{formatMinorAmount(row.price_cents, row.currency, 2)}</td>
+                                                    <td style={{ textAlign: 'right' }}>{formatMinorAmount(row.price_cents, row.currency, currencyExponent(row.currency))}</td>
                                                     <td><span className={`status-badge ${row.is_active ? 'status-active' : 'status-inactive'}`}>{row.is_active ? 'Active' : 'Inactive'}</span></td>
+                                                    <td><button className="btn btn-secondary" aria-label={`Edit ${row.name}`} onClick={() => setEditing({ bundle: row })}>Edit</button></td>
                                                 </tr>
                                             ))}
                                         </tbody>

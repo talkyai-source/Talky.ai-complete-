@@ -56,6 +56,7 @@ from fastapi import APIRouter, Body, Depends, HTTPException, Request, Response, 
 from pydantic import BaseModel, Field
 
 from app.api.v1.dependencies import CurrentUser, get_current_user, get_db_client
+from app.api.v1.validation import ResourceUUID
 from app.core.db_utils import acquire_with_tenant
 from app.core.jwt_security import encode_access_token
 from app.core.postgres_adapter import Client
@@ -721,7 +722,7 @@ async def list_passkeys(
 
 @router.patch("/{passkey_id}", response_model=UpdatePasskeyResponse)
 async def update_passkey(
-    passkey_id: str,
+    passkey_id: ResourceUUID,
     body: UpdatePasskeyRequest,
     current_user: CurrentUser = Depends(get_current_user),
     db_client: Client = Depends(get_db_client),
@@ -757,7 +758,7 @@ async def update_passkey(
 
 @router.delete("/{passkey_id}")
 async def delete_passkey(
-    passkey_id: str,
+    passkey_id: ResourceUUID,
     request: Request,
     current_user: CurrentUser = Depends(get_current_user),
     db_client: Client = Depends(get_db_client),

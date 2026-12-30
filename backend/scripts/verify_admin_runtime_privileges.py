@@ -6,6 +6,10 @@ Run with the application's environment, AFTER migration/head verification:
 Use --contract to print the source-derived contract without opening a socket.
 Use --appsumo for licensing checks before turning the feature on. An enabled
 APPSUMO_ENABLED also selects those checks during the configured run.
+Use --before-migration to learn, while everything still runs, about login and
+ownership problems that no migration repairs. Use --shared-db-role only where
+one database login both owns the tables and runs the app: grants cannot hold
+that login back from its own tables, so this is accepted and always reported.
 
 A passing result proves catalog capabilities for these existing operations,
 not policy semantics, current-principal authorization or external effects.
@@ -244,6 +248,7 @@ ROLE_SQL = """SELECT r.rolsuper, r.rolbypassrls, r.rolcreaterole, r.rolcreatedb,
 TABLE_SQL = """SELECT c.relname AS name, c.relkind::text AS relkind, c.relrowsecurity, c.relforcerowsecurity,
     to_regclass(c.relname)=c.oid AS unqualified_resolves_public,
     pg_has_role(current_user,c.relowner,'USAGE') AS owner_capability,
+    pg_get_userbyid(c.relowner)=current_user AS is_owner,
     has_table_privilege(current_user,c.oid,'SELECT') AS select_ok,
     has_table_privilege(current_user,c.oid,'INSERT') AS insert_ok,
     has_table_privilege(current_user,c.oid,'UPDATE') AS update_ok,
@@ -281,7 +286,8 @@ SEQUENCES_SQL = """SELECT c.relname AS table_name,a.attname AS column_name,
   WHERE n.nspname='public' AND c.relname=ANY($1::text[]) AND a.attidentity=''"""
 
 
-def evaluate_catalog(snapshot: dict, manifest: dict, expected_heads: list[str], *, require_admin: bool) -> dict:
+def evaluate_catalog(snapshot: dict, manifest: dict, expected_heads: list[str], *, require_admin: bool,
+                     shared_role: bool = False) -> dict:
     """Pure decision seam: effective access is valid; missing proof stays explicit."""
     failures, warnings, details = [], [], []
     role = snapshot["role"]
@@ -333,13 +339,16 @@ def evaluate_catalog(snapshot: dict, manifest: dict, expected_heads: list[str], 
             if name not in manifest["tables"]:
                 failures.append(f"table_missing:{name}")
             continue
-        if row.get("owner_capability") is not False:
+        accepted = shared_role and row.get("is_owner") is True
+        if accepted:
+            warnings.append(f"license_rights_not_separate:{name}")
+        elif row.get("owner_capability") is not False:
             failures.append(f"runtime_owns_protected_table:{name}")
         if name not in manifest["tables"] and not (
             row["relrowsecurity"] and row["relforcerowsecurity"] and row["policy_count"] > 0
         ):
             failures.append(f"required_rls_posture_missing:{name}")
-        for operation in denied:
+        for operation in () if accepted else denied:
             key = operation.lower()
             rights = [row.get(f"{key}_ok")]
             if operation in {"SELECT", "INSERT", "UPDATE"}:
@@ -386,7 +395,8 @@ async def inspect_connection(conn, manifest: dict) -> dict:
             "defaults": defaults, "sequences": sequences}
 
 
-async def inspect_dsn(dsn: str, manifest: dict, expected_heads: list[str], *, require_admin: bool) -> dict:
+async def inspect_dsn(dsn: str, manifest: dict, expected_heads: list[str], *, require_admin: bool,
+                      shared_role: bool = False) -> dict:
     conn = None
     try:
         async with asyncio.timeout(30):
@@ -395,7 +405,8 @@ async def inspect_dsn(dsn: str, manifest: dict, expected_heads: list[str], *, re
                 "default_transaction_read_only": "on", "statement_timeout": "5000", "lock_timeout": "2000",
             })
             snapshot = await inspect_connection(conn, manifest)
-            return evaluate_catalog(snapshot, manifest, expected_heads, require_admin=require_admin)
+            return evaluate_catalog(snapshot, manifest, expected_heads, require_admin=require_admin,
+                                    shared_role=shared_role)
     except Exception as exc:
         # Driver errors can include DSNs, usernames and certificate paths.
         # Only a bounded type/code crosses this release-report boundary.
@@ -410,15 +421,31 @@ async def inspect_dsn(dsn: str, manifest: dict, expected_heads: list[str], *, re
                 conn.terminate()
 
 
-async def run_configured(manifest: dict, expected_heads: list[str], environ) -> dict:
+# What a migration cannot repair. Everything else is checked after it.
+LASTING_FAILURES = ("runtime_role_bypasses_rls", "login_role_retains_rls_bypass_authority",
+                    "runtime_owns_protected_table:", "unexpected_runtime_privilege:",
+                    "catalog_observation_unavailable")
+
+
+def before_migration(result: dict) -> dict:
+    failures = [item for item in result["failures"] if item.startswith(LASTING_FAILURES)]
+    return {**result, "status": "failed" if failures else "passed", "failures": failures,
+            "after_migration": [item for item in result["failures"] if item not in failures]}
+
+
+async def run_configured(manifest: dict, expected_heads: list[str], environ, *, shared_role: bool = False,
+                         early: bool = False) -> dict:
     primary = environ.get("DATABASE_URL", "").strip()
     if not primary:
         return {"status": "failed", "failures": ["DATABASE_URL_required"], "limits": LIMITS}
-    primary_result = await inspect_dsn(primary, manifest, expected_heads, require_admin=True)
+    primary_result = await inspect_dsn(primary, manifest, expected_heads, require_admin=True, shared_role=shared_role)
     paths = {"primary_pool_and_direct_adapter": primary_result}
     read = environ.get("READ_DATABASE_URL", "").strip()
     if read and read != primary:
-        paths["optional_read_pool"] = await inspect_dsn(read, manifest, expected_heads, require_admin=False)
+        paths["optional_read_pool"] = await inspect_dsn(read, manifest, expected_heads, require_admin=False,
+                                                        shared_role=shared_role)
+    if early:
+        paths = {name: before_migration(item) for name, item in paths.items()}
     return {"version": 1, "status": "passed" if all(item["status"] == "passed" for item in paths.values()) else "failed",
             "appsumo_checked": manifest["appsumo_checked"],
             "paths": paths, "read_pool_aliases_primary": not read or read == primary, "limits": LIMITS}
@@ -428,6 +455,11 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--contract", action="store_true", help="Print contract only; no environment file or database access")
     parser.add_argument("--appsumo", action="store_true", help="Check licensing access before enabling the feature")
+    parser.add_argument("--shared-db-role", action="store_true",
+                        help="Accept, and report, that the app's own login owns the license tables")
+    parser.add_argument("--before-migration", action="store_true",
+                        help="Report only problems that a migration cannot repair")
+    parser.add_argument("--env-file", type=Path, default=BACKEND_ROOT / ".env")
     args = parser.parse_args()
     if args.contract:
         print(json.dumps(contract(appsumo=args.appsumo), indent=2))
@@ -436,12 +468,13 @@ def main() -> int:
     from app.core.dotenv_compat import load_dotenv
     from scripts.verify_alembic_current_heads import _repository_scripts
 
-    load_dotenv(dotenv_path=BACKEND_ROOT / ".env", override=False)
+    load_dotenv(dotenv_path=args.env_file, override=False)
     manifest = contract(platform_sip=platform_sip_configured(os.environ),
                         appsumo=args.appsumo or appsumo_configured(os.environ))
     try:
         expected_heads = _repository_scripts(BACKEND_ROOT).get_heads()
-        result = asyncio.run(run_configured(manifest, expected_heads, os.environ))
+        result = asyncio.run(run_configured(manifest, expected_heads, os.environ,
+                                            shared_role=args.shared_db_role, early=args.before_migration))
     except Exception as exc:
         result = {"status": "failed", "failures": ["preflight_configuration_unavailable"], "error_type": type(exc).__name__}
     print(json.dumps(result, indent=2))

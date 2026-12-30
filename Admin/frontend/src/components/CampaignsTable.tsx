@@ -12,6 +12,8 @@ import {
 import { api } from '../lib/api';
 import { useAuthGeneration } from '../lib/use-auth-generation';
 import { TenantFilter } from './TenantFilter';
+import { ConfirmationModal } from './ConfirmationModal';
+import { liveCallsText, serverMessage, stopOrPauseCampaign } from '../lib/staff-api';
 import { useOperationOwner } from '../lib/use-operation-owner';
 import type { AdminCampaignItem, AdminCampaignListParams } from '../lib/api';
 
@@ -37,7 +39,17 @@ export function CampaignsTable() {
     return <OwnedCampaignsTable key={generation} generation={generation} />;
 }
 
-/** Read-only list of every tenant's campaigns: GET /admin/campaigns, newest first (the server's order). */
+/** The server's PAUSABLE_STATUSES and STOPPABLE_STATUSES (campaign_service.py). Inbound campaigns are not offered. */
+const canPause = (campaign: AdminCampaignItem) => campaign.direction === 'outbound' && campaign.status === 'running';
+const canStop = (campaign: AdminCampaignItem) => campaign.direction === 'outbound' && (campaign.status === 'running' || campaign.status === 'paused');
+
+function actionQuestion({ campaign, kind }: { campaign: AdminCampaignItem; kind: 'pause' | 'stop' }) {
+    // The list does not refresh by itself, so its count is never given as the count of this moment.
+    const live = `Any live call will be cut off now (${campaign.live_calls} when this list was loaded).`;
+    return `${kind === 'pause' ? 'Pause' : 'Stop'} the campaign "${campaign.name}" of the workspace "${campaign.tenant_name ?? campaign.tenant_id}"? ${live} Waiting contacts stay in the campaign.`;
+}
+
+/** Every tenant's campaigns: GET /admin/campaigns, newest first (the server's order), with Pause and Stop. */
 function OwnedCampaignsTable({ generation }: { generation: number }) {
     const [campaigns, setCampaigns] = useState<AdminCampaignItem[]>([]);
     const [loading, setLoading] = useState(true);
@@ -55,6 +67,21 @@ function OwnedCampaignsTable({ generation }: { generation: number }) {
     const capture = useOperationOwner(generation, query);
     const request = useRef(0);
     const [loadedQuery, setLoadedQuery] = useState('');
+
+    const [action, setAction] = useState<{ campaign: AdminCampaignItem; kind: 'pause' | 'stop' } | null>(null);
+    const [reason, setReason] = useState('');
+    const [sending, setSending] = useState(false);
+    const [actionError, setActionError] = useState<string | null>(null);
+    const [notice, setNotice] = useState<string | null>(null);
+    const pending = useRef(false), mounted = useRef(false);
+    const searchInput = useRef<HTMLInputElement>(null);
+    useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
+
+    const ask = (campaign: AdminCampaignItem, kind: 'pause' | 'stop') => {
+        setReason('');
+        setActionError(null);
+        setAction({ campaign, kind });
+    };
 
     // Debounce search. The page returns to 1 only when the search really
     // changed, so the timer that follows the first render moves nothing.
@@ -110,15 +137,43 @@ function OwnedCampaignsTable({ generation }: { generation: number }) {
         fetchCampaigns();
     }, [fetchCampaigns]);
 
+    // The newest list read, so a write reloads what is on screen now and not what was there when it was sent.
+    const reload = useRef(fetchCampaigns);
+    useEffect(() => { reload.current = fetchCampaigns; }, [fetchCampaigns]);
+
+    const send = async () => {
+        if (!action || pending.current) return;
+        const owns = () => mounted.current && generation === api.getAuthGeneration();
+        pending.current = true;
+        setSending(true);
+        setActionError(null);
+        const res = await stopOrPauseCampaign(action.campaign.id, action.kind, reason.trim());
+        if (!owns()) return;
+        pending.current = false;
+        setSending(false);
+        if (res.error || !res.data) {
+            setActionError(res.error ? serverMessage(res.error) : 'The server did not confirm this. Reload the list to check.');
+            return;
+        }
+        setNotice(`"${action.campaign.name}" was ${action.kind === 'pause' ? 'paused' : 'stopped'}. ${liveCallsText(res.data)}`);
+        setAction(null);
+        await reload.current();
+    };
+
     const totalPages = Math.ceil(total / pageSize);
 
     return (
         <div className="call-history-container">
+            {notice && <div className="success-banner" role="status">
+                <p>{notice}</p>
+                <button type="button" onClick={() => setNotice(null)}>Dismiss</button>
+            </div>}
             {/* Toolbar */}
             <div className="table-toolbar">
                 <div className="search-box">
                     <Search size={18} />
                     <input
+                        ref={searchInput}
                         type="text"
                         placeholder="Search campaigns…"
                         aria-label="Search campaigns…"
@@ -203,6 +258,7 @@ function OwnedCampaignsTable({ generation }: { generation: number }) {
                                 <th>Live Calls</th>
                                 <th>Created</th>
                                 <th>Started</th>
+                                <th>Actions</th>
                             </tr>
                         </thead>
                         <tbody>
@@ -229,6 +285,10 @@ function OwnedCampaignsTable({ generation }: { generation: number }) {
                                     <td>{campaign.live_calls}</td>
                                     <td>{formatDate(campaign.created_at)}</td>
                                     <td>{formatDate(campaign.started_at)}</td>
+                                    <td>
+                                        {canPause(campaign) && <button type="button" className="btn btn-secondary btn-sm" aria-label={`Pause ${campaign.name}`} onClick={() => ask(campaign, 'pause')}>Pause</button>}
+                                        {canStop(campaign) && <button type="button" className="btn btn-secondary btn-sm" aria-label={`Stop ${campaign.name}`} onClick={() => ask(campaign, 'stop')}>Stop</button>}
+                                    </td>
                                 </tr>
                             ))}
                         </tbody>
@@ -263,6 +323,26 @@ function OwnedCampaignsTable({ generation }: { generation: number }) {
                     </div>
                 </div>
             )}
+
+            <ConfirmationModal
+                isOpen={action !== null}
+                title={action?.kind === 'stop' ? 'Stop campaign?' : 'Pause campaign?'}
+                message={action ? actionQuestion(action) : ''}
+                confirmLabel={action?.kind === 'stop' ? 'Stop campaign' : 'Pause campaign'}
+                variant={action?.kind === 'stop' ? 'danger' : 'warning'}
+                reason={reason}
+                onReasonChange={setReason}
+                reasonLabel="Reason"
+                reasonPlaceholder="Why are you doing this?"
+                reasonMinLength={3}
+                reasonHelp="Write 3 to 500 characters. We keep this reason in the staff records."
+                confirmDisabled={reason.trim().length > 500}
+                onConfirm={() => void send()}
+                onCancel={() => { if (!pending.current) setAction(null); }}
+                loading={sending}
+                error={actionError}
+                returnFocusFallback={searchInput}
+            />
         </div>
     );
 }

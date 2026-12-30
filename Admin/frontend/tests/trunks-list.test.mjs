@@ -109,11 +109,11 @@ test('table: the columns, plain values, and dates in the Campaigns format', asyn
         trunk(2, { is_active: false, auth_configured: false, role: null, direction: 'inbound', transport: 'tcp', port: 5061, last_tested_at: null, live_registration_status: null, live_status_checked_at: null }),
     ])));
     await draw();
-    assert.deepEqual(headings(), ['Line', 'Account', 'Address', 'Direction', 'Role', 'Switched on', 'Sign-in details saved', 'Registration', 'Detail', 'Last checked', 'Last tested', 'Created']);
+    assert.deepEqual(headings(), ['Line', 'Account', 'Address', 'Direction', 'Role', 'Switched on', 'Sign-in details saved', 'Registration', 'Detail', 'Last checked', 'Last tested', 'Created', 'Actions']);
     assert.deepEqual(cells(0), ['Line 1', 'Synthetic tenant', 'sip1.carrier.invalid:5060 (udp)', 'outbound', 'primary', 'Yes', 'Yes', 'Registered', 'Not available',
-        stamp('2026-11-17T08:00:00Z'), stamp('2026-11-16T08:00:00Z'), stamp('2026-10-21T09:30:00Z')]);
+        stamp('2026-11-17T08:00:00Z'), stamp('2026-11-16T08:00:00Z'), stamp('2026-10-21T09:30:00Z'), 'Switch off']);
     assert.deepEqual(cells(1), ['Line 2', 'Synthetic tenant', 'sip2.carrier.invalid:5061 (tcp)', 'inbound', 'Not available', 'No', 'No', 'Not available', 'Not available',
-        'Not available', 'Not available', stamp('2026-10-21T09:30:00Z')]);
+        'Not available', 'Not available', stamp('2026-10-21T09:30:00Z'), 'Switch on']);
     assert.deepEqual(Object.fromEntries(new URL(`https://x.invalid${listReads()[0].path}`).searchParams), { page: '1', page_size: '20' });
 });
 

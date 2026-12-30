@@ -13,7 +13,7 @@ SCRIPTS = ScriptDirectory(str(Path(__file__).resolve().parents[2] / "Alembic"))
 
 
 def test_privacy_notice_follows_the_plan_retention_line_before_deal_licenses():
-    assert SCRIPTS.get_heads() == ["0111_appsumo_licenses"]
+    assert SCRIPTS.get_heads() == ["0112_tenant_secret_rotation"]
     assert SCRIPTS.get_revision("0111_appsumo_licenses").down_revision == REVISION
     revision = SCRIPTS.get_revision(REVISION)
     assert len(revision.revision) <= 32

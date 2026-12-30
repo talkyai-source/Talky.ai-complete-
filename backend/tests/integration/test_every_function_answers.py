@@ -110,7 +110,8 @@ async def _staff_writes(staff, own, customer):
         assert (await _call(staff, "POST", "admin/secrets/validate-api-key", key))["valid"] is True
         await _call(staff, method, one + ending)
         await _call(staff, "POST", "admin/secrets/validate-api-key", key, 401)
-    await _call(staff, "GET", f"admin/secrets/tenants/{customer.tenant}/secrets", expected=403)
+    # Staff with a workspace of their own still reach every customer's keys, as in the audit log.
+    assert (await _call(staff, "GET", f"admin/secrets/tenants/{customer.tenant}/secrets"))["secrets"] == []
 
     asked = await _call(staff, "POST", "admin/emergency/request", {
         "scenario": "security_incident", "justification": "Rehearsal of the emergency steps", "requested_access": ["read"]})
