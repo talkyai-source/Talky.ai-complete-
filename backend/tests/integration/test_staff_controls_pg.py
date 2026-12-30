@@ -3,7 +3,9 @@
 The routes run over HTTP as a restricted database role. Only the call hang-up sweep and the
 Asterisk file writer are replaced: no phone system is contacted.
 """
-from datetime import timedelta
+import io
+import zipfile
+from datetime import datetime, timedelta, timezone
 from uuid import uuid4
 
 import pytest
@@ -11,8 +13,9 @@ import pytest_asyncio
 
 from app.api.v1 import dependencies
 from app.api.v1.dependencies import get_db_client, get_emergency_access
-from app.api.v1.endpoints import emergency_access, telephony_bridge
+from app.api.v1.endpoints import call_limits, emergency_access, telephony_bridge
 from app.api.v1.endpoints.admin import router as admin_router
+from app.api.v1.endpoints.admin import staff_upkeep
 from app.api.v1.endpoints.telephony_sip import trunks
 from app.core import postgres_adapter
 from app.core.security import tenant_isolation
@@ -283,3 +286,122 @@ async def test_an_approver_can_read_the_reason_and_only_an_open_request_can_be_d
         assert (await db.http("a_admin", "GET", "/admin/emergency/requests")).status_code == 403
     finally:
         await db.owner.execute("DELETE FROM emergency_access_requests WHERE justification = $1", reason)
+
+
+async def test_limits_show_the_plans_calls_and_can_go_back_to_standard(staff):
+    db = staff
+    db.app.include_router(call_limits.router, prefix="/api/v1")
+    path = f"/admin/tenants/{db.tenant}/call-limits"
+    try:
+        await db.owner.execute("UPDATE tenants SET plan_id = $2 WHERE id = $1", db.tenant, db.plan)
+        standard = (await db.http("staff", "GET", path)).json()
+        # The plan sells two calls at once; ten was shown before, and saving the form would have granted ten.
+        assert standard["is_default"] is True and standard["max_concurrent_calls"] == 2
+        assert standard["max_call_duration_seconds"] == 3600 and standard["blocked_country_codes"] == []
+        form = {key: value for key, value in standard.items() if key not in ("tenant_id", "is_default")}
+        saved = await db.http("staff", "PUT", path, json={**form, "blocked_country_codes": ["GB"], "monthly_spend_cap": 25})
+        assert saved.status_code == 200, saved.text
+        own = (await db.http("staff", "GET", path)).json()
+        assert own["max_concurrent_calls"] == 2 and own["blocked_country_codes"] == ["GB"] and "is_default" not in own
+        # The panel sends back what it read, so what was read must be accepted again.
+        fields = {key: own[key] for key in form}
+        again = await db.http("staff", "PUT", path, json={**fields, "max_concurrent_calls": 3})
+        assert again.status_code == 200, again.text
+        assert {**(await db.http("staff", "GET", path)).json()}["max_concurrent_calls"] == 3
+
+        assert (await db.http("a_admin", "POST", path + "/standard", json={"reason": REASON})).status_code == 403
+        assert (await db.http("staff", "POST", path + "/standard", json={"reason": " "})).status_code == 422
+        back = await db.http("staff", "POST", path + "/standard", json={"reason": REASON})
+        assert back.status_code == 200 and back.json() == {"changed": True}
+        assert (await db.http("staff", "GET", path)).json() == standard
+        assert (await db.http("staff", "POST", path + "/standard", json={"reason": REASON})).json() == {"changed": False}
+        record, = await _reasons(db, "call_limits_set_to_standard")
+        assert REASON in str(record["metadata"]) and record["tenant_id"] == db.tenant
+        nobody = await db.http("staff", "POST", f"/admin/tenants/{uuid4()}/call-limits/standard", json={"reason": REASON})
+        assert nobody.status_code == 404
+    finally:
+        await db.owner.execute("DELETE FROM tenant_call_limits WHERE tenant_id = $1", db.tenant)
+
+
+async def test_many_old_security_events_are_closed_with_one_record(staff, monkeypatch):
+    db, kind = staff, "synthetic_" + uuid4().hex
+    monkeypatch.setattr(staff_upkeep, "CLOSE_AT_ONCE", 2)
+    await db.owner.execute(
+        """INSERT INTO security_events(event_type, severity, title, description, status, detection_source, tenant_id, created_at)
+           SELECT $1, CASE WHEN n = 5 THEN 'HIGH' ELSE 'MEDIUM' END, 't', 'd',
+                  CASE WHEN n = 1 THEN 'false_positive' ELSE 'open' END, 'test', $2,
+                  now() - make_interval(days => CASE WHEN n = 6 THEN 0 ELSE 100 - n END)
+             FROM generate_series(1, 6) n""", kind, db.tenant)
+
+    async def close(**extra):
+        return await db.http(extra.pop("person", "staff"), "POST", "/admin/security-events/events/close-many", json={
+            "reason": REASON, "event_type": kind, "severity": "MEDIUM",
+            "before": (datetime.now(timezone.utc) - timedelta(days=30)).isoformat(), **extra})
+
+    try:
+        assert (await close(person="a_admin")).status_code == 403
+        assert (await close(before="2026-12-01T00:00:00")).status_code == 422, "a time without a zone is refused"
+        assert (await close()).json() == {"closed": 2, "remaining": 1}
+        assert (await close()).json() == {"closed": 1, "remaining": 0}
+        assert (await close()).json() == {"closed": 0, "remaining": 0}
+        rows = await db.owner.fetch(
+            "SELECT severity, status, resolution_notes, resolved_by FROM security_events WHERE event_type = $1 ORDER BY created_at", kind)
+        # Already decided, the three old ones, the other severity, and the one from today.
+        assert [(row["severity"], row["status"]) for row in rows] == [
+            ("MEDIUM", "false_positive"), *[("MEDIUM", "resolved")] * 3, ("HIGH", "open"), ("MEDIUM", "open")]
+        assert rows[1]["resolution_notes"] == REASON and rows[1]["resolved_by"] == db.users["staff"]
+        records = [str(row["metadata"]) for row in await _reasons(db, "security_events_closed") if kind in str(row["metadata"])]
+        assert len(records) == 2, "a run that closed nothing leaves no record"
+    finally:
+        await db.owner.execute("DELETE FROM security_events WHERE event_type = $1", kind)
+
+
+async def test_held_minutes_are_listed_with_the_customer_and_the_cause(staff):
+    db = staff
+    call = await db.owner.fetchval(
+        "INSERT INTO calls(tenant_id, phone_number, direction, status, billing_status, billing_hold_reason, duration_seconds) "
+        "VALUES($1, '+12025550157', 'inbound', 'completed', 'held', 'provider_answer_ambiguous', 0) RETURNING id", db.tenant)
+    try:
+        answer = await db.http("staff", "GET", "/admin/billing-holds")
+        assert answer.status_code == 200, answer.text
+        row, = [item for item in answer.json()["items"] if item["call_id"] == str(call)]
+        assert row["tenant_id"] == str(db.tenant) and row["tenant_name"] and row["hold_reason"] == "provider_answer_ambiguous"
+        assert "5550157" not in answer.text, "the caller's number is not needed for this list"
+        assert (await db.http("a_admin", "GET", "/admin/billing-holds")).status_code == 403
+    finally:
+        await db.owner.execute("DELETE FROM calls WHERE id = $1", call)
+
+
+async def test_a_data_request_reads_every_table_and_only_this_customer(staff):
+    """The unit tests use a stand-in connection; a query that PostgreSQL refuses only shows here."""
+    db, other = staff, staff.tenants["b"]
+    mine, theirs = "+12025550161", "+12025550162"
+    made = []
+    try:
+        for tenant, number in ((db.tenant, mine), (db.tenant, theirs), (other, mine)):
+            call = await db.owner.fetchval(
+                "INSERT INTO calls(tenant_id, phone_number, direction, status) VALUES($1, $2, 'inbound', 'completed') "
+                "RETURNING id", tenant, number)
+            made.append(call)
+            await db.owner.execute(
+                "INSERT INTO call_guard_decisions(tenant_id, call_id, phone_number, decision) VALUES($1, $2, $3, 'allow')",
+                tenant, str(call), number)
+        ask = {"tenant_id": str(db.tenant), "phone": mine}
+        answer = await db.http("staff", "POST", "/admin/dsar/preview", json=ask)
+        assert answer.status_code == 200, answer.text
+        found = answer.json()
+        assert found["missing_tables"] == [] and found["issues"] == []
+        assert (found["counts"]["calls"], found["counts"]["call_guard_decisions"]) == (1, 1)
+        everything = await db.http("staff", "POST", "/admin/dsar/preview", json={"tenant_id": str(db.tenant), "whole_tenant": True})
+        assert everything.status_code == 200 and everything.json()["counts"]["call_guard_decisions"] == 2
+
+        file = await db.http("staff", "POST", "/admin/dsar/export", json=ask)
+        assert file.status_code == 200, file.text
+        with zipfile.ZipFile(io.BytesIO(file.content)) as package:
+            text = "".join(package.read(name).decode("utf-8", "replace") for name in package.namelist())
+        assert mine in text and str(made[0]) in text
+        assert theirs not in text and str(made[1]) not in text and str(made[2]) not in text
+        assert (await db.http("a_admin", "POST", "/admin/dsar/preview", json=ask)).status_code == 403
+    finally:
+        await db.owner.execute("DELETE FROM call_guard_decisions WHERE call_id = ANY($1::text[])", [str(item) for item in made])
+        await db.owner.execute("DELETE FROM calls WHERE id = ANY($1::uuid[])", made)

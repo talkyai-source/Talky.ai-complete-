@@ -9261,21 +9261,6 @@
       "category": "not_database_sql"
     },
     {
-      "id": "404e12fc0b066997b8458b595493c6168dd1b7a7afe290de5c1667f9c8d9a4cb",
-      "file": "app/api/v1/endpoints/call_limits.py",
-      "function": "list_dnc_entries",
-      "line": 556,
-      "method": "fetch",
-      "tables": [],
-      "sql": "{branch} ORDER BY created_at DESC LIMIT ${Call(func=Name(id='len', ctx=Load()), args=[Name(id='params', ctx=Load())], keywords=[])}{Constant(value=1)}",
-      "scoped": false,
-      "unresolved": true,
-      "bypass": true,
-      "count": 1,
-      "reason": "Administrative DNC inventory intentionally includes customer and global suppressions; route requires platform_admin at line 485. Exact reviewed operation: fetch; app/api/v1/endpoints/call_limits.py:511.",
-      "category": "platform_admin"
-    },
-    {
       "id": "72335dcb0fbb18063105cfba4ac977e3eb62a40a98383765aebaddbb3f37cf29",
       "file": "app/api/v1/endpoints/admin/media.py",
       "function": "_read_media_deletions",
@@ -12857,6 +12842,68 @@
       "bypass": true,
       "count": 1,
       "reason": "Emergency requests are made by platform staff and belong to no workspace. The route needs the emergency administrator permission."
+    },
+    {
+      "id": "32d8ee7e8e53cae22eaea72455b120060002c99b23c15e340d5b6caf98aef7f9",
+      "file": "app/api/v1/endpoints/call_limits.py",
+      "function": "list_dnc_entries",
+      "line": 550,
+      "method": "fetch",
+      "tables": [],
+      "sql": "{branch} ORDER BY created_at DESC LIMIT ${Call(func=Name(id='len', ctx=Load()), args=[Name(id='params', ctx=Load())], keywords=[])}{Constant(value=1)}",
+      "scoped": false,
+      "unresolved": true,
+      "bypass": true,
+      "count": 1,
+      "reason": "Administrative DNC inventory intentionally includes customer and global suppressions; route requires platform_admin at line 485. Exact reviewed operation: fetch; app/api/v1/endpoints/call_limits.py:511."
+    },
+    {
+      "id": "af212860cc82dbf8c6e92f6617779d4809a4585751ee792f72af642de4025b6e",
+      "file": "app/api/v1/endpoints/admin/staff_upkeep.py",
+      "function": "close_many_security_events",
+      "line": 94,
+      "method": "execute",
+      "tables": [
+        "security_events"
+      ],
+      "sql": "UPDATE security_events SET status = 'resolved', resolved_at = NOW(), resolved_by = $4, resolution_notes = $5 WHERE event_id IN (SELECT event_id FROM security_events WHERE status IN ('open', 'investigating', 'escalated') AND created_at < $1 AND ($2::text IS NULL OR event_type = $2) AND ($3::text IS NULL OR severity = $3) ORDER BY created_at LIMIT {Constant(value=10000)} FOR UPDATE SKIP LOCKED)",
+      "scoped": false,
+      "unresolved": true,
+      "bypass": true,
+      "count": 1,
+      "reason": "Platform staff close old security events of every workspace on purpose, by time, type and severity. The staff role is checked again in the same transaction and one audit record names the choice and the count."
+    },
+    {
+      "id": "d1d8d9e0b89e9639a6a77ad811bab848500a15152cd39cee71ddefa532b0a4b4",
+      "file": "app/api/v1/endpoints/admin/staff_upkeep.py",
+      "function": "close_many_security_events",
+      "line": 99,
+      "method": "fetchval",
+      "tables": [
+        "security_events"
+      ],
+      "sql": "SELECT count(*) FROM security_events WHERE status IN ('open', 'investigating', 'escalated') AND created_at < $1 AND ($2::text IS NULL OR event_type = $2) AND ($3::text IS NULL OR severity = $3)",
+      "scoped": false,
+      "unresolved": false,
+      "bypass": true,
+      "count": 1,
+      "reason": "Platform staff close old security events of every workspace on purpose, by time, type and severity. The staff role is checked again in the same transaction and one audit record names the choice and the count."
+    },
+    {
+      "id": "dbb4a417fa8feafdd37d328d94ae9d1c3fb23e0bf598b2263e4a3c8e3258b3c7",
+      "file": "app/api/v1/endpoints/admin/staff_upkeep.py",
+      "function": "list_billing_holds",
+      "line": 117,
+      "method": "fetch",
+      "tables": [
+        "calls"
+      ],
+      "sql": "SELECT c.id AS call_id, c.tenant_id, t.business_name AS tenant_name, c.created_at, c.duration_seconds, c.billing_hold_reason AS hold_reason FROM calls c JOIN tenants t ON t.id = c.tenant_id WHERE c.billing_status = 'held' ORDER BY c.created_at LIMIT $1",
+      "scoped": false,
+      "unresolved": false,
+      "bypass": true,
+      "count": 1,
+      "reason": "The staff list of calls whose minutes wait for a decision covers every workspace on purpose. It returns the workspace, time, length and cause, and never the phone number."
     }
   ]
 }
