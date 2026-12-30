@@ -12703,22 +12703,6 @@
       "reason": "Staff name one workspace by id. The query only confirms that it exists; the line is then added by the customer's own handler for that workspace."
     },
     {
-      "id": "513be32a7f8b288c4579eb7c3f8d08f425b43e39ec965c1105a4e1c3304a6a0f",
-      "file": "app/core/security/emergency_access.py",
-      "function": "EmergencyAccess.get_requests",
-      "line": 620,
-      "method": "fetch",
-      "tables": [
-        "emergency_access_requests"
-      ],
-      "sql": "SELECT * FROM emergency_access_requests WHERE $1::text IS NULL OR status = $1 ORDER BY created_at DESC LIMIT 200",
-      "scoped": false,
-      "unresolved": false,
-      "bypass": null,
-      "count": 1,
-      "reason": "Emergency requests are made by platform staff and belong to no workspace. The route needs the emergency administrator permission."
-    },
-    {
       "id": "5e1f4e7eb4feb2abbdf482b4998e5553862c90760ba82215193a1804bbecf798",
       "file": "app/api/v1/endpoints/admin/staff_controls.py",
       "function": "_campaign_customer",
@@ -12857,6 +12841,22 @@
       "bypass": null,
       "count": 1,
       "reason": "Emergency requests belong to no workspace. The statement names one request by id and only changes one that is still open; the route needs the approver permission."
+    },
+    {
+      "id": "899009470934a520e94cd706ad03f4a5968676b64e0e065cdcaf1fa9739eaf0f",
+      "file": "app/core/security/emergency_access.py",
+      "function": "EmergencyAccess.get_requests",
+      "line": 622,
+      "method": "fetch",
+      "tables": [
+        "emergency_access_requests"
+      ],
+      "sql": "SELECT * FROM emergency_access_requests WHERE $1::text IS NULL OR status = $1 ORDER BY created_at DESC LIMIT 200",
+      "scoped": false,
+      "unresolved": false,
+      "bypass": true,
+      "count": 1,
+      "reason": "Emergency requests are made by platform staff and belong to no workspace. The route needs the emergency administrator permission."
     }
   ]
 }

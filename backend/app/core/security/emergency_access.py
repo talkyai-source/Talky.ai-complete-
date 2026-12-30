@@ -14,6 +14,7 @@ import redis.asyncio as aioredis
 import asyncpg
 from pydantic import BaseModel
 
+from app.core.db_utils import acquire_with_tenant
 from app.core.security.lockout import check_account_locked, record_login_attempt
 from app.core.security.totp import decrypt_totp_secret, verify_totp_step
 
@@ -616,7 +617,8 @@ class EmergencyAccess:
 
     async def get_requests(self, status: Optional[str] = None) -> list[EmergencyAccessRequest]:
         """The newest 200 requests, all or with one stored status."""
-        async with self.db_pool.acquire() as conn:
+        # None: these requests are made by platform staff and belong to no workspace.
+        async with acquire_with_tenant(self.db_pool, None) as conn:
             rows = await conn.fetch(
                 """
                 SELECT * FROM emergency_access_requests
