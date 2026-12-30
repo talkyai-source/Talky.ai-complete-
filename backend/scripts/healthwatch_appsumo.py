@@ -47,11 +47,8 @@ async def check_appsumo_deliveries(redis, pool=None) -> dict:
             return {}
         return {"appsumo_events": {"status": "alert", "failed": 0, "signature_refused": False,
                                    "settings_missing": False, "switched_off": True}}
-    # Before the first offer nobody can buy, so missing settings are unfinished setup and not a fault.
+    # Before the first offer nobody can buy, so missing settings alone are unfinished setup and not a fault.
     missing = _settings_missing()
-    if missing and not await _buyers_expected(pool):
-        return {"appsumo_events": {"status": "ok", "failed": 0, "signature_refused": False,
-                                   "settings_missing": True, "not_set_up_yet": True}}
     try:
         failed, refused = await read_failures(redis)
     except Exception:
@@ -59,5 +56,8 @@ async def check_appsumo_deliveries(redis, pool=None) -> dict:
             return {"appsumo_events": {"status": "unavailable", "reason": "observation_unavailable"}}
         failed, refused = 0, 0
     signature = refused >= REFUSED_ALERT_COUNT
+    if missing and not failed and not signature and not await _buyers_expected(pool):
+        return {"appsumo_events": {"status": "ok", "failed": 0, "signature_refused": False,
+                                   "settings_missing": True, "not_set_up_yet": True}}
     return {"appsumo_events": {"status": "alert" if failed or signature or missing else "ok",
                                "failed": failed, "signature_refused": signature, "settings_missing": missing}}

@@ -28,9 +28,9 @@ def test_the_nightly_package_check_has_no_list_for_what_ships_and_fails_on_anyth
     assert "run: npm audit --omit=dev --audit-level=high" in shipped and "known" not in shipped
     assert "npm-audit-tools.mjs" in tools
 
-    def verdict(report):
+    def verdict(report, folder="Talk-Leee"):
         done = subprocess.run(
-            ["node", str(ROOT / ".github/scripts/npm-audit-tools.mjs"), str(ROOT / ".github/npm-audit-known.json")],
+            ["node", str(ROOT / ".github/scripts/npm-audit-tools.mjs"), str(ROOT / ".github/npm-audit-known.json"), folder],
             input=report, capture_output=True, text=True, encoding="utf-8")
         return done.returncode, done.stdout + done.stderr
 
@@ -38,8 +38,10 @@ def test_the_nightly_package_check_has_no_list_for_what_ships_and_fails_on_anyth
         return json.dumps({"vulnerabilities": {"example": {"via": ["other", {
             "url": "https://github.com/advisories/" + number, "severity": severity, "name": "example", "title": "Example"}]}}})
 
-    known = list(json.loads(_text(".github/npm-audit-known.json")))
+    known = list(json.loads(_text(".github/npm-audit-known.json"))["Talk-Leee"])
     assert verdict(advisory(known[0], "high"))[0] == 0
+    assert verdict(advisory(known[0], "high"), "Admin/frontend")[0] == 1, "a known case of one folder is new in the other"
+    assert verdict(advisory(known[0], "high"), "elsewhere")[0] == 1
     assert verdict(advisory("GHSA-aaaa-bbbb-cccc", "moderate"))[0] == 0
     code, said = verdict(advisory("GHSA-aaaa-bbbb-cccc", "high"))
     assert code == 1 and "New: GHSA-aaaa-bbbb-cccc" in said

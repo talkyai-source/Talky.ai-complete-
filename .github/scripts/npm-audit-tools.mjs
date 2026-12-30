@@ -1,5 +1,5 @@
 // Reads `npm audit --json` on standard input. Fails on a high or critical advisory in a development tool
-// that is not listed, by its own number and with a reason, in the known file given as the argument.
+// that is not listed for this folder, by its own number and with a reason. Arguments: known file, folder.
 // What ships to customers is checked by the step before this one, without any list.
 import { readFileSync } from 'node:fs';
 
@@ -24,7 +24,8 @@ export function judge(report, known) {
 if (process.argv[2]) {
     let report;
     try { report = JSON.parse(readFileSync(0, 'utf8')); } catch { report = null; }
-    const { errors, notes } = judge(report, JSON.parse(readFileSync(process.argv[2], 'utf8')));
+    const known = JSON.parse(readFileSync(process.argv[2], 'utf8'))[process.argv[3]];
+    const { errors, notes } = known ? judge(report, known) : { errors: [`No list for ${process.argv[3]}.`], notes: [] };
     for (const line of notes) console.log(line);
     for (const line of errors) console.error(`::error::${line}`);
     process.exit(errors.length ? 1 : 0);
