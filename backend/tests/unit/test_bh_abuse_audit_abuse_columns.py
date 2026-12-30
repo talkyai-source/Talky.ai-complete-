@@ -77,6 +77,8 @@ async def _apply_schema(conn):
     await conn.execute(_create_table(baseline, "tenants"))
     await conn.execute(_create_table(baseline, "abuse_detection_rules"))
     await conn.execute(_create_table(baseline, "partner_limits"))
+    # Just what the "is this a partner's workspace?" check reads.
+    await conn.execute("CREATE TABLE white_label_partners (tenant_id uuid)")
     # The baseline adds its primary keys with separate ALTER TABLEs.
     await conn.execute("ALTER TABLE tenants ADD PRIMARY KEY (id)")
     await conn.execute("ALTER TABLE abuse_detection_rules ADD PRIMARY KEY (id)")
@@ -260,7 +262,7 @@ async def test_partner_limits_render_the_partner_business_name(pool):
     partner_id = uuid.uuid4()
     async with pool.acquire() as conn:
         await conn.execute(
-            "INSERT INTO tenants (id, business_name) VALUES ($1, 'Reseller Inc')", partner_id
+            "INSERT INTO tenants (id, business_name, is_partner) VALUES ($1, 'Reseller Inc', TRUE)", partner_id
         )
         await conn.execute("INSERT INTO partner_limits (partner_id) VALUES ($1)", partner_id)
 
@@ -275,7 +277,7 @@ async def test_partner_without_limits_row_gets_defaults_with_its_business_name(p
     partner_id = uuid.uuid4()
     async with pool.acquire() as conn:
         await conn.execute(
-            "INSERT INTO tenants (id, business_name) VALUES ($1, 'Reseller Inc')", partner_id
+            "INSERT INTO tenants (id, business_name, is_partner) VALUES ($1, 'Reseller Inc', TRUE)", partner_id
         )
 
     out = await call_limits.get_partner_limits(
