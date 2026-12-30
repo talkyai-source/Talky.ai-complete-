@@ -211,7 +211,8 @@ class DsarService:
                 UNION SELECT c.phone_number FROM public.calls c
                 WHERE c.tenant_id = $1::uuid AND c.id = ANY($6::uuid[]))"""
         elif table == "call_guard_decisions":
-            predicate = """r.call_id = ANY($6::uuid[]) OR r.phone_number = $3::text
+            # call_id is text here: the guard also decides calls that have no record yet.
+            predicate = """r.call_id = ANY($6::uuid[]::text[]) OR r.phone_number = $3::text
                 OR r.phone_number IN (SELECT l.phone_number FROM public.leads l
                 WHERE l.tenant_id = $1::uuid AND l.id = ANY($5::uuid[])
                 UNION SELECT c.phone_number FROM public.calls c
