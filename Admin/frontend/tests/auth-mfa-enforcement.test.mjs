@@ -86,6 +86,17 @@ test('an old proof in this browser does not let a reload or a second tab in whil
     assert.equal(alertText(), C.MFA_REQUIRED_MESSAGE);
 });
 
+test('a session that the server knows is without a second step is not opened by a proof in the browser', async () => {
+    for (const [known, expected] of [[false, false], [true, true], [null, true]]) {
+        localStorage.setItem(MARKER, JSON.stringify({ userId: ADMIN.id }));
+        state.route = (request) => request.path.endsWith('/auth/me') ? response({ ...ADMIN, mfa_verified: known }) : response({});
+        api.setToken(null);
+        await render(el('p', null, 'closed'));
+        await draw();
+        assert.equal(principal() !== 'signed out', expected, `mfa_verified ${known}`);
+    }
+});
+
 test('a server that already insists on the second step is explained', async () => {
     state.route = routes({ login: fullToken(ADMIN), me: ADMIN, bearer: 'access-admin-A',
         setup: () => response({ error: { code: 'platform_admin_mfa_required', message: 'Platform administrators must sign in again.' } }, 403) });

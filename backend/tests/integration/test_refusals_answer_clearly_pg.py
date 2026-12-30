@@ -77,6 +77,17 @@ async def test_a_sound_setting_name_that_exists_is_refused_with_its_reason(custo
     assert again.status_code == 409 and "already exists" in again.text, again.text
 
 
+@pytest.mark.parametrize("kind,change", [("route-policies", {"priority": 5}), ("codec-policies", {"ptime_ms": 20})])
+async def test_a_setting_that_does_not_exist_leaves_no_open_request(customer, kind, change):
+    # The same request again (same key) must get the same answer, not "still processing".
+    path = f"/{kind}/{uuid4()}"
+    for method, target, body in (("PATCH", path, change), ("POST", path + "/activate", None)):
+        key = uuid4().hex
+        for _ in range(2):
+            answer = await customer.send(method, target, body, key)
+            assert answer.status_code == 404 and "does not exist" in answer.text, answer.text
+
+
 async def test_wrong_dates_and_states_are_wrong_forms(support_db):  # noqa: F811
     db = support_db
     for router in (meetings.router, call_limits.router, security_events.router):

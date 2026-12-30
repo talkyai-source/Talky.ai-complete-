@@ -424,13 +424,13 @@ async def update_route_policy(
 
             existing = await _get_tenant_route_policy(conn, current_user.tenant_id, policy_id)
             if not existing:
-                return _problem(
+                raise _AbandonClaim(_problem(
                     request=request,
                     status_code=404,
                     title="Route Policy Not Found",
                     detail="Requested route policy does not exist for tenant.",
                     type_suffix="route-policy-not-found",
-                )
+                ))
 
             policy_name = patch_payload.get("policy_name", existing["policy_name"])
             route_type = patch_payload.get("route_type", existing["route_type"])
@@ -531,6 +531,7 @@ async def update_route_policy(
             return response_model
 
 
+@_abandons_claim
 async def _set_route_policy_active_state(
     *,
     policy_id: UUID,
@@ -649,13 +650,13 @@ async def _set_route_policy_active_state(
                 current_user.id,
             )
             if not row:
-                return _problem(
+                raise _AbandonClaim(_problem(
                     request=request,
                     status_code=404,
                     title="Route Policy Not Found",
                     detail="Requested route policy does not exist for tenant.",
                     type_suffix="route-policy-not-found",
-                )
+                ))
 
             response_model = _route_row_to_response(row)
             response_payload = response_model.model_dump(mode="json")

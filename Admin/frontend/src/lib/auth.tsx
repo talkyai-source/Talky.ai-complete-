@@ -116,8 +116,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
             const res = await api.verifyToken();
             if (!owner.current()) return;
             if (res.data?.valid && res.data.user) {
-                if (mfaRequiredFor(res.data.user.role) && !mfaCompletedFor(res.data.user.id)) {
-                    // Restored without proof of a completed second factor: end
+                if (mfaRequiredFor(res.data.user.role) && (!mfaCompletedFor(res.data.user.id) || res.data.user.mfa_verified === false)) {
+                    // Restored without proof of a completed second factor, or the server
+                    // itself knows this session never had one: end
                     // the server session too, and require a fresh 2FA sign-in.
                     const ended = api.logout(owner.current);
                     owner.adoptToken(null); api.expectIdentity(null); save(MFA_MARKER_KEY, null);

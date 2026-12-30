@@ -32,6 +32,8 @@ export interface AdminUser {
     name: string;
     role: BackendRole | string;
     tenant_id?: string;
+    /** The server's own record of this session; null or missing when it does not know. */
+    mfa_verified?: boolean | null;
 }
 
 // Flat shape actually returned by POST /auth/login on the live backend.
@@ -59,6 +61,7 @@ export interface MeResponse {
     tenant_id?: string | null;
     business_name?: string | null;
     minutes_remaining?: number;
+    mfa_verified?: boolean | null;
 }
 
 // One topup_packages row as GET /admin/billing/packages returns it (id is withheld).
@@ -2155,6 +2158,7 @@ class ApiClient {
                     name: me.name ?? me.email,
                     role: me.role,
                     tenant_id: me.tenant_id ?? undefined,
+                    mfa_verified: me.mfa_verified,
                 },
             },
         };
