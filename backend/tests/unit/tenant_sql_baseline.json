@@ -13116,6 +13116,22 @@
       "bypass": true,
       "count": 1,
       "reason": "Platform partner directory and counts are guarded by require_platform_admin at line 44; partner identities are platform resources, not owned by the requesting tenant. Exact reviewed operation: fetchval; app/api/v1/endpoints/admin/partners.py:69."
+    },
+    {
+      "id": "274c6a8ee7b16dc9fd5e96e4ff2ed9ee7710a719e702ec24a3fcdacd56b0f8ad",
+      "file": "app/core/security/second_step_reset.py",
+      "function": "setup_is_open",
+      "line": 147,
+      "method": "fetchval",
+      "tables": [
+        "emergency_access_requests"
+      ],
+      "sql": "SELECT EXISTS(SELECT 1 FROM emergency_access_requests WHERE scenario = $1 AND requested_access = ARRAY[$2::text]::text[] AND EXISTS(SELECT 1 FROM jsonb_array_elements(actions_taken) done WHERE done->>'action' = $3) AND session_terminated_at > NOW() - make_interval(hours => $4))",
+      "scoped": false,
+      "unresolved": false,
+      "bypass": null,
+      "count": 1,
+      "reason": "Emergency requests belong to no workspace. The query only answers whether two staff members reset the second step of this one person within the last day."
     }
   ]
 }

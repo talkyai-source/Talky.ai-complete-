@@ -101,7 +101,7 @@ test('a server that already insists on the second step is explained', async () =
     state.route = routes({ login: fullToken(ADMIN), me: ADMIN, bearer: 'access-admin-A',
         setup: () => response({ error: { code: 'platform_admin_mfa_required', message: 'Platform administrators must sign in again.' } }, 403) });
     await draw(); await signIn(ADMIN.email);
-    assert.match(alertText(), /An engineer must first let this account set it up/);
+    assert.match(alertText(), /Another staff member must first open the set-up under Emergency access/);
     assert.equal(principal(), 'signed out');
 });
 

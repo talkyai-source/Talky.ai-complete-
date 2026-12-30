@@ -261,8 +261,8 @@ async def reset_colleague_second_step(
         )
         raise HTTPException(status_code=exc.status_code, detail=exc.message) from exc
 
-    # Holds with the mandatory staff rule too: setup stays open to an account without a second step.
-    return {**result, "next_step": "They set up a new second step at their next sign-in."}
+    # With the mandatory staff rule on, setup is open to them for this day only (setup_is_open).
+    return {**result, "next_step": "They set up a new second step at their next sign-in, within 24 hours."}
 
 
 async def _subjects(emergency_access: EmergencyAccess, requests: list) -> dict:

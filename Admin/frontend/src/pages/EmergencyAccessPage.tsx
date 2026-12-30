@@ -122,7 +122,7 @@ function NewRequest({ sent }: { sent: (value: EmergencyCreated) => void }) {
                     </select>
                 </Field>
                 {lockout ? (
-                    <Field label="Locked-out colleague" help="Approval lets you reset their second sign-in step. Their password stays.">
+                    <Field label="Locked-out colleague" help="Approval lets you reset their second sign-in step. Their password stays. A new colleague gets the first one the same way.">
                         <select className="filter-select" value={subject} onChange={(event) => setSubject(event.target.value)}>
                             <option value="">Choose a colleague</option>
                             {colleagues.map((item) => <option key={item.id} value={item.id}>{person(item.name, item.email)}</option>)}
@@ -213,7 +213,7 @@ function Request({ id, summary, close, changed }: { id: string; summary: Emergen
         let next = '';
         action.open({
             title: 'Reset their second step?',
-            message: `${colleague}: their authenticator and recovery codes stop working, they are signed out everywhere, their password stays, and they set up a new second step at the next sign-in.`,
+            message: `${colleague}: their authenticator and recovery codes stop working, they are signed out everywhere, their password stays, and they set up a new second step at the next sign-in, within 24 hours.`,
             confirmLabel: 'Reset second step', variant: 'danger',
             run: async () => {
                 if (!token) {

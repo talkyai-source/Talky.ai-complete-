@@ -31,10 +31,10 @@ def requires_verified_mfa(principal, session, *, enabled: bool) -> bool:
 def allow_without_second_step(scope: str):
     """Mark a route that staff may use while the policy still refuses their session.
 
-    "setup": turning on a first second step. "sign_out": ending the own session.
-    Without these two, a new colleague, or one whose second step was reset, could
-    never get in once the policy is on. Only the route's own definition carries
-    the mark; nothing in a request can set it.
+    "setup": turning on a first second step, after two other staff opened it.
+    "sign_out": ending the own session. Without these two, a new colleague, or one
+    whose second step was reset, could never get in once the policy is on. Only the
+    route's own definition carries the mark; nothing in a request can set it.
     """
     async def mark(request: Request) -> None:
         request.state.second_step_exemption = scope
@@ -46,8 +46,13 @@ async def is_exempt(conn, request, user_id) -> bool:
     scope = getattr(request.state, "second_step_exemption", None)
     if scope != "setup":
         return scope == "sign_out"
-    # Someone who has a second step must use it, here too.
-    return not await conn.fetchval("SELECT enabled FROM user_mfa WHERE user_id = $1", str(user_id))
+    # Someone who has a second step must use it, here too. Without one, the password
+    # alone is not enough: anyone who knows it could add their own authenticator.
+    if await conn.fetchval("SELECT enabled FROM user_mfa WHERE user_id = $1", str(user_id)):
+        return False
+    from app.core.security.second_step_reset import setup_is_open
+
+    return await setup_is_open(conn, user_id)
 
 
 def denial_detail() -> dict:

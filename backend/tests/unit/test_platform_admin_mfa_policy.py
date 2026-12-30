@@ -235,15 +235,15 @@ def test_untrusted_internal_header_does_not_become_service_identity(case, monkey
 
 # ---- the only way in for staff who have no second step yet ----
 
-def _exempt_routes(case, monkeypatch, *, enrolled):
+def _exempt_routes(case, monkeypatch, *, enrolled, opened=True):
     from app.core.security.platform_admin_mfa import allow_without_second_step
 
     asked = []
 
     class Conn:
-        async def fetchval(self, sql, user_id):
-            asked.append((sql, user_id))
-            return enrolled
+        async def fetchval(self, sql, *args):
+            asked.append((sql, args))
+            return enrolled if "user_mfa" in sql else opened
 
     @asynccontextmanager
     async def connection(pool, tenant_id):
@@ -260,12 +260,20 @@ def _exempt_routes(case, monkeypatch, *, enrolled):
 async def test_staff_without_a_second_step_reach_setup_and_sign_out_only(case, monkeypatch, transport):
     asked = _exempt_routes(case, monkeypatch, enrolled=None)
     assert (await request(case, transport, "/setup")).status_code == 200
-    assert asked and asked[0][1] == USER and "user_mfa" in asked[0][0]
+    assert [("user_mfa" in sql, "emergency_access_requests" in sql) for sql, _ in asked] == [(True, False), (False, True)]
+    assert asked[0][1] == (USER,) and "second_step_reset:" + USER in asked[1][1]
     assert (await request(case, transport, "/sign_out")).status_code == 200
     for path in ("/session-probe", "/admin-probe"):
         refused = await request(case, transport, path)
         assert refused.status_code == 403
         assert refused.json()["detail"]["code"] == "platform_admin_mfa_required"
+
+
+async def test_the_password_alone_never_opens_the_first_setup(case, monkeypatch):
+    """Anyone who knows a password could otherwise add their own authenticator."""
+    _exempt_routes(case, monkeypatch, enrolled=None, opened=False)
+    assert (await request(case, path="/setup")).status_code == 403
+    assert (await request(case, path="/sign_out")).status_code == 200
 
 
 async def test_staff_with_a_second_step_cannot_skip_it_through_setup(case, monkeypatch):

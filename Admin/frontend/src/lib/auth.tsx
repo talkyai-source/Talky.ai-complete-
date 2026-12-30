@@ -195,7 +195,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
                 if (!start) {
                     // The server already insists on a second step that this account does not have.
                     await endSetupSession(started.error?.code === 'PLATFORM_ADMIN_MFA_REQUIRED'
-                        ? 'This account has no second step yet, and the server already asks for one. An engineer must first let this account set it up.'
+                        ? 'This account has no second step yet, and the server asks for one. Another staff member must first open the set-up under Emergency access, reason type platform admin lockout.'
                         : started.error?.message ?? MFA_REQUIRED_MESSAGE, null);
                     return false;
                 }

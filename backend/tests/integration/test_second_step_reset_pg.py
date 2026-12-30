@@ -2,7 +2,7 @@
 
 Three staff with real rows, over the HTTP routes, as a restricted database role.
 """
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import pyotp
 import pytest
@@ -145,8 +145,15 @@ async def test_two_colleagues_let_a_locked_out_one_in_again(team):
     token = (await db.http("staff", "POST", f"/admin/emergency/{request_id}/session")).json()["session_token"]
     assert await team.state("lost") == BEFORE
 
+    lost = db.users["lost"]
+    assert not await second_step_reset.setup_is_open(db.owner, lost), "an approval alone opens nothing"
     done = await team.reset(request_id, token)
     assert done.status_code == 200, done.text
+    assert await second_step_reset.setup_is_open(db.owner, str(lost)) and not await second_step_reset.setup_is_open(db.owner, db.users["second"])
+    await db.owner.execute(
+        "UPDATE emergency_access_requests SET session_terminated_at = now() - interval '25 hours' WHERE request_id = $1",
+        UUID(request_id))
+    assert not await second_step_reset.setup_is_open(db.owner, lost), "open for one day only"
     assert done.json()["sessions_signed_out"] == 1 and done.json()["next_step"].startswith("They set up")
     assert await team.state("lost") == (False, False, 0, 0, 0, 0, "kept")
     assert [await team.state("staff"), await team.state("second")] == others == [BEFORE, BEFORE]

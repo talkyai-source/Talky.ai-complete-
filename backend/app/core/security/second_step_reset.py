@@ -28,6 +28,9 @@ from app.core.security.sessions import revoke_all_user_sessions
 from app.domain.services.audit_logger import AuditEvent
 
 
+SETUP_OPEN_HOURS = 24
+
+
 class ResetRefused(ValueError):
     """A refusal whose message is a fixed sentence that is safe to show."""
 
@@ -133,6 +136,22 @@ async def reset_second_step(pool, audit, *, request_id: UUID, actor_id: str, ses
             metadata={"emergency_request_id": str(request_id), **done},
         )
     return {"reset": True, "subject_user_id": str(subject), "sessions_signed_out": sessions}
+
+
+async def setup_is_open(conn, user_id) -> bool:
+    """True for a day after two staff members reset this person's second step.
+
+    With the mandatory staff rule on, this is the only way to set up a first one.
+    It serves a new colleague too: their reset has nothing to switch off.
+    """
+    return bool(await conn.fetchval(
+        "SELECT EXISTS(SELECT 1 FROM emergency_access_requests WHERE scenario = $1 "
+        "AND requested_access = ARRAY[$2::text]::text[] "
+        "AND EXISTS(SELECT 1 FROM jsonb_array_elements(actions_taken) done WHERE done->>'action' = $3) "
+        "AND session_terminated_at > NOW() - make_interval(hours => $4))",
+        EmergencyScenario.PLATFORM_ADMIN_LOCKOUT.value, f"{SECOND_STEP_RESET}:{UUID(str(user_id))}",
+        SECOND_STEP_RESET, SETUP_OPEN_HOURS,
+    ))
 
 
 def _check_session(row, actor_id: str, session_token: str) -> UUID:
