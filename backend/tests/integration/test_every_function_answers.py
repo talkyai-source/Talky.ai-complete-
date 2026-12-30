@@ -166,6 +166,9 @@ async def test_every_read_and_the_staff_writes(buyers, monkeypatch):
         await _paying(buyers, owner, first)
         ids = await _campaign(buyers, owner, first)
         service = await _staff(buyers, team)
+        async with buyers.conn.transaction():
+            await buyers.conn.execute("SET LOCAL app.bypass_rls='on'")
+            await buyers.conn.execute("UPDATE tenants SET is_partner=TRUE WHERE id=$1", first.tenant)
         await _reads(buyers, owner, outsider, team, ids)
         await _staff_writes(team, service, first)
         await _numbers(owner, outsider)

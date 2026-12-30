@@ -328,7 +328,7 @@ _PARTNER_WORKSPACE = """
         OR EXISTS (SELECT 1 FROM tenants c WHERE c.partner_id = t.id)
     )
 """
-_NOT_A_PARTNER = "No partner has this workspace."
+_NOT_A_PARTNER = "Partner not found"
 
 
 def _redis_client():

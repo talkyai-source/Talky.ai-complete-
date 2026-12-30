@@ -286,7 +286,8 @@ async def perform(case, store, audit):
         return await invoke(members.update_tenant_user, store, audit, tenant_user_id=RESOURCE,
                             request=UpdateTenantUserRequest(**field))
     if case.startswith("rule"):
-        payload = abuse.AbuseRuleSchema(rule_name="after", rule_type="velocity_spike", parameters={"window": 10})
+        payload = abuse.AbuseRuleSchema(rule_name="after", rule_type="velocity_spike", parameters={"window": 10},
+                                        warn_threshold=3)
         if case.startswith("rule_create"):
             return await invoke(abuse.create_abuse_rule, store, audit, rule=payload,
                                 tenant_id=None if case.endswith("global") else UUID(TENANT))

@@ -116,10 +116,10 @@ test('wrong numbers are explained next to the field; Escape closes; standard lim
 });
 
 test("a refusal keeps the dialog and shows the server's sentence", async () => {
-    await open({ write: () => refusal('No partner has this workspace.', 404) });
+    await open({ write: () => refusal('Partner not found', 404) });
     await press('Limits');
     await type(limit('concurrent'), '9');
     await press('Save partner limits');
-    assert.match(dialog().querySelector('[role="alert"]').textContent, /No partner has this workspace\./);
+    assert.match(dialog().querySelector('[role="alert"]').textContent, /Partner not found/);
     assert.equal(limit('concurrent').value, '9');
 });

@@ -106,5 +106,5 @@ async def test_only_a_partner_workspace_has_limits(partner_db, which):
     for method, kwargs in (("GET", {}), ("PUT", {"json": {}})):
         response = await _limits(db, method, account, **kwargs)
         assert response.status_code == 404, response.text
-        assert "No partner has this workspace." in response.text
+        assert "Partner not found" in response.text
     assert await db.owner.fetchval("SELECT count(*) FROM partner_limits WHERE partner_id = $1", account) == 0

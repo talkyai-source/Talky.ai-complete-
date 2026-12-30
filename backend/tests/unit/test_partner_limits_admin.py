@@ -66,7 +66,7 @@ def test_a_workspace_that_is_not_a_partner_is_not_found_and_nothing_is_written(m
     with pytest.raises(HTTPException) as refused:
         call(uuid.uuid4())
     assert refused.value.status_code == 404
-    assert refused.value.detail == "No partner has this workspace."
+    assert refused.value.detail == "Partner not found"
     assert conn.writes == []
 
 
