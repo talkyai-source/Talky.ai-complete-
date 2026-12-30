@@ -9,6 +9,8 @@ import {
     Settings,
     Users,
     Megaphone,
+    Archive,
+    PhoneCall,
     ChevronUp,
     ChevronDown
 } from 'lucide-react';
@@ -18,6 +20,8 @@ import { useAuthGeneration } from '../lib/use-auth-generation';
 import { useDialogFocus } from '../lib/use-dialog-focus';
 import { ConfirmationModal } from './ConfirmationModal';
 import { PlanChangeDialog } from './PlanChangeDialog';
+import { CallLimitsDialog } from './CallLimitsDialog';
+import { archiveTenant, serverMessage } from '../lib/staff-api';
 import { FLOATING_MENU_HIDDEN, placeFloatingMenu, type FloatingAnchor } from '../lib/floating-menu';
 
 interface TenantsTableProps {
@@ -128,9 +132,12 @@ function OwnedTenantsTable({
     const [confirmAction, setConfirmAction] = useState<{
         open: boolean;
         tenant: TenantListItem | null;
-        action: 'suspend' | 'resume';
+        action: 'suspend' | 'resume' | 'archive';
     }>({ open: false, tenant: null, action: 'suspend' });
     const [planTenant, setPlanTenant] = useState<TenantListItem | null>(null);
+    const [limitsTenant, setLimitsTenant] = useState<TenantListItem | null>(null);
+    const [limitsSaved, setLimitsSaved] = useState<string | null>(null);
+    const [archiveReason, setArchiveReason] = useState('');
     const [actionLoading, setActionLoading] = useState(false);
     // The API client never throws: a 403/500/network failure comes back as
     // { error }. Keep the modal open and show it rather than looking like success.
@@ -231,13 +238,16 @@ function OwnedTenantsTable({
         pending.current = true;
         setActionLoading(true);
         setActionError(null);
+        const expected = { suspend: 'suspended', resume: 'active', archive: 'cancelled' }[confirmAction.action];
         try {
             const res = confirmAction.action === 'suspend'
                 ? await api.suspendTenant(confirmAction.tenant.id, confirmAction.tenant.updated_at)
-                : await api.resumeTenant(confirmAction.tenant.id, confirmAction.tenant.updated_at);
+                : confirmAction.action === 'resume'
+                    ? await api.resumeTenant(confirmAction.tenant.id, confirmAction.tenant.updated_at)
+                    : await archiveTenant(confirmAction.tenant.id, { expected_updated_at: confirmAction.tenant.updated_at, reason: archiveReason.trim() });
             if (!owns()) return;
-            if (res.error || !savedTenantReceipt(res.data, confirmAction.tenant.id) || res.data.status !== (confirmAction.action === 'suspend' ? 'suspended' : 'active')) {
-                setActionError(res.error?.message || 'The saved tenant status could not be confirmed. Close this dialog and refresh the list.');
+            if (res.error || !savedTenantReceipt(res.data, confirmAction.tenant.id) || res.data.status !== expected) {
+                setActionError(res.error ? serverMessage(res.error) : 'The saved tenant status could not be confirmed. Close this dialog and refresh the list.');
                 return;
             }
             acknowledgeSave(confirmAction.tenant, res.data, `Subscription ${res.data.status}.`);
@@ -289,6 +299,7 @@ function OwnedTenantsTable({
                 </div>
                 <button type="button" onClick={() => { savedSequence.current += 1; setSavedChange(null); setSavedRefreshError(false); }}>Dismiss saved tenant change</button>
             </div>}
+            {limitsSaved && <div className="success-banner" role="status">{limitsSaved}</div>}
             {/* Search and Filter Bar */}
             <div className="table-toolbar">
                 <div className="search-box">
@@ -485,6 +496,37 @@ function OwnedTenantsTable({
                                                         <Settings size={14} />
                                                         Edit Quota
                                                     </button>
+                                                    <button
+                                                        className="action-menu-item"
+                                                        role="menuitem"
+                                                        tabIndex={-1}
+                                                        onClick={(event) => {
+                                                            event.currentTarget.closest('.actions-cell')?.querySelector<HTMLButtonElement>('.action-menu-btn')?.focus();
+                                                            setLimitsSaved(null);
+                                                            setLimitsTenant(tenant);
+                                                            setActiveMenu(null);
+                                                        }}
+                                                    >
+                                                        <PhoneCall size={14} />
+                                                        Call limits
+                                                    </button>
+                                                    {tenant.status !== 'cancelled' && (
+                                                        <button
+                                                            className="action-menu-item danger"
+                                                            role="menuitem"
+                                                            tabIndex={-1}
+                                                            onClick={(event) => {
+                                                                event.currentTarget.closest('.actions-cell')?.querySelector<HTMLButtonElement>('.action-menu-btn')?.focus();
+                                                                setActionError(null);
+                                                                setArchiveReason('');
+                                                                setConfirmAction({ open: true, tenant, action: 'archive' });
+                                                                setActiveMenu(null);
+                                                            }}
+                                                        >
+                                                            <Archive size={14} />
+                                                            Archive
+                                                        </button>
+                                                    )}
                                                 </div>
                                             )}
                                         </div>
@@ -498,11 +540,17 @@ function OwnedTenantsTable({
 
             <ConfirmationModal
                 isOpen={confirmAction.open && Boolean(confirmAction.tenant)}
-                title={confirmAction.action === 'suspend' ? 'Suspend subscription?' : 'Resume subscription?'}
-                message={confirmAction.action === 'suspend'
+                title={confirmAction.action === 'archive' ? 'Archive this customer?' : confirmAction.action === 'suspend' ? 'Suspend subscription?' : 'Resume subscription?'}
+                message={confirmAction.action === 'archive'
+                    ? `Archive "${confirmAction.tenant?.business_name}"? New calls, made or received, will be blocked. Calls already running are not ended. Nothing is deleted, and their users can still sign in. The customer leaves this list; choose the Cancelled status to find them. You can undo this with Resume subscription. This does not cancel a Stripe or PayPal plan: cancel it first, or a later payment can make the account active again.`
+                    : confirmAction.action === 'suspend'
                     ? `Suspend the subscription for "${confirmAction.tenant?.business_name}"? New calls will be blocked. Formal holds are separate.`
                     : `Set the subscription for "${confirmAction.tenant?.business_name}" to active? Formal holds and existing plan and quota limits still apply.`}
-                confirmLabel={confirmAction.action === 'suspend' ? 'Suspend' : 'Resume'}
+                confirmLabel={confirmAction.action === 'archive' ? 'Archive' : confirmAction.action === 'suspend' ? 'Suspend' : 'Resume'}
+                {...(confirmAction.action === 'archive' ? {
+                    reason: archiveReason, onReasonChange: setArchiveReason, reasonLabel: 'Reason', reasonAnyNonBlank: true,
+                    reasonPlaceholder: 'Write a short reason', reasonHelp: 'We keep this reason in the staff records.',
+                } : {})}
                 onConfirm={() => void handleSuspendResume()} onCancel={closeConfirm}
                 loading={actionLoading} error={actionError}
             />
@@ -515,6 +563,14 @@ function OwnedTenantsTable({
                 onClose={() => setPlanTenant(null)}
                 onStale={() => { void onRefresh(); }}
                 onSaved={(receipt) => { acknowledgeSave(planTenant, receipt, `${receipt.detail}.`); setPlanTenant(null); }}
+            />}
+
+            {limitsTenant && <CallLimitsDialog
+                tenant={limitsTenant}
+                generation={generation}
+                returnFocusFallback={searchInputRef}
+                onClose={() => setLimitsTenant(null)}
+                onSaved={(message) => { setLimitsSaved(message); setLimitsTenant(null); }}
             />}
 
             {/* Quota Modal */}

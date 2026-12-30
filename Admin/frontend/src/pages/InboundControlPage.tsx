@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 
 import { Header } from '../components/Header';
+import { HeldMinutesCard } from '../components/HeldMinutesCard';
 import { Sidebar } from '../components/Sidebar';
 import { TenantFilter } from '../components/TenantFilter';
 import { useAuth } from '../lib/auth';
@@ -929,6 +930,8 @@ export function InboundControlPage() {
                             </>}
                         </div>
                     </div></section>}
+
+                    {isPlatformAdmin && <HeldMinutesCard />}
                 </div>
             </main>
         </div>

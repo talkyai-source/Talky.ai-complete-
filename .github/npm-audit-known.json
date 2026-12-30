@@ -1,0 +1,11 @@
+{
+  "Talk-Leee": {
+    "GHSA-42h4-gpjh-8xhf": "Storybook only (domutils through html-webpack-plugin). No fixed version on 29 December 2026. Reads only our own templates.",
+    "GHSA-f3vc-4w2g-4762": "Storybook only (domutils through html-webpack-plugin). No fixed version on 29 December 2026. Reads only our own templates.",
+    "GHSA-5pwf-qwq7-cwxj": "Storybook only (domutils through html-webpack-plugin). No fixed version on 29 December 2026. Reads only our own templates.",
+    "GHSA-pvqx-4ghw-x6gp": "Storybook only (domutils through html-webpack-plugin). No fixed version on 29 December 2026. Reads only our own templates.",
+    "GHSA-67qx-9g9r-35qr": "Storybook only (domutils through html-webpack-plugin). No fixed version on 29 December 2026. Reads only our own templates.",
+    "GHSA-wp8c-jm64-5g84": "Website unit tests only (parse5 through jsdom). Reads only our own test pages. Goes away with the next jsdom update."
+  },
+  "Admin/frontend": {}
+}

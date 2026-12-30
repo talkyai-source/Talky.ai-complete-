@@ -818,7 +818,7 @@ async def _apply_account_call_cap(voice_session) -> None:
         async with acquire_with_tenant(get_container().db_pool, str(tenant_id)) as conn:
             account_max = await conn.fetchval(
                 "SELECT max_call_duration_seconds FROM tenant_call_limits "
-                "WHERE tenant_id = $1::uuid",
+                "WHERE tenant_id = $1::uuid AND is_active ORDER BY effective_from DESC LIMIT 1",
                 str(tenant_id),
             )
     except Exception as exc:  # noqa: BLE001 — the platform cap stands

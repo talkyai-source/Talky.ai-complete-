@@ -70,9 +70,9 @@ test('row menu: it is a menu of menu items, named after its row, and its button 
     assert.equal(rowButton('first').getAttribute('aria-expanded'), 'true');
     assert.equal(menu().getAttribute('role'), 'menu');
     assert.equal(menu().getAttribute('aria-label'), 'Actions for Tenant first');
-    assert.deepEqual(items().map((item) => item.textContent.trim()), ['Suspend subscription', 'Edit Quota']);
+    assert.deepEqual(items().map((item) => item.textContent.trim()), ['Suspend subscription', 'Edit Quota', 'Call limits', 'Archive']);
     assert.equal(menu().querySelectorAll('button:not([role="menuitem"])').length, 0, 'every control in the menu is a menu item');
-    assert.deepEqual(items().map((item) => item.getAttribute('tabindex')), ['-1', '-1'], 'the items are reached with the arrow keys, not Tab');
+    assert.deepEqual(items().map((item) => item.getAttribute('tabindex')), ['-1', '-1', '-1', '-1'], 'the items are reached with the arrow keys, not Tab');
 });
 
 test('row menu: opening it moves focus to the first item', async () => {
@@ -86,20 +86,22 @@ test('row menu: the arrow keys, Home and End move between the items and do not s
     await drawTable([tenant('first')], { onFormalHolds() {} });
     await open('first');
     const all = items();
-    assert.deepEqual(all.map((item) => item.textContent.trim()), ['Formal holds', 'Suspend subscription', 'Edit Quota']);
+    assert.deepEqual(all.map((item) => item.textContent.trim()), ['Formal holds', 'Suspend subscription', 'Edit Quota', 'Call limits', 'Archive']);
     assert.equal(focusIsOn(all[0]), true);
     assert.equal(await key(all[0], 'ArrowDown'), false, 'ArrowDown is handled, so the page does not scroll');
     assert.equal(focusIsOn(all[1]), true, 'ArrowDown');
     await key(all[1], 'ArrowDown');
     assert.equal(focusIsOn(all[2]), true);
     await key(all[2], 'ArrowDown');
+    await key(all[3], 'ArrowDown');
+    await key(all[4], 'ArrowDown');
     assert.equal(focusIsOn(all[0]), true, 'ArrowDown on the last item goes round to the first');
     await key(all[0], 'ArrowUp');
-    assert.equal(focusIsOn(all[2]), true, 'ArrowUp on the first item goes round to the last');
-    await key(all[2], 'Home');
+    assert.equal(focusIsOn(all[4]), true, 'ArrowUp on the first item goes round to the last');
+    await key(all[4], 'Home');
     assert.equal(focusIsOn(all[0]), true, 'Home');
     await key(all[0], 'End');
-    assert.equal(focusIsOn(all[2]), true, 'End');
+    assert.equal(focusIsOn(all[4]), true, 'End');
     assert.equal(menu() !== null, true, 'the menu is still open');
 });
 

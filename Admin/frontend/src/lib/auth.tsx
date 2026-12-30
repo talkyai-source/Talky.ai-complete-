@@ -12,7 +12,11 @@ const LOGOUT_PENDING_KEY = 'talky.admin.logout.pending';
 // browser. A session restored without it is signed out: the backend does not
 // yet force platform admins through a second factor (BACKEND GAP G2).
 export const MFA_MARKER_KEY = 'talky.admin.mfa.v1';
-export const MFA_REQUIRED_MESSAGE = 'Two-factor authentication must be enabled on this account before the Admin console can be used. Turn it on in the customer app under Settings → Security (the /security page).';
+export const MFA_REQUIRED_MESSAGE = 'Staff accounts need two-step sign-in. Sign in again to set it up or to enter your code.';
+export const TWO_STEP_ON_MESSAGE = 'Two-step sign-in is on. Sign in again with your password and a code from your app.';
+
+/** What the authenticator app needs. The key is shown on this page only and is never stored. */
+export interface TwoStepStart { picture: string | null; key: string }
 const LOGOUT_UNCONFIRMED = 'Signed out of this Admin tab. Server sign-out could not be confirmed; your session may still be active elsewhere. Retrying signs out the account currently signed in in this browser.';
 
 interface AuthState {
@@ -21,6 +25,9 @@ interface AuthState {
     isAuthenticated: boolean;
     error: string | null;
     mfaChallenge: string | null;
+    /** Set during the first staff sign-in, while the second step is being turned on. */
+    twoStepSetup?: TwoStepStart | null;
+    notice?: string | null;
     // True while `error` is the server's refusal of the email or password
     // (401 from /auth/login). There is no session to re-check in that case.
     signInRefused?: boolean;
@@ -30,6 +37,7 @@ interface AuthContextType extends AuthState {
     login: (email: string, password: string, turnstileToken?: string) => Promise<boolean>;
     verifyMfa: (value: string, recovery: boolean) => Promise<boolean>;
     cancelMfa: () => void;
+    endTwoStepSetup: (result: 'on' | 'cancelled' | 'unknown') => Promise<void>;
     logout: () => Promise<void>;
     checkAuth: () => Promise<void>;
 }
@@ -52,6 +60,13 @@ function mfaCompletedFor(userId: string): boolean {
     } catch { return false; }
 }
 
+function twoStepStart(answer: { provisioning_uri?: unknown; qr_code?: unknown } | undefined): TwoStepStart | null {
+    let key = '';
+    try { key = new URL(String(answer?.provisioning_uri)).searchParams.get('secret') ?? ''; } catch { return null; }
+    const picture = typeof answer?.qr_code === 'string' && answer.qr_code.startsWith('data:image/png;base64,') ? answer.qr_code : null;
+    return key ? { picture, key } : null;
+}
+
 export function AuthProvider({ children }: { children: ReactNode }) {
     const [state, setState] = useState<AuthState>({ ...anonymous(), isLoading: true });
     const authOperation = useRef(0);
@@ -59,6 +74,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const needsIdentityCheck = useRef(false);
     const channel = useRef<BroadcastChannel | null>(null);
     const challengeRef = useRef<string | null>(null);
+    // The operation that opened the setup page. Every other sign-in event starts a new operation and so closes it.
+    const setupOperation = useRef(-1);
     const [logoutRecoveryRequired, setLogoutRecoveryRequired] = useState(() => Boolean(saved(LOGOUT_PENDING_KEY)));
     const logoutPending = useRef(logoutRecoveryRequired);
     const setLogoutPending = (pending: boolean) => {
@@ -83,7 +100,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     };
 
     const checkAuth = async () => {
-        if (attemptPending.current) return;
+        if (attemptPending.current || setupOperation.current === authOperation.current) return;
         try {
             const current = localStorage.getItem(TOKEN_KEY);
             if (current !== api.getToken()) api.setToken(current, false);
@@ -99,8 +116,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
             const res = await api.verifyToken();
             if (!owner.current()) return;
             if (res.data?.valid && res.data.user) {
-                if (mfaRequiredFor(res.data.user.role) && !mfaCompletedFor(res.data.user.id)) {
-                    // Restored without proof of a completed second factor: end
+                if (mfaRequiredFor(res.data.user.role) && (!mfaCompletedFor(res.data.user.id) || res.data.user.mfa_verified === false)) {
+                    // Restored without proof of a completed second factor, or the server
+                    // itself knows this session never had one: end
                     // the server session too, and require a fresh 2FA sign-in.
                     const ended = api.logout(owner.current);
                     owner.adoptToken(null); api.expectIdentity(null); save(MFA_MARKER_KEY, null);
@@ -164,14 +182,25 @@ export function AuthProvider({ children }: { children: ReactNode }) {
                 setState({ ...anonymous(), mfaChallenge: res.data.mfa_challenge_token }); return false;
             }
             if (mfaRequiredFor(res.data.role)) {
-                // A full session without a second factor is refused: end the
-                // server session it opened (Bearer, never persisted) and stay on /login.
+                // A full session without a second factor never opens the console. It only
+                // turns the second step on (Bearer in memory, never persisted), then ends.
+                // An old proof from this browser must not let a reload or another tab in.
+                save(MFA_MARKER_KEY, null);
                 api.setToken(res.data.access_token || null, false);
-                const refusal = beginOperation();
-                const ended = api.logout(refusal.current);
-                refusal.adoptToken(null); api.expectIdentity(null); save(MFA_MARKER_KEY, null);
-                try { await ended; } catch { /* The refusal stands regardless. */ }
-                if (refusal.current()) setState(anonymous(MFA_REQUIRED_MESSAGE));
+                api.expectIdentity({ userId: res.data.user_id, tenantId: res.data.tenant_id });
+                const setup = beginOperation();
+                const started = await api.startTwoStep();
+                if (!setup.current()) return false;
+                const start = twoStepStart(started.data);
+                if (!start) {
+                    // The server already insists on a second step that this account does not have.
+                    await endSetupSession(started.error?.code === 'PLATFORM_ADMIN_MFA_REQUIRED'
+                        ? 'This account has no second step yet, and the server already asks for one. An engineer must first let this account set it up.'
+                        : started.error?.message ?? MFA_REQUIRED_MESSAGE, null);
+                    return false;
+                }
+                setupOperation.current = authOperation.current;
+                setState({ ...anonymous(), twoStepSetup: start });
                 return false;
             }
             return await completeLogin(res.data, owner);
@@ -215,6 +244,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
             }
             return false;
         } finally { finishAttempt(); }
+    };
+    /** Ends the server session that was only good for the setup, whatever came of it. */
+    const endSetupSession = async (error: string | null, notice: string | null) => {
+        const refusal = beginOperation();
+        const ended = api.logout(refusal.current);
+        refusal.adoptToken(null); api.expectIdentity(null); save(MFA_MARKER_KEY, null);
+        try { await ended; } catch { /* The local end stands regardless. */ }
+        if (refusal.current()) setState({ ...anonymous(error), notice });
+    };
+    const endTwoStepSetup = async (result: 'on' | 'cancelled' | 'unknown') => {
+        if (setupOperation.current !== authOperation.current) return;
+        await endSetupSession(result === 'on' ? null : result === 'cancelled' ? MFA_REQUIRED_MESSAGE
+            : 'It could not be confirmed that two-step sign-in is on. Sign in again: if you are asked for a code, it is on. Then make new recovery codes on the website, page Security.',
+        result === 'on' ? TWO_STEP_ON_MESSAGE : null);
     };
     const cancelMfa = () => {
         if (attemptPending.current) return;
@@ -313,7 +356,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         // eslint-disable-next-line react-hooks/exhaustive-deps -- Initial subscriptions use API/ref ownership, never captured user authority.
     }, []);
 
-    return <AuthContext.Provider value={{ ...state, logoutRecoveryRequired, login, verifyMfa, cancelMfa, logout, checkAuth }}>{children}</AuthContext.Provider>;
+    return <AuthContext.Provider value={{ ...state, logoutRecoveryRequired, login, verifyMfa, cancelMfa, endTwoStepSetup, logout, checkAuth }}>{children}</AuthContext.Provider>;
 }
 
 // eslint-disable-next-line react-refresh/only-export-components -- Provider and consumer share the same context.

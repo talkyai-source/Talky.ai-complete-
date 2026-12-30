@@ -7269,26 +7269,10 @@
       "reason": "Existing unresolved debt; tenant-scoping review required."
     },
     {
-      "id": "6f0f8d3eb23258889d120335d7effc13dc2395154b2cc94fec19413df20f2548",
-      "file": "app/api/v1/endpoints/security_events.py",
-      "function": "update_security_event",
-      "line": 357,
-      "method": "fetchrow",
-      "tables": [
-        "security_events"
-      ],
-      "sql": "UPDATE security_events SET {Call(func=Attribute(value=Constant(value=', '), attr='join', ctx=Load()), args=[Name(id='assignments', ctx=Load())], keywords=[])} {branch} RETURNING *",
-      "scoped": false,
-      "unresolved": true,
-      "bypass": false,
-      "count": 1,
-      "reason": "Existing unresolved debt; tenant-scoping review required."
-    },
-    {
-      "id": "aef2ecc01ef2f16554ce21112e40815551db27ff4dd690c2a9c90a9ef0038c27",
+      "id": "0d1be7bdddba56a4aeef82b03098c99b4bb6bb0be408d20cdcaf01752fb64868",
       "file": "app/api/v1/endpoints/security_events.py",
       "function": "resolve_security_event",
-      "line": 404,
+      "line": 408,
       "method": "fetchrow",
       "tables": [
         "security_events"
@@ -7301,10 +7285,10 @@
       "reason": "Existing unresolved debt; tenant-scoping review required."
     },
     {
-      "id": "b45c9512ca10a03733c7e0ab81b530920ca0fe23ea3ee51109b462c98a0b0e97",
+      "id": "9ec9a1ffd273daab651a3c32dd7c4b14c91be2c6f204a1e802fe041b8a32601d",
       "file": "app/api/v1/endpoints/security_events.py",
       "function": "list_security_events",
-      "line": 215,
+      "line": 216,
       "method": "fetch",
       "tables": [
         "security_events"
@@ -7317,15 +7301,31 @@
       "reason": "Existing unresolved debt; tenant-scoping review required."
     },
     {
-      "id": "b6829f6751b836d42df92a7baddb7dc5306e5a9e09eafcddc8957a3e7fe9febe",
+      "id": "d5fccf669c2ff4cd562cb300dd194662547f1830121274151d707f894fb6ea81",
       "file": "app/api/v1/endpoints/security_events.py",
       "function": "get_overdue_alerts",
-      "line": 485,
+      "line": 489,
       "method": "fetch",
       "tables": [
         "security_events"
       ],
       "sql": "SELECT * FROM security_events WHERE status IN ('open', 'investigating', 'escalated') AND sla_deadline IS NOT NULL AND sla_deadline < $1 {branch} ORDER BY sla_deadline ASC",
+      "scoped": false,
+      "unresolved": true,
+      "bypass": false,
+      "count": 1,
+      "reason": "Existing unresolved debt; tenant-scoping review required."
+    },
+    {
+      "id": "f3737948dd571e30784f0ec1a95beb5cb3eeb98e0fb40227c9f3a6faa345ab55",
+      "file": "app/api/v1/endpoints/security_events.py",
+      "function": "update_security_event",
+      "line": 359,
+      "method": "fetchrow",
+      "tables": [
+        "security_events"
+      ],
+      "sql": "UPDATE security_events SET {Call(func=Attribute(value=Constant(value=', '), attr='join', ctx=Load()), args=[Name(id='assignments', ctx=Load())], keywords=[])} {branch} RETURNING *",
       "scoped": false,
       "unresolved": true,
       "bypass": false,
@@ -7582,23 +7582,6 @@
       "count": 1,
       "reason": "The internal scheduler removes a bounded batch of ended, unlinked support conversations older than the configured retention cutoff across tenants. This exception addresses tenant scope only; separate retention/hold policy is not asserted by the scanner. Exact reviewed operation: execute; app/domain/services/support/jobs.py:98.",
       "category": "system_retention"
-    },
-    {
-      "id": "0c0342e1c6b73f59d703209a37558e21ddaa41952223183dd8e715594bb2f297",
-      "file": "app/api/v1/endpoints/telephony_sip/_shared.py",
-      "function": "_claim_idempotency",
-      "line": 92,
-      "method": "fetchrow",
-      "tables": [
-        "tenant_telephony_idempotency"
-      ],
-      "sql": "{BinOp(left=Constant(value=\"\\n        INSERT INTO tenant_telephony_idempotency (\\n            tenant_id,\\n            operation,\\n            idempotency_key,\\n            request_hash,\\n            expires_at\\n        )\\n        VALUES ($1, $2, $3, $4, NOW() + ($5::int * INTERVAL '1 second'))\\n        ON CONFLICT (tenant_id, operation, idempotency_key) DO UPDATE\\n        SET request_hash = EXCLUDED.request_hash,\\n            response_body = NULL,\\n            status_code = NULL,\\n            resource_type = NULL,\\n            resource_id = NULL,\\n            created_at = NOW(),\\n            expires_at = EXCLUDED.expires_at\\n        WHERE tenant_telephony_idempotency.expires_at < NOW()\\n           OR tenant_telephony_idempotency.status_code = 429\\n           OR tenant_telephony_idempotency.status_code >= 500\\n           OR (\\n                tenant_telephony_idempotency.response_body IS NULL\\n                AND tenant_telephony_idempotency.created_at\\n                    < NOW() - INTERVAL '%d seconds'\\n           )\\n        RETURNING id\\n        \"), op=Mod(), right=Name(id='IDEMPOTENCY_STALE_CLAIM_SECONDS', ctx=Load()))}",
-      "scoped": false,
-      "unresolved": true,
-      "bypass": null,
-      "count": 1,
-      "reason": "Idempotency INSERT binds tenant_id=$1. Its ON CONFLICT key is (tenant_id,operation,idempotency_key), so reclaim/update remains in that same tenant; the following lookup is tenant-bound. The only percent substitution is the fixed stale-claim duration, not a tenant/table identifier. Exact reviewed operation: fetchrow; app/api/v1/endpoints/telephony_sip/_shared.py:92.",
-      "category": "reviewed_tenant_scoped"
     },
     {
       "id": "0c5becf87166373f8fedbe38345debf1d9781e770ec833d3ec37e19dd98f6c18",
@@ -9259,21 +9242,6 @@
       "count": 1,
       "reason": "This SQL-looking English text is a validation/status/error message supplied to the named exception/log/response constructor, not a database call. Exact reviewed operation: error; app/infrastructure/connectors/calendar/google_calendar.py:245.",
       "category": "not_database_sql"
-    },
-    {
-      "id": "404e12fc0b066997b8458b595493c6168dd1b7a7afe290de5c1667f9c8d9a4cb",
-      "file": "app/api/v1/endpoints/call_limits.py",
-      "function": "list_dnc_entries",
-      "line": 556,
-      "method": "fetch",
-      "tables": [],
-      "sql": "{branch} ORDER BY created_at DESC LIMIT ${Call(func=Name(id='len', ctx=Load()), args=[Name(id='params', ctx=Load())], keywords=[])}{Constant(value=1)}",
-      "scoped": false,
-      "unresolved": true,
-      "bypass": true,
-      "count": 1,
-      "reason": "Administrative DNC inventory intentionally includes customer and global suppressions; route requires platform_admin at line 485. Exact reviewed operation: fetch; app/api/v1/endpoints/call_limits.py:511.",
-      "category": "platform_admin"
     },
     {
       "id": "72335dcb0fbb18063105cfba4ac977e3eb62a40a98383765aebaddbb3f37cf29",
@@ -11139,21 +11107,6 @@
       "category": "platform_admin"
     },
     {
-      "id": "8c6f9b701d0c9a073041d268f5aea160b17f38b7921a44db7bff1b081216f72d",
-      "file": "app/domain/services/dsar_service.py",
-      "function": "DsarService._collect.read",
-      "line": 321,
-      "method": "fetch",
-      "tables": [],
-      "sql": "{Call(func=Attribute(value=Name(id='self', ctx=Load()), attr='_sql', ctx=Load()), args=[Name(id='table', ctx=Load())], keywords=[keyword(arg='identity', value=Name(id='identity', ctx=Load()))])}",
-      "scoped": false,
-      "unresolved": true,
-      "bypass": null,
-      "count": 1,
-      "category": "reviewed_tenant_scoped",
-      "reason": "The same-module _sql builder accepts only the fixed _TABLES registry and binds scope.tenant_id as $1. Every tenant-bearing table has an explicit r.tenant_id predicate; tenantless call_events/call_legs require owned calls; nullable legacy media additionally rejects conflicting non-NULL ownership. DNC/guard/reminder subqueries independently bind the parent tenant. Module AST pins this registry/builder with the executor. Exact reviewed operation: fetch; app/domain/services/dsar_service.py:298. Item6 registry review: call_workflows is a fixed call-only table and uses the unchanged explicit r.tenant_id=$1 ownership branch; only the module AST identity changes."
-    },
-    {
       "id": "cf119d1ccc48e2f07009a387f89ad8086784ba19ed69eb41be241d6a84b5ce94",
       "file": "app/api/v1/endpoints/admin/supplier_evidence.py",
       "function": "review_statement",
@@ -12763,38 +12716,6 @@
       "reason": "The same transaction has read this row FOR UPDATE and refused it when it belongs to another workspace than the one asked for. The statement names exactly that locked row or its new copy."
     },
     {
-      "id": "b500bf6d81ce0b8836882041005603f247dec76429d4839fc7aeb73c1365c9b7",
-      "file": "app/api/v1/endpoints/security_events.py",
-      "function": "get_open_alerts",
-      "line": 446,
-      "method": "fetch",
-      "tables": [
-        "security_events"
-      ],
-      "sql": "SELECT *, COUNT(*) FILTER (WHERE severity = 'CRITICAL') OVER () AS all_critical, COUNT(*) FILTER (WHERE severity = 'HIGH') OVER () AS all_high, COUNT(*) FILTER (WHERE sla_deadline < NOW()) OVER () AS all_overdue FROM security_events WHERE status IN ('open', 'investigating', 'escalated') AND severity IN ('CRITICAL', 'HIGH') {branch} ORDER BY severity = 'CRITICAL' DESC, created_at DESC LIMIT 50",
-      "scoped": false,
-      "unresolved": true,
-      "bypass": false,
-      "count": 1,
-      "reason": "resolve_tenant_scope decides the reader: platform staff see every workspace's alerts, everyone else gets the workspace condition added to this statement. The totals use the same rows."
-    },
-    {
-      "id": "bfbcc4b1b8dc9c2d67a378ec2b7d3ce62bdbe0e19e99a2b1e09dea860a4dd3c3",
-      "file": "app/api/v1/endpoints/security_events.py",
-      "function": "escalate_event",
-      "line": 522,
-      "method": "fetchrow",
-      "tables": [
-        "security_events"
-      ],
-      "sql": "UPDATE security_events SET status = 'escalated', resolution_notes = CASE WHEN resolution_notes IS NULL OR resolution_notes = '' THEN $1 ELSE resolution_notes || E'\n\nEscalation: ' || $1 END {branch} RETURNING *",
-      "scoped": false,
-      "unresolved": true,
-      "bypass": false,
-      "count": 1,
-      "reason": "resolve_tenant_scope refuses tenantless/non-owner ordinary callers and appends tenant_id=$3 to the UPDATE. Only PLATFORM_ADMIN may resolve a NULL scope and deliberately administer events across tenants. New fingerprint preserves the literal newline bytes in the escalation note; no scope was removed. Exact reviewed operation: fetchrow; app/api/v1/endpoints/security_events.py:518."
-    },
-    {
       "id": "cde919ba1101b83efce81f302c93ed9a0ba41ff72398277c2f4ab83ce606dc81",
       "file": "app/api/v1/endpoints/admin/staff_controls.py",
       "function": "_switch_line",
@@ -12857,6 +12778,130 @@
       "bypass": true,
       "count": 1,
       "reason": "Emergency requests are made by platform staff and belong to no workspace. The route needs the emergency administrator permission."
+    },
+    {
+      "id": "d1d8d9e0b89e9639a6a77ad811bab848500a15152cd39cee71ddefa532b0a4b4",
+      "file": "app/api/v1/endpoints/admin/staff_upkeep.py",
+      "function": "close_many_security_events",
+      "line": 99,
+      "method": "fetchval",
+      "tables": [
+        "security_events"
+      ],
+      "sql": "SELECT count(*) FROM security_events WHERE status IN ('open', 'investigating', 'escalated') AND created_at < $1 AND ($2::text IS NULL OR event_type = $2) AND ($3::text IS NULL OR severity = $3)",
+      "scoped": false,
+      "unresolved": false,
+      "bypass": true,
+      "count": 1,
+      "reason": "Platform staff close old security events of every workspace on purpose, by time, type and severity. The staff role is checked again in the same transaction and one audit record names the choice and the count."
+    },
+    {
+      "id": "dbb4a417fa8feafdd37d328d94ae9d1c3fb23e0bf598b2263e4a3c8e3258b3c7",
+      "file": "app/api/v1/endpoints/admin/staff_upkeep.py",
+      "function": "list_billing_holds",
+      "line": 117,
+      "method": "fetch",
+      "tables": [
+        "calls"
+      ],
+      "sql": "SELECT c.id AS call_id, c.tenant_id, t.business_name AS tenant_name, c.created_at, c.duration_seconds, c.billing_hold_reason AS hold_reason FROM calls c JOIN tenants t ON t.id = c.tenant_id WHERE c.billing_status = 'held' ORDER BY c.created_at LIMIT $1",
+      "scoped": false,
+      "unresolved": false,
+      "bypass": true,
+      "count": 1,
+      "reason": "The staff list of calls whose minutes wait for a decision covers every workspace on purpose. It returns the workspace, time, length and cause, and never the phone number."
+    },
+    {
+      "id": "2687032cd406207f9a6efe1dacdeda3a291261c9e4f7418acdec3b9771bcd7df",
+      "file": "app/api/v1/endpoints/call_limits.py",
+      "function": "list_dnc_entries",
+      "line": 553,
+      "method": "fetch",
+      "tables": [],
+      "sql": "{branch} ORDER BY created_at DESC LIMIT ${Call(func=Name(id='len', ctx=Load()), args=[Name(id='params', ctx=Load())], keywords=[])}{Constant(value=1)}",
+      "scoped": false,
+      "unresolved": true,
+      "bypass": true,
+      "count": 1,
+      "reason": "Administrative DNC inventory intentionally includes customer and global suppressions; route requires platform_admin at line 485. Exact reviewed operation: fetch; app/api/v1/endpoints/call_limits.py:511."
+    },
+    {
+      "id": "3e930d9d98f9ce223ec997ae8d9a9692b566c019ba983b44d1871410fdc3de10",
+      "file": "app/domain/services/dsar_service.py",
+      "function": "DsarService._collect.read",
+      "line": 319,
+      "method": "fetch",
+      "tables": [],
+      "sql": "{Call(func=Attribute(value=Name(id='self', ctx=Load()), attr='_sql', ctx=Load()), args=[Name(id='table', ctx=Load())], keywords=[keyword(arg='identity', value=Name(id='identity', ctx=Load()))])}",
+      "scoped": false,
+      "unresolved": true,
+      "bypass": null,
+      "count": 1,
+      "reason": "The same-module _sql builder accepts only the fixed _TABLES registry and binds scope.tenant_id as $1. Every tenant-bearing table has an explicit r.tenant_id predicate; tenantless call_events/call_legs require owned calls; nullable legacy media additionally rejects conflicting non-NULL ownership. DNC/guard/reminder subqueries independently bind the parent tenant. Module AST pins this registry/builder with the executor. Exact reviewed operation: fetch; app/domain/services/dsar_service.py:298. Item6 registry review: call_workflows is a fixed call-only table and uses the unchanged explicit r.tenant_id=$1 ownership branch; only the module AST identity changes."
+    },
+    {
+      "id": "484a408acfad799e4a13747688b0173dc348e3e6eec6cbb07e6c4c7e8c274682",
+      "file": "app/api/v1/endpoints/telephony_sip/_shared.py",
+      "function": "_claim_idempotency",
+      "line": 93,
+      "method": "fetchrow",
+      "tables": [
+        "tenant_telephony_idempotency"
+      ],
+      "sql": "{BinOp(left=Constant(value=\"\\n        INSERT INTO tenant_telephony_idempotency (\\n            tenant_id,\\n            operation,\\n            idempotency_key,\\n            request_hash,\\n            expires_at\\n        )\\n        VALUES ($1, $2, $3, $4, NOW() + ($5::int * INTERVAL '1 second'))\\n        ON CONFLICT (tenant_id, operation, idempotency_key) DO UPDATE\\n        SET request_hash = EXCLUDED.request_hash,\\n            response_body = NULL,\\n            status_code = NULL,\\n            resource_type = NULL,\\n            resource_id = NULL,\\n            created_at = NOW(),\\n            expires_at = EXCLUDED.expires_at\\n        WHERE tenant_telephony_idempotency.expires_at < NOW()\\n           OR tenant_telephony_idempotency.status_code = 429\\n           OR tenant_telephony_idempotency.status_code >= 500\\n           OR (\\n                tenant_telephony_idempotency.response_body IS NULL\\n                AND tenant_telephony_idempotency.created_at\\n                    < NOW() - INTERVAL '%d seconds'\\n           )\\n        RETURNING id\\n        \"), op=Mod(), right=Name(id='IDEMPOTENCY_STALE_CLAIM_SECONDS', ctx=Load()))}",
+      "scoped": false,
+      "unresolved": true,
+      "bypass": null,
+      "count": 1,
+      "reason": "Idempotency INSERT binds tenant_id=$1. Its ON CONFLICT key is (tenant_id,operation,idempotency_key), so reclaim/update remains in that same tenant; the following lookup is tenant-bound. The only percent substitution is the fixed stale-claim duration, not a tenant/table identifier. Exact reviewed operation: fetchrow; app/api/v1/endpoints/telephony_sip/_shared.py:92."
+    },
+    {
+      "id": "a078017cdeb69368607aa5338349288a6fa43e8cb3480226ad2d0aabde35ab4d",
+      "file": "app/api/v1/endpoints/security_events.py",
+      "function": "get_open_alerts",
+      "line": 450,
+      "method": "fetch",
+      "tables": [
+        "security_events"
+      ],
+      "sql": "SELECT *, COUNT(*) FILTER (WHERE severity = 'CRITICAL') OVER () AS all_critical, COUNT(*) FILTER (WHERE severity = 'HIGH') OVER () AS all_high, COUNT(*) FILTER (WHERE sla_deadline < NOW()) OVER () AS all_overdue FROM security_events WHERE status IN ('open', 'investigating', 'escalated') AND severity IN ('CRITICAL', 'HIGH') {branch} ORDER BY severity = 'CRITICAL' DESC, created_at DESC LIMIT 50",
+      "scoped": false,
+      "unresolved": true,
+      "bypass": false,
+      "count": 1,
+      "reason": "resolve_tenant_scope decides the reader: platform staff see every workspace's alerts, everyone else gets the workspace condition added to this statement. The totals use the same rows."
+    },
+    {
+      "id": "de241e12d713771dea6f9ca328e3d225a05fedc68dba1ec9d3604144ea1bdcf4",
+      "file": "app/api/v1/endpoints/admin/staff_upkeep.py",
+      "function": "close_many_security_events",
+      "line": 94,
+      "method": "execute",
+      "tables": [
+        "security_events"
+      ],
+      "sql": "UPDATE security_events SET status = 'resolved', resolved_at = NOW(), resolved_by = $4, resolution_notes = $5 WHERE event_id IN (SELECT event_id FROM security_events WHERE status IN ('open', 'investigating', 'escalated') AND created_at < $1 AND ($2::text IS NULL OR event_type = $2) AND ($3::text IS NULL OR severity = $3) ORDER BY created_at LIMIT {Constant(value=5000)} FOR UPDATE SKIP LOCKED)",
+      "scoped": false,
+      "unresolved": true,
+      "bypass": true,
+      "count": 1,
+      "reason": "Platform staff close old security events of every workspace on purpose, by time, type and severity. The staff role is checked again in the same transaction and one audit record names the choice and the count."
+    },
+    {
+      "id": "fd00380ad1a94f4660e8b114b521b407467e285885c8d99b1785ec4235972da1",
+      "file": "app/api/v1/endpoints/security_events.py",
+      "function": "escalate_event",
+      "line": 526,
+      "method": "fetchrow",
+      "tables": [
+        "security_events"
+      ],
+      "sql": "UPDATE security_events SET status = 'escalated', resolution_notes = CASE WHEN resolution_notes IS NULL OR resolution_notes = '' THEN $1 ELSE resolution_notes || E'\n\nEscalation: ' || $1 END {branch} RETURNING *",
+      "scoped": false,
+      "unresolved": true,
+      "bypass": false,
+      "count": 1,
+      "reason": "resolve_tenant_scope refuses tenantless/non-owner ordinary callers and appends tenant_id=$3 to the UPDATE. Only PLATFORM_ADMIN may resolve a NULL scope and deliberately administer events across tenants. New fingerprint preserves the literal newline bytes in the escalation note; no scope was removed. Exact reviewed operation: fetchrow; app/api/v1/endpoints/security_events.py:518."
     }
   ]
 }

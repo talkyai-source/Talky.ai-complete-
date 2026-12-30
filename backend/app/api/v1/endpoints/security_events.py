@@ -8,6 +8,7 @@ from datetime import datetime, timedelta, timezone
 from typing import Annotated, Literal, Optional
 from uuid import UUID
 
+import asyncpg
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
 
@@ -70,7 +71,7 @@ class SecurityEventCreate(BaseModel):
 
 class SecurityEventUpdate(BaseModel):
     """Update security event request"""
-    status: Optional[str] = Field(None, enum=["open", "investigating", "resolved", "false_positive", "escalated"])
+    status: Optional[Literal["open", "investigating", "resolved", "false_positive", "escalated"]] = None
     assigned_to: Optional[UUID] = None
     resolution_notes: Optional[str] = None
 
@@ -353,16 +354,19 @@ async def update_security_event(
     if scoped_tenant_id:
         params.append(scoped_tenant_id)
         tenant_clause += f" AND tenant_id = ${idx + 1}"
-    async with acquire_with_tenant(db_pool, scoped_tenant_id) as conn:
-        row = await conn.fetchrow(
-            f"""
+    try:
+        async with acquire_with_tenant(db_pool, scoped_tenant_id) as conn:
+            row = await conn.fetchrow(
+                f"""
             UPDATE security_events
                SET {', '.join(assignments)}
              {tenant_clause}
              RETURNING *
             """,
-            *params,
-        )
+                *params,
+            )
+    except asyncpg.ForeignKeyViolationError as exc:
+        raise HTTPException(status_code=400, detail="The person to assign does not exist.") from exc
     if not row:
         raise HTTPException(status_code=404, detail="Event not found")
 

@@ -18,6 +18,8 @@ from app.domain.services.audit_logger import AuditEvent, AuditLogger
 from ._audit import snapshot
 
 from ._shared import (
+    _AbandonClaim,
+    _abandons_claim,
     _claim_idempotency,
     _enforce_ws_i_quota,
     _problem,
@@ -140,6 +142,7 @@ async def list_codec_policies(
 
 
 @router.post("/codec-policies", response_model=CodecPolicyResponse, status_code=201)
+@_abandons_claim
 async def create_codec_policy(
     payload: CodecPolicyCreateRequest,
     request: Request,
@@ -275,13 +278,13 @@ async def create_codec_policy(
                     current_user.id,
                 )
             except asyncpg.UniqueViolationError:
-                return _problem(
+                raise _AbandonClaim(_problem(
                     request=request,
                     status_code=409,
                     title="Duplicate Codec Policy",
                     detail="A codec policy with this name already exists for the tenant.",
                     type_suffix="duplicate-codec-policy",
-                )
+                ))
 
             response_model = _codec_row_to_response(row)
             response_payload = response_model.model_dump(mode="json")
@@ -305,6 +308,7 @@ async def create_codec_policy(
 
 
 @router.patch("/codec-policies/{policy_id}", response_model=CodecPolicyResponse)
+@_abandons_claim
 async def update_codec_policy(
     policy_id: UUID,
     payload: CodecPolicyUpdateRequest,
@@ -401,13 +405,13 @@ async def update_codec_policy(
 
             existing = await _get_tenant_codec_policy(conn, current_user.tenant_id, policy_id)
             if not existing:
-                return _problem(
+                raise _AbandonClaim(_problem(
                     request=request,
                     status_code=404,
                     title="Codec Policy Not Found",
                     detail="Requested codec policy does not exist for tenant.",
                     type_suffix="codec-policy-not-found",
-                )
+                ))
 
             policy_name = patch_payload.get("policy_name", existing["policy_name"])
             allowed_codecs = patch_payload.get("allowed_codecs", existing["allowed_codecs"])
@@ -422,29 +426,29 @@ async def update_codec_policy(
             preferred_codec = _normalize_codec(preferred_codec)
 
             if preferred_codec not in allowed_codecs:
-                return _problem(
+                raise _AbandonClaim(_problem(
                     request=request,
                     status_code=400,
                     title="Invalid Codec Policy",
                     detail="preferred_codec must be present in allowed_codecs.",
                     type_suffix="invalid-codec-policy",
-                )
+                ))
             if sample_rate_hz not in {8000, 16000, 24000, 48000}:
-                return _problem(
+                raise _AbandonClaim(_problem(
                     request=request,
                     status_code=400,
                     title="Invalid Codec Policy",
                     detail="sample_rate_hz must be one of 8000,16000,24000,48000.",
                     type_suffix="invalid-codec-policy",
-                )
+                ))
             if ptime_ms not in {10, 20, 30, 40, 60}:
-                return _problem(
+                raise _AbandonClaim(_problem(
                     request=request,
                     status_code=400,
                     title="Invalid Codec Policy",
                     detail="ptime_ms must be one of 10,20,30,40,60.",
                     type_suffix="invalid-codec-policy",
-                )
+                ))
 
             try:
                 row = await conn.fetchrow(
@@ -491,13 +495,13 @@ async def update_codec_policy(
                     current_user.id,
                 )
             except asyncpg.UniqueViolationError:
-                return _problem(
+                raise _AbandonClaim(_problem(
                     request=request,
                     status_code=409,
                     title="Duplicate Codec Policy",
                     detail="A codec policy with this name already exists for the tenant.",
                     type_suffix="duplicate-codec-policy",
-                )
+                ))
 
             response_model = _codec_row_to_response(row)
             response_payload = response_model.model_dump(mode="json")
@@ -520,6 +524,7 @@ async def update_codec_policy(
             return response_model
 
 
+@_abandons_claim
 async def _set_codec_policy_active_state(
     *,
     policy_id: UUID,
@@ -637,13 +642,13 @@ async def _set_codec_policy_active_state(
                 current_user.id,
             )
             if not row:
-                return _problem(
+                raise _AbandonClaim(_problem(
                     request=request,
                     status_code=404,
                     title="Codec Policy Not Found",
                     detail="Requested codec policy does not exist for tenant.",
                     type_suffix="codec-policy-not-found",
-                )
+                ))
 
             response_model = _codec_row_to_response(row)
             response_payload = response_model.model_dump(mode="json")

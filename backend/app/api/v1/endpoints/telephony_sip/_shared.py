@@ -13,6 +13,7 @@ to keep this file narrow.
 """
 from __future__ import annotations
 
+import functools
 import hashlib
 import json
 from typing import Any, Dict, Optional
@@ -258,3 +259,28 @@ async def _enforce_ws_i_quota(
     )
     response.headers["Retry-After"] = str(retry_after)
     return response
+
+
+class _AbandonClaim(Exception):
+    """Raised inside the idempotency-claim transaction to roll the claim back.
+
+    An early error return commits the transaction, which would persist a claim
+    with no stored result and block every retry with that Idempotency-Key
+    (409 'in progress' / 'different payload'). Raising rolls the claim back so
+    the client can retry; ``_abandons_claim`` turns it into the response.
+    """
+
+    def __init__(self, response: JSONResponse) -> None:
+        super().__init__("idempotency claim abandoned")
+        self.response = response
+
+
+def _abandons_claim(fn):
+    @functools.wraps(fn)
+    async def wrapper(*args, **kwargs):
+        try:
+            return await fn(*args, **kwargs)
+        except _AbandonClaim as abandoned:
+            return abandoned.response
+
+    return wrapper

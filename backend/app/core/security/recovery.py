@@ -71,6 +71,23 @@ def _normalise(raw_code: str) -> str:
     return raw_code.replace(" ", "").replace("-", "").strip()
 
 
+def _accepted_hashes(raw_code: str) -> list[str]:
+    """The stored hashes that a typed code may match; empty when nothing was typed.
+
+    A random code can hold a hyphen of its own (about one in five does). Codes
+    are now stored without any hyphen. Older rows hold the code with its own
+    hyphens, so what was typed is also tried without only the display hyphen.
+    """
+    if not _normalise(raw_code):
+        return []
+    typed = raw_code.replace(" ", "").strip()
+    middle = (len(typed) - 1) // 2
+    forms = [_normalise(typed), typed]
+    if typed[middle] == "-":
+        forms.append(typed[:middle] + typed[middle + 1:])
+    return [_sha256(form) for form in dict.fromkeys(forms)]
+
+
 def _parse_command_tag_count(tag: str) -> int:
     """Extract the integer row count from an asyncpg command tag string."""
     try:
@@ -172,7 +189,7 @@ async def store_recovery_codes(
     now = datetime.now(timezone.utc)
 
     rows = [
-        (user_id, _sha256(code), False, None, effective_batch_id, now)
+        (user_id, _sha256(_normalise(code)), False, None, effective_batch_id, now)
         for code in raw_codes
     ]
 
@@ -264,21 +281,20 @@ async def verify_recovery_code_returning_id(
     """
     if not raw_code:
         return None
-    normalised = _normalise(raw_code)
-    if not normalised:
+    hashes = _accepted_hashes(raw_code)
+    if not hashes:
         return None
-    code_hash = _sha256(normalised)
     try:
         row = await conn.fetchrow(
             """
             SELECT id
             FROM   recovery_codes
             WHERE  user_id   = $1
-              AND  code_hash = $2
+              AND  code_hash = ANY($2::text[])
               AND  used      = FALSE
             """,
             user_id,
-            code_hash,
+            hashes,
         )
         return str(row["id"]) if row else None
     except Exception as exc:
@@ -360,11 +376,10 @@ async def verify_and_consume_recovery_code(
     if not raw_code:
         return False
 
-    normalised = _normalise(raw_code)
-    if not normalised:
+    hashes = _accepted_hashes(raw_code)
+    if not hashes:
         return False
 
-    code_hash = _sha256(normalised)
     now = datetime.now(timezone.utc)
 
     try:
@@ -374,11 +389,11 @@ async def verify_and_consume_recovery_code(
             SELECT id
             FROM   recovery_codes
             WHERE  user_id   = $1
-              AND  code_hash = $2
+              AND  code_hash = ANY($2::text[])
               AND  used      = FALSE
             """,
             user_id,
-            code_hash,
+            hashes,
         )
 
         if not row:

@@ -28,6 +28,18 @@ async def _licenses_in_use(pool) -> bool:
         return False
 
 
+async def _buyers_expected(pool) -> bool:
+    """An offer or a license exists. A failed read answers True, so missing settings still alert."""
+    if pool is None:
+        return True
+    try:
+        async with asyncio.timeout(3), acquire_with_tenant(pool, None, timeout=1) as conn:
+            return bool(await conn.fetchval(
+                "SELECT EXISTS (SELECT FROM public.appsumo_tiers) OR EXISTS (SELECT FROM public.appsumo_licenses)"))
+    except Exception:
+        return True
+
+
 async def check_appsumo_deliveries(redis, pool=None) -> dict:
     """Absent while AppSumo is not connected, unless licenses still depend on its refund messages."""
     if not _on("APPSUMO_ENABLED"):
@@ -35,6 +47,7 @@ async def check_appsumo_deliveries(redis, pool=None) -> dict:
             return {}
         return {"appsumo_events": {"status": "alert", "failed": 0, "signature_refused": False,
                                    "settings_missing": False, "switched_off": True}}
+    # Before the first offer nobody can buy, so missing settings alone are unfinished setup and not a fault.
     missing = _settings_missing()
     try:
         failed, refused = await read_failures(redis)
@@ -43,5 +56,8 @@ async def check_appsumo_deliveries(redis, pool=None) -> dict:
             return {"appsumo_events": {"status": "unavailable", "reason": "observation_unavailable"}}
         failed, refused = 0, 0
     signature = refused >= REFUSED_ALERT_COUNT
+    if missing and not failed and not signature and not await _buyers_expected(pool):
+        return {"appsumo_events": {"status": "ok", "failed": 0, "signature_refused": False,
+                                   "settings_missing": True, "not_set_up_yet": True}}
     return {"appsumo_events": {"status": "alert" if failed or signature or missing else "ok",
                                "failed": failed, "signature_refused": signature, "settings_missing": missing}}

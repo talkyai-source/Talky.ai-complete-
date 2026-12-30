@@ -1,5 +1,6 @@
 """Wiring guards, not workflow executions or GitHub protection evidence."""
 import json
+import subprocess
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -19,6 +20,33 @@ def test_nightly_scans_are_scheduled_bounded_and_read_only():
     assert "Talk-Leee" in text and "Admin/frontend" in text
     assert "pull_request_target" not in text and "continue-on-error: true" not in text
     assert "deploy_to_server" not in text and "secrets.TALKY" not in text
+
+
+def test_the_nightly_package_check_has_no_list_for_what_ships_and_fails_on_anything_new():
+    text = _text(".github/workflows/qa-nightly.yml")
+    shipped, tools = text.split("Audit what ships to customers", 1)[1].split("Audit development tools", 1)
+    assert "run: npm audit --omit=dev --audit-level=high" in shipped and "known" not in shipped
+    assert "npm-audit-tools.mjs" in tools
+
+    def verdict(report, folder="Talk-Leee"):
+        done = subprocess.run(
+            ["node", str(ROOT / ".github/scripts/npm-audit-tools.mjs"), str(ROOT / ".github/npm-audit-known.json"), folder],
+            input=report, capture_output=True, text=True, encoding="utf-8")
+        return done.returncode, done.stdout + done.stderr
+
+    def advisory(number, severity):
+        return json.dumps({"vulnerabilities": {"example": {"via": ["other", {
+            "url": "https://github.com/advisories/" + number, "severity": severity, "name": "example", "title": "Example"}]}}})
+
+    known = list(json.loads(_text(".github/npm-audit-known.json"))["Talk-Leee"])
+    assert verdict(advisory(known[0], "high"))[0] == 0
+    assert verdict(advisory(known[0], "high"), "Admin/frontend")[0] == 1, "a known case of one folder is new in the other"
+    assert verdict(advisory(known[0], "high"), "elsewhere")[0] == 1
+    assert verdict(advisory("GHSA-aaaa-bbbb-cccc", "moderate"))[0] == 0
+    code, said = verdict(advisory("GHSA-aaaa-bbbb-cccc", "high"))
+    assert code == 1 and "New: GHSA-aaaa-bbbb-cccc" in said
+    for nothing in ("", "{}", "npm error network"):
+        assert verdict(nothing)[0] == 1, "an audit without an answer is never a pass"
 
 
 def test_browser_job_can_fail_and_uses_only_local_smoke_and_visual_contracts():

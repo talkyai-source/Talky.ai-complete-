@@ -182,10 +182,9 @@ class TestVerifyAndConsumeRecoveryCode:
         """Spaces and hyphens in user input should be stripped."""
         mock_conn.fetchrow.return_value = None
         await verify_and_consume_recovery_code(mock_conn, "user-123", "abc - def")
-        # The hash should be for "abcdef" not "abc - def"
+        # "abcdef" is looked up, and the code with a hyphen of its own (stored that way before); never the spaces.
         call_args = mock_conn.fetchrow.call_args[0]
-        expected_hash = _sha256("abcdef")
-        assert call_args[2] == expected_hash
+        assert call_args[2] == [_sha256("abcdef"), _sha256("abc-def")]
 
 
 class TestInvalidateAllCodes:

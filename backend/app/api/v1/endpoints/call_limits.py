@@ -188,17 +188,16 @@ async def get_tenant_call_limits(
             tenant_id,
         )
 
+        plan_calls = None if row else await conn.fetchval(
+            "SELECT p.concurrent_calls FROM tenants t JOIN plans p ON p.id = t.plan_id WHERE t.id = $1", tenant_id)
+
     if not row:
-        # Return defaults
-        return {
-            "tenant_id": str(tenant_id),
-            "calls_per_minute": 60,
-            "calls_per_hour": 1000,
-            "calls_per_day": 10000,
-            "max_concurrent_calls": 10,
-            "max_queue_size": 50,
-            "is_default": True,
-        }
+        # What the call guard applies without a saved row: its defaults, with the
+        # simultaneous calls of the customer's plan (CallGuard._plan_concurrent_calls).
+        standard = TenantCallLimitsSchema()
+        if type(plan_calls) is int and 1 <= plan_calls <= 1000:
+            standard.max_concurrent_calls = plan_calls
+        return {"tenant_id": str(tenant_id), **standard.model_dump(mode="json"), "is_default": True}
 
     return dict(row)
 
@@ -299,12 +298,7 @@ async def update_tenant_call_limits(
             tenant_id=str(tenant_id),
             action="call_limits_updated",
             description=f"Call limits updated for tenant {tenant_id}",
-            metadata={
-                "calls_per_minute": limits.calls_per_minute,
-                "calls_per_hour": limits.calls_per_hour,
-                "calls_per_day": limits.calls_per_day,
-                "max_concurrent_calls": limits.max_concurrent_calls,
-            },
+            metadata=limits.model_dump(mode="json"),
         )
 
     return dict(row)
@@ -486,7 +480,10 @@ async def add_dnc_entry(
     # Parse expires_at
     expires = None
     if entry.expires_at:
-        expires = datetime.fromisoformat(entry.expires_at.replace("Z", "+00:00"))
+        try:
+            expires = datetime.fromisoformat(entry.expires_at.replace("Z", "+00:00"))
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail="The end date is not a valid date.") from exc
 
     # The one DNC writer (a NULL tenant_id is the platform-wide list). This
     # endpoint used to upsert on (tenant_id, normalized_number); migration 0061

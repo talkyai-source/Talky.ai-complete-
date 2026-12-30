@@ -78,6 +78,10 @@ export const resolveSecurityEvent = (id: string, notes: string) =>
 export const escalateSecurityEvent = (id: string, reason: string) =>
     write<unknown>('POST', `/admin/security-events/events/${seg(id)}/escalate${query({ reason })}`);
 
+export interface CloseEventsFilter { reason: string; before: string; event_type?: string; severity?: string }
+export const closeSecurityEvents = (body: CloseEventsFilter) =>
+    write<{ closed: number; remaining: number }>('POST', '/admin/security-events/events/close-many', body);
+
 // ---- Emergency access: /admin/emergency --------------------------------------
 
 export interface EmergencySummary {
