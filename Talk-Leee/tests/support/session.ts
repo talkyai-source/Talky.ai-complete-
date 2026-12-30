@@ -398,6 +398,8 @@ export async function mockDashboardApi(page: Page, options: { nowMs?: number } =
         { path: "/campaigns", body: { campaigns: [] } },
         // PhoneLineNotice (phone-line-notice.tsx), shown with "No campaigns yet": this account does not need a line.
         { path: "/telephony/sip/trunks/outbound-route", body: { ready: true, reason_code: "sip_not_required", reason: null } },
+        // FirstCallSetup (first-call-setup.tsx), shown with "No campaigns yet", reads the plan: no subscription, so all six steps show.
+        { path: "/billing/subscription", body: { status: "inactive", plan_id: null, plan_name: null, minutes_allocated: 0, minutes_used: 0, minutes_remaining: 0, minutes_state: "known" } },
         { path: "/analytics/calls/by-campaign", body: { timezone: "UTC", campaigns: [], direction: "outbound", include_tests: false } },
         { path: "/analytics/calls", body: (url) => callAnalytics(url, nowMs) },
         // DialerInsights (src/components/dashboard/dialer-insights.tsx:39): both answers are read after Promise.all.
