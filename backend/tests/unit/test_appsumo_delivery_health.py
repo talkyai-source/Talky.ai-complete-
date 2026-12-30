@@ -1,6 +1,7 @@
 """A refund AppSumo could not deliver must reach a person, not only the log."""
 import json
 import secrets
+from contextlib import asynccontextmanager
 from types import SimpleNamespace
 from uuid import uuid4
 
@@ -131,6 +132,30 @@ async def test_a_connection_without_its_settings_is_reported(store, monkeypatch,
         assert detail == "appsumo_events:alert:0+settings" and _valid_detail(detail)
         sentence = _sentences(detail)[0]
         assert "product number or signing key is missing" in sentence and "not applied" not in sentence
+
+
+@pytest.mark.parametrize("answer,status", [(False, "ok"), (True, "alert"), (None, "alert")])
+async def test_missing_settings_are_no_fault_before_the_first_offer(store, monkeypatch, answer, status):
+    """Nobody can buy yet then. A database that cannot be read still alerts."""
+    _connect(monkeypatch, APPSUMO_PRIVATE_KEY="")
+    asked = []
+
+    @asynccontextmanager
+    async def lease(pool, tenant, **options):
+        if answer is None:
+            raise RuntimeError("unreachable")
+
+        async def fetchval(query):
+            asked.append(query)
+            return answer
+        yield SimpleNamespace(fetchval=fetchval)
+
+    monkeypatch.setattr("scripts.healthwatch_appsumo.acquire_with_tenant", lease)
+    result = (await check_appsumo_deliveries(store, object()))["appsumo_events"]
+    assert result["status"] == status and result["settings_missing"] is True
+    assert result.get("not_set_up_yet", False) is (answer is False)
+    if answer is not None:
+        assert "appsumo_tiers" in asked[0] and "appsumo_licenses" in asked[0]
 
 
 async def test_an_unreadable_database_raises_no_appsumo_alert_while_it_is_off(monkeypatch):
