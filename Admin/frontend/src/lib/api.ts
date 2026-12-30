@@ -2121,6 +2121,15 @@ class ApiClient {
         return this.credentialRequest<LoginResponse>('/auth/mfa/verify', { challenge_token: challengeToken, ...factor }, ownsOperation);
     }
 
+    /** Staff without a second step get a new key for their authenticator app. */
+    async startTwoStep() {
+        return this.request<{ provisioning_uri: string; qr_code: string }>('/auth/mfa/setup', { method: 'POST' });
+    }
+
+    async confirmTwoStep(code: string) {
+        return this.request<{ enabled: boolean; recovery_codes: string[] }>('/auth/mfa/confirm', { method: 'POST', body: { code } });
+    }
+
     // The backend has no /auth/verify — the current user is read from /auth/me.
     // We normalise it into the { valid, user } shape the AuthProvider expects.
     async verifyToken(): Promise<ApiResponse<{ valid: boolean; user: AdminUser }>> {

@@ -370,3 +370,47 @@ async def test_admin_mfa_cookie_hold_evidence_restore_and_old_credentials(journe
         db.report["rls_probe_table"] = "user_profiles (ENABLE+FORCE); tenants directory not claimed"
         db.report["error_cors_request_id_security_headers"] = True
         db.report["journey_complete"] = True
+
+
+async def test_staff_without_a_second_step_turn_it_on_themselves_and_then_need_it(journey_db):
+    """The live starting point: no workspace, no second step. What the Admin sign-in page does, over HTTP."""
+    db, staff = journey_db, journey_db.users[0]
+    role = await db.owner.fetchval("SELECT rolname FROM pg_roles WHERE rolname LIKE 'admin_http_%' ORDER BY oid DESC LIMIT 1")
+    await db.owner.execute(f'GRANT SELECT,INSERT,UPDATE,DELETE ON recovery_codes TO "{role}"')
+    await db.owner.execute("DELETE FROM user_mfa WHERE user_id=$1", staff)
+    await db.owner.execute("DELETE FROM tenant_users WHERE user_id=$1", staff)
+    await db.owner.execute("UPDATE user_profiles SET tenant_id=NULL, mfa_enabled=FALSE WHERE id=$1", staff)
+    sign_in = {"email": f"{staff}@example.com", "password": db.password}
+    transport = httpx.ASGITransport(app=db.app, client=("127.0.0.1", 59102))
+    async with httpx.AsyncClient(transport=transport, base_url=API_ORIGIN + "/api/v1/", headers={"Origin": ORIGIN}) as page:
+        async def post(path, body=None, expected=200):
+            response = await page.post(path, json=body)
+            assert response.status_code == expected, f"{path}: {response.status_code} {response.text[:200]}"
+            return response.json()
+
+        first = await post("auth/login", sign_in)
+        assert first["mfa_required"] is False and first["role"] == "platform_admin"
+        page.headers["Authorization"] = "Bearer " + first["access_token"]
+        start = await post("auth/mfa/setup")
+        assert start["qr_code"].startswith("data:image/png;base64,")
+        totp = pyotp.parse_uri(start["provisioning_uri"])
+        wrong = f"{(int(totp.now()) + 1) % 1_000_000:06d}"
+        await post("auth/mfa/confirm", {"code": wrong}, 400)
+        turned_on = await post("auth/mfa/confirm", {"code": totp.now()})
+        assert turned_on["enabled"] is True and len(turned_on["recovery_codes"]) >= 8
+        await post("auth/logout")
+        page.headers.pop("Authorization")
+        page.cookies.clear()
+
+        second = await post("auth/login", sign_in)
+        assert second["mfa_required"] is True and not second.get("access_token")
+        assert (await page.get("admin/tenants")).status_code == 401
+        done = await post("auth/mfa/verify", {
+            "challenge_token": second["mfa_challenge_token"], "recovery_code": turned_on["recovery_codes"][0]})
+        # Every code that was shown is a working one, also with a hyphen of its own.
+        from app.core.security.recovery import verify_recovery_code_returning_id
+        for shown in turned_on["recovery_codes"][1:]:
+            assert await verify_recovery_code_returning_id(db.owner, str(staff), shown), "a shown code does not work"
+        page.headers["Authorization"] = "Bearer " + done["access_token"]
+        assert (await page.get("auth/me")).json()["role"] == "platform_admin"
+        assert (await page.get("admin/tenants", params={"limit": 1})).status_code == 200

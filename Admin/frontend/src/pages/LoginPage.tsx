@@ -3,6 +3,7 @@ import { useNavigate, useLocation } from 'react-router-dom';
 import { MFA_REQUIRED_MESSAGE, useAuth } from '../lib/auth';
 import { safeAdminReturn } from '../lib/admin-routes';
 import { TurnstileWidget } from '../components/TurnstileWidget';
+import { TwoStepSetup } from '../components/TwoStepSetup';
 import { Zap, Mail, Lock, AlertCircle, KeyRound } from 'lucide-react';
 
 // Public build-time Cloudflare Turnstile site key. Unset: no script, widget or token.
@@ -15,7 +16,7 @@ export function LoginPage() {
     const [recovery, setRecovery] = useState(false);
     const [turnstileToken, setTurnstileToken] = useState<string | null>(null);
     const [turnstileResets, setTurnstileResets] = useState(0);
-    const { login, verifyMfa, cancelMfa, mfaChallenge, error, isAuthenticated, isLoading, user, checkAuth, logout, logoutRecoveryRequired, signInRefused } = useAuth();
+    const { login, verifyMfa, cancelMfa, mfaChallenge, error, isAuthenticated, isLoading, user, checkAuth, logout, logoutRecoveryRequired, signInRefused, twoStepSetup, endTwoStepSetup, notice } = useAuth();
     const navigate = useNavigate();
     const location = useLocation();
     const target = safeAdminReturn((location.state as { from?: { pathname?: string } })?.from?.pathname, user?.role);
@@ -39,12 +40,18 @@ export function LoginPage() {
         }
         setFactor('');
     };
+    if (twoStepSetup) return <div className="login-page"><div className="login-container">
+        <div className="login-header"><h1>Set up two-step sign-in</h1>
+            <p>Staff accounts need a second step at sign-in. You do this once.</p></div>
+        <TwoStepSetup start={twoStepSetup} onEnd={(result) => void endTwoStepSetup(result)} />
+    </div></div>;
     return <div className="login-page"><div className="login-container">
         <div className="login-header">
             <div className="login-logo"><div className="login-logo-icon"><Zap size={24} /></div><span className="login-logo-text">Talk-Lee</span></div>
             <h1>{mfaChallenge ? 'Verify your sign-in' : 'Admin Login'}</h1>
             <p>{mfaChallenge ? 'Complete the second factor for this account.' : 'Sign in to access the admin dashboard'}</p>
         </div>
+        {notice && !error && <div className="success-banner" role="status"><p>{notice}</p></div>}
         {error && <div className="login-error" role="alert"><AlertCircle size={16} /><span>{error}</span>
             {!mfaChallenge && !signInRefused && error !== MFA_REQUIRED_MESSAGE && <button type="button" onClick={() => void (logoutRecoveryRequired ? logout() : checkAuth())} disabled={isLoading}>
                 {logoutRecoveryRequired ? 'Retry browser sign-out' : 'Retry session check'}

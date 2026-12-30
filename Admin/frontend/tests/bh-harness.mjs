@@ -65,7 +65,7 @@ const bundle = await build({
             export { DatabaseHealthCard } from './src/components/DatabaseHealthCard';
             export { RecordingsTable } from './src/components/RecordingsTable';
             export { FeedbackTable } from './src/components/FeedbackTable';
-            export { AuthProvider, useAuth, MFA_MARKER_KEY, MFA_REQUIRED_MESSAGE } from './src/lib/auth';
+            export { AuthProvider, useAuth, MFA_MARKER_KEY, MFA_REQUIRED_MESSAGE, TWO_STEP_ON_MESSAGE } from './src/lib/auth';
             export { api } from './src/lib/api';
             export { MemoryRouter } from 'react-router-dom';
             export { CallDetailDrawer } from './src/components/CallDetailDrawer';
