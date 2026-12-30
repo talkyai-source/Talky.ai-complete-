@@ -12671,20 +12671,6 @@
       "reason": "resolve_tenant_scope refuses tenantless/non-owner ordinary callers and appends tenant_id=$3 to the UPDATE. Only PLATFORM_ADMIN may resolve a NULL scope and deliberately administer events across tenants. New fingerprint preserves the literal newline bytes in the escalation note; no scope was removed. Exact reviewed operation: fetchrow; app/api/v1/endpoints/security_events.py:518."
     },
     {
-      "id": "1c46119aeaedf2123d0e9f2de5d16b82f6383a0fb24b5136c74d9f368916d9ca",
-      "file": "app/api/v1/endpoints/call_limits.py",
-      "function": "list_dnc_entries",
-      "line": 589,
-      "method": "fetch",
-      "tables": [],
-      "sql": "{branch} ORDER BY created_at DESC LIMIT ${Call(func=Name(id='len', ctx=Load()), args=[Name(id='params', ctx=Load())], keywords=[])}{Constant(value=1)}",
-      "scoped": false,
-      "unresolved": true,
-      "bypass": true,
-      "count": 1,
-      "reason": "Administrative DNC inventory intentionally includes customer and global suppressions; route requires platform_admin at line 485. Exact reviewed operation: fetch; app/api/v1/endpoints/call_limits.py:511."
-    },
-    {
       "id": "223c1230e33c4bb7bdeddc182d4b327831b9934d23201e43b26386c6dbe0f357",
       "file": "app/core/security/second_step_reset.py",
       "function": "subject_details",
@@ -13132,6 +13118,20 @@
       "bypass": null,
       "count": 1,
       "reason": "Emergency requests belong to no workspace. The query only answers whether two staff members reset the second step of this one person within the last day."
+    },
+    {
+      "id": "c1587b893db635acb969269678b4dfcdb3ec703d630a8138adc849e17c07138f",
+      "file": "app/api/v1/endpoints/call_limits.py",
+      "function": "list_dnc_entries",
+      "line": 589,
+      "method": "fetch",
+      "tables": [],
+      "sql": "{branch} ORDER BY created_at DESC LIMIT ${Call(func=Name(id='len', ctx=Load()), args=[Name(id='params', ctx=Load())], keywords=[])}{Constant(value=1)}",
+      "scoped": false,
+      "unresolved": true,
+      "bypass": true,
+      "count": 1,
+      "reason": "Administrative DNC inventory intentionally includes customer and global suppressions; route requires platform_admin at line 485. Exact reviewed operation: fetch; app/api/v1/endpoints/call_limits.py:511."
     }
   ]
 }
