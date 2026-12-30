@@ -170,6 +170,14 @@ export default function LoginClientPage() {
         if (takeSignInEnded()) setSignInEnded(true);
     }, []);
     const emailInputRef = useRef<HTMLInputElement | null>(null);
+    // Text typed before the page's scripts started is still in the field, but
+    // not in this page's memory, and the next update would empty it. Take it
+    // over once, before that update. An email from the address is already in
+    // both, so it stays unless the visitor typed over it.
+    useLayoutEffect(() => {
+        const typed = emailInputRef.current?.value;
+        if (typed) setEmail(typed);
+    }, []);
     const errorId = useId();
 
     // Auto-focus email input

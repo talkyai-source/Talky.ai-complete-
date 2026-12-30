@@ -86,9 +86,11 @@ export const billingKeys = {
 
 // ── Billing Hooks ──
 
-export function useBillingPlan(scope?: string) {
+// `quiet`: a failed read raises no notification (the dashboard's setup steps, which then stay as they are).
+export function useBillingPlan(scope?: string, quiet = false) {
   return useQuery({
-    queryKey: [...billingKeys.plan(), scope ?? "legacy"],
+    queryKey: [...billingKeys.plan(), scope ?? (quiet ? "quiet" : "legacy")],
+    meta: quiet ? { inlineError: () => true } : undefined,
     queryFn: async () => {
       // Backend exposes /billing/subscription (plan + status + period).
       const data = await billingFetch("/billing/subscription");

@@ -9,6 +9,8 @@ import { afterEach, mock, test } from "node:test";
 import React from "react";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { AppRouterContext } from "next/dist/shared/lib/app-router-context.shared-runtime";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { api } from "@/lib/api";
 import { dashboardApi } from "@/lib/dashboard-api";
 import { extendedApi } from "@/lib/extended-api";
 
@@ -58,7 +60,10 @@ function mount(options: { hourRows?: unknown[]; campaigns?: () => Promise<{ camp
     const ext = extendedApi;
     // The exact window for the selected preset range: one honest, empty bucket.
     mock.method(ext, "getCallWindow", async (hours: number) => ({ series: [], timezone: "UTC", direction: "outbound", include_tests: false, window_hours: hours, bucket_minutes: 60, buckets: [{ start: "2026-03-01T00:00:00Z", end: "2026-03-01T01:00:00Z", total_calls: 0, answered: 0, failed: 0, other: 0 }] }));
-    render(<AppRouterContext.Provider value={router}><Page /></AppRouterContext.Provider>);
+    // "Prepare your first campaign" reads the plan (first-call-setup.plan.test.tsx); here the account has no subscription.
+    mock.method(api, "request", async () => null);
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } });
+    render(<AppRouterContext.Provider value={router}><QueryClientProvider client={client}><Page /></QueryClientProvider></AppRouterContext.Provider>);
 }
 const loaded = () => waitFor(() => assert.equal(screen.queryByTestId("dashboard-kpi-row") !== null, true), { timeout: SLOW });
 function kpi(title: string) {

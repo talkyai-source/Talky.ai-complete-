@@ -1,6 +1,13 @@
+"use client";
+
 import Link from "next/link";
 import { ArrowUpRight } from "lucide-react";
 import { PhoneLineNotice } from "@/components/dashboard/phone-line-notice";
+import { isDealPlan } from "@/lib/appsumo";
+import { useBillingPlan } from "@/lib/billing-api";
+
+// The plan id of an AppSumo license that has ended (backend: app/domain/services/appsumo/__init__.py PAUSED_PLAN).
+const ENDED_DEAL_PLAN = "appsumo:paused";
 
 const steps = [
     {
@@ -37,6 +44,15 @@ const steps = [
 
 /** Navigation guidance only: visiting a page never establishes call readiness. */
 export function FirstCallSetup() {
+    // The plan read the Billing page uses. A workspace with an active AppSumo
+    // license already has its plan, so its list leaves out "Choose your plan".
+    // Nothing is shown until the first answer, so that step never shows and
+    // then goes. A plan that could not be read keeps the full list, silently.
+    const plan = useBillingPlan(undefined, true);
+    if (plan.isPending && plan.failureCount === 0) return null;
+    const planId = plan.data?.plan_id;
+    const hasActiveDeal = isDealPlan(planId) && planId !== ENDED_DEAL_PLAN;
+    const shown = hasActiveDeal ? steps.filter((step) => step.href !== "/billing") : steps;
     return (
         <section aria-labelledby="first-call-setup-heading" className="content-card mb-6 p-5 sm:p-6">
             <h2 id="first-call-setup-heading" className="text-lg font-semibold text-foreground">
@@ -47,7 +63,7 @@ export function FirstCallSetup() {
             </p>
             <PhoneLineNotice />
             <ol className="mt-5 grid gap-5 md:grid-cols-2 xl:grid-cols-3">
-                {steps.map((step, index) => (
+                {shown.map((step, index) => (
                     <li key={step.href} className="flex min-w-0 gap-3">
                         <span aria-hidden="true" className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-muted text-sm font-semibold text-foreground">
                             {index + 1}
