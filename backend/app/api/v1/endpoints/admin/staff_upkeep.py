@@ -20,7 +20,7 @@ from app.domain.services.audit_logger import AuditEvent, AuditLogger
 from .staff_controls import StaffReason
 
 router = APIRouter()
-CLOSE_AT_ONCE = 10_000  # one short transaction; the page asks again while some remain
+CLOSE_AT_ONCE = 5_000  # other audited actions wait while this runs; the page asks again while some remain
 
 
 class StandardLimits(BaseModel):

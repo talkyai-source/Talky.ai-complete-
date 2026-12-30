@@ -480,7 +480,10 @@ async def add_dnc_entry(
     # Parse expires_at
     expires = None
     if entry.expires_at:
-        expires = datetime.fromisoformat(entry.expires_at.replace("Z", "+00:00"))
+        try:
+            expires = datetime.fromisoformat(entry.expires_at.replace("Z", "+00:00"))
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail="The end date is not a valid date.") from exc
 
     # The one DNC writer (a NULL tenant_id is the platform-wide list). This
     # endpoint used to upsert on (tenant_id, normalized_number); migration 0061

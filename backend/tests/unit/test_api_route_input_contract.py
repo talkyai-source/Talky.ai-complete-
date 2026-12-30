@@ -19,6 +19,7 @@ PAGINATION = {
     "admin.sip_trunks": ["list_admin_sip_trunks"],
     "admin.telephony_number_requests": ["list_number_requests"],
     "admin.supplier_evidence": ["list_statements"],
+    "admin.staff_upkeep": ["list_billing_holds"],
     "admin.tenants": ["list_tenants"],
     "admin.user_operations": ["list_user_operations"],
     "admin.users": ["list_users"],

@@ -18,6 +18,8 @@ from app.domain.services.audit_logger import AuditEvent, AuditLogger
 from ._audit import snapshot
 
 from ._shared import (
+    _AbandonClaim,
+    _abandons_claim,
     _claim_idempotency,
     _enforce_ws_i_quota,
     _problem,
@@ -140,6 +142,7 @@ async def list_codec_policies(
 
 
 @router.post("/codec-policies", response_model=CodecPolicyResponse, status_code=201)
+@_abandons_claim
 async def create_codec_policy(
     payload: CodecPolicyCreateRequest,
     request: Request,
@@ -275,13 +278,13 @@ async def create_codec_policy(
                     current_user.id,
                 )
             except asyncpg.UniqueViolationError:
-                return _problem(
+                raise _AbandonClaim(_problem(
                     request=request,
                     status_code=409,
                     title="Duplicate Codec Policy",
                     detail="A codec policy with this name already exists for the tenant.",
                     type_suffix="duplicate-codec-policy",
-                )
+                ))
 
             response_model = _codec_row_to_response(row)
             response_payload = response_model.model_dump(mode="json")
@@ -305,6 +308,7 @@ async def create_codec_policy(
 
 
 @router.patch("/codec-policies/{policy_id}", response_model=CodecPolicyResponse)
+@_abandons_claim
 async def update_codec_policy(
     policy_id: UUID,
     payload: CodecPolicyUpdateRequest,
@@ -491,13 +495,13 @@ async def update_codec_policy(
                     current_user.id,
                 )
             except asyncpg.UniqueViolationError:
-                return _problem(
+                raise _AbandonClaim(_problem(
                     request=request,
                     status_code=409,
                     title="Duplicate Codec Policy",
                     detail="A codec policy with this name already exists for the tenant.",
                     type_suffix="duplicate-codec-policy",
-                )
+                ))
 
             response_model = _codec_row_to_response(row)
             response_payload = response_model.model_dump(mode="json")

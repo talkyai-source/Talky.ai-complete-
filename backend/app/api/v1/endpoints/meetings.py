@@ -36,7 +36,18 @@ _require_calendar_manage = require_permission(Permission.CALENDAR_MANAGE)
 # Request/Response Models
 # =============================================================================
 
-class CreateMeetingRequest(BaseModel):
+class _WithStartTime(BaseModel):
+    """A start time that is not a date and time is a wrong form (422), not a server error."""
+
+    @field_validator("start_time", check_fields=False)
+    @classmethod
+    def _readable(cls, value):
+        if value:
+            datetime.fromisoformat(value.replace("Z", "+00:00"))
+        return value
+
+
+class CreateMeetingRequest(_WithStartTime):
     """Request to create a meeting"""
     # QA F2-13: title fits VARCHAR(255), timezone VARCHAR(50).
     title: bounded_text(255, min_length=1) = Field(..., description="Meeting title")
@@ -49,7 +60,7 @@ class CreateMeetingRequest(BaseModel):
     timezone: bounded_text(50) = Field("UTC", description="Meeting timezone")
 
 
-class UpdateMeetingRequest(BaseModel):
+class UpdateMeetingRequest(_WithStartTime):
     """Request to update a meeting"""
     title: Optional[bounded_text(255, min_length=1)] = None
     start_time: Optional[bounded_text(64)] = None

@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import asyncio
-import functools
 import json
 import logging
 import os
@@ -32,6 +31,8 @@ from app.infrastructure.connectors.encryption import get_encryption_service
 from ._audit import snapshot as audit_snapshot
 
 from ._shared import (
+    _AbandonClaim,
+    _abandons_claim,
     _canonical_domain,
     _claim_idempotency,
     _enforce_ws_i_quota,
@@ -54,31 +55,6 @@ from .trunk_probe import run_trunk_test
 logger = logging.getLogger(__name__)
 
 router = APIRouter(tags=["Telephony SIP"])
-
-
-class _AbandonClaim(Exception):
-    """Raised inside the idempotency-claim transaction to roll the claim back.
-
-    An early error return commits the transaction, which would persist a claim
-    with no stored result and block every retry with that Idempotency-Key
-    (409 'in progress' / 'different payload'). Raising rolls the claim back so
-    the client can retry; ``_abandons_claim`` turns it into the response.
-    """
-
-    def __init__(self, response: JSONResponse) -> None:
-        super().__init__("idempotency claim abandoned")
-        self.response = response
-
-
-def _abandons_claim(fn):
-    @functools.wraps(fn)
-    async def wrapper(*args, **kwargs):
-        try:
-            return await fn(*args, **kwargs)
-        except _AbandonClaim as abandoned:
-            return abandoned.response
-
-    return wrapper
 
 
 # --- helpers (trunk-specific) ------------------------------------------
@@ -365,6 +341,7 @@ async def list_sip_trunks(
 
 
 @router.post("/trunks", response_model=SIPTrunkResponse, status_code=201)
+@_abandons_claim
 async def create_sip_trunk(
     payload: SIPTrunkCreateRequest,
     request: Request,
@@ -513,13 +490,13 @@ async def create_sip_trunk(
                     current_user.id,
                 )
             except asyncpg.UniqueViolationError:
-                return _problem(
+                raise _AbandonClaim(_problem(
                     request=request,
                     status_code=409,
                     title="Duplicate Trunk",
                     detail="A trunk with this name already exists for the tenant.",
                     type_suffix="duplicate-trunk",
-                )
+                ))
 
             response_model = _row_to_response(row)
             response_payload = response_model.model_dump(mode="json")
@@ -772,13 +749,13 @@ async def update_sip_trunk(
                     current_user.id,
                 )
             except asyncpg.UniqueViolationError:
-                return _problem(
+                raise _AbandonClaim(_problem(
                     request=request,
                     status_code=409,
                     title="Duplicate Trunk",
                     detail="A trunk with this name already exists for the tenant.",
                     type_suffix="duplicate-trunk",
-                )
+                ))
             if not row:
                 # Deleted by someone else between the read above and this write.
                 raise _AbandonClaim(_problem(

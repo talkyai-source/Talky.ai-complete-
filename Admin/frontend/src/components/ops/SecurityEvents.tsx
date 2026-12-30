@@ -12,7 +12,7 @@ const closed = (status: string) => status === 'resolved' || status === 'false_po
 
 const SEVERITIES = ['CRITICAL', 'HIGH', 'MEDIUM', 'LOW', 'INFO'];
 
-/** Staff close many old events with one reason. The server closes at most 10,000 per request. */
+/** Staff close many old events with one reason. The server closes at most 5,000 per request. */
 function CloseOldEvents({ types, onClosed }: { types: string[]; onClosed: () => void }) {
     const [type, setType] = useState('');
     const [severity, setSeverity] = useState('');

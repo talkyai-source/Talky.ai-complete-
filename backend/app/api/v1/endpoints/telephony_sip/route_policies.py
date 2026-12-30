@@ -18,6 +18,8 @@ from app.domain.services.audit_logger import AuditEvent, AuditLogger
 from ._audit import snapshot
 
 from ._shared import (
+    _AbandonClaim,
+    _abandons_claim,
     _claim_idempotency,
     _enforce_ws_i_quota,
     _problem,
@@ -144,6 +146,7 @@ async def list_route_policies(
 
 
 @router.post("/route-policies", response_model=RoutePolicyResponse, status_code=201)
+@_abandons_claim
 async def create_route_policy(
     payload: RoutePolicyCreateRequest,
     request: Request,
@@ -284,21 +287,21 @@ async def create_route_policy(
                     current_user.id,
                 )
             except asyncpg.UniqueViolationError:
-                return _problem(
+                raise _AbandonClaim(_problem(
                     request=request,
                     status_code=409,
                     title="Duplicate Route Policy",
                     detail="A route policy with this name already exists for the tenant.",
                     type_suffix="duplicate-route-policy",
-                )
+                ))
             except asyncpg.ForeignKeyViolationError:
-                return _problem(
+                raise _AbandonClaim(_problem(
                     request=request,
                     status_code=400,
                     title="Invalid Route References",
                     detail="target_trunk_id or codec_policy_id is invalid for this tenant.",
                     type_suffix="invalid-route-references",
-                )
+                ))
 
             response_model = _route_row_to_response(row)
             response_payload = response_model.model_dump(mode="json")
@@ -322,6 +325,7 @@ async def create_route_policy(
 
 
 @router.patch("/route-policies/{policy_id}", response_model=RoutePolicyResponse)
+@_abandons_claim
 async def update_route_policy(
     policy_id: UUID,
     payload: RoutePolicyUpdateRequest,
@@ -356,7 +360,7 @@ async def update_route_policy(
     if "match_pattern" in patch_payload:
         _validate_match_pattern(patch_payload["match_pattern"])
 
-    request_hash = _stable_hash(patch_payload)
+    request_hash = _stable_hash(payload.model_dump(mode="json", exclude_unset=True))
     operation = f"route_policies:update:{policy_id}"
 
     async with acquire_with_tenant(
@@ -490,21 +494,21 @@ async def update_route_policy(
                     current_user.id,
                 )
             except asyncpg.UniqueViolationError:
-                return _problem(
+                raise _AbandonClaim(_problem(
                     request=request,
                     status_code=409,
                     title="Duplicate Route Policy",
                     detail="A route policy with this name already exists for the tenant.",
                     type_suffix="duplicate-route-policy",
-                )
+                ))
             except asyncpg.ForeignKeyViolationError:
-                return _problem(
+                raise _AbandonClaim(_problem(
                     request=request,
                     status_code=400,
                     title="Invalid Route References",
                     detail="target_trunk_id or codec_policy_id is invalid for this tenant.",
                     type_suffix="invalid-route-references",
-                )
+                ))
 
             response_model = _route_row_to_response(row)
             response_payload = response_model.model_dump(mode="json")
