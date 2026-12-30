@@ -21,6 +21,7 @@ from app.core.request_id_middleware import (
 from app.core.security_headers_middleware import SecurityHeadersMiddleware
 from app.core.session_security_middleware import SessionSecurityMiddleware
 from app.core.security.csrf import CSRFMiddleware
+from app.core.security.passkeys import _extra_origins
 from app.core.tenant_middleware import TenantMiddleware
 
 
@@ -82,7 +83,8 @@ def configure_middleware(app: FastAPI) -> None:
     """
     settings = get_settings()
 
-    app.add_middleware(CSRFMiddleware, allowed_origins=settings.allowed_origins)
+    # The staff panel has its own address under our domain; passkeys already trust it.
+    app.add_middleware(CSRFMiddleware, allowed_origins=[*settings.allowed_origins, *_extra_origins()])
     app.add_middleware(TenantMiddleware)
     app.add_middleware(SessionSecurityMiddleware)
     app.add_middleware(APISecurityMiddleware)
