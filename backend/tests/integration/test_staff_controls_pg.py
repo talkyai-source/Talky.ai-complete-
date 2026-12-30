@@ -6,6 +6,7 @@ Asterisk file writer are replaced: no phone system is contacted.
 import io
 import zipfile
 from datetime import datetime, timedelta, timezone
+from types import SimpleNamespace
 from uuid import uuid4
 
 import pytest
@@ -21,6 +22,7 @@ from app.core import postgres_adapter
 from app.core.security import tenant_isolation
 from app.core.security.emergency_access import EmergencyAccess
 from app.domain.services.appsumo import PAUSED_PLAN
+from app.domain.services.telephony import lifecycle
 from tests.helpers.support_db import require_test_dsn, support_db  # noqa: F401 - restricted database role
 
 pytestmark = pytest.mark.integration
@@ -288,7 +290,7 @@ async def test_an_approver_can_read_the_reason_and_only_an_open_request_can_be_d
         await db.owner.execute("DELETE FROM emergency_access_requests WHERE justification = $1", reason)
 
 
-async def test_limits_show_the_plans_calls_and_can_go_back_to_standard(staff):
+async def test_limits_show_the_plans_calls_and_can_go_back_to_standard(staff, monkeypatch):
     db = staff
     db.app.include_router(call_limits.router, prefix="/api/v1")
     path = f"/admin/tenants/{db.tenant}/call-limits"
@@ -309,10 +311,22 @@ async def test_limits_show_the_plans_calls_and_can_go_back_to_standard(staff):
         assert again.status_code == 200, again.text
         assert {**(await db.http("staff", "GET", path)).json()}["max_concurrent_calls"] == 3
 
+        # An outbound call follows the newest saved length, and none once the standard is back.
+        for seconds in (300, 540):
+            assert (await db.http("staff", "PUT", path, json={**fields, "max_call_duration_seconds": seconds})).status_code == 200
+        monkeypatch.setattr("app.core.container.get_container", lambda: SimpleNamespace(db_pool=db.pool))
+
+        async def length():
+            call = SimpleNamespace(call_id="synthetic", _dialer_tenant_id=str(db.tenant), config=None)
+            await lifecycle._apply_account_call_cap(call)
+            return getattr(call, "_account_call_cap_seconds", None)
+
+        assert await length() == 540
         assert (await db.http("a_admin", "POST", path + "/standard", json={"reason": REASON})).status_code == 403
         assert (await db.http("staff", "POST", path + "/standard", json={"reason": " "})).status_code == 422
         back = await db.http("staff", "POST", path + "/standard", json={"reason": REASON})
         assert back.status_code == 200 and back.json() == {"changed": True}
+        assert await length() is None
         assert (await db.http("staff", "GET", path)).json() == standard
         assert (await db.http("staff", "POST", path + "/standard", json={"reason": REASON})).json() == {"changed": False}
         record, = await _reasons(db, "call_limits_set_to_standard")

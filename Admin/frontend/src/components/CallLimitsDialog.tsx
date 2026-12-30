@@ -155,7 +155,7 @@ export function CallLimitsDialog({ tenant, generation, onClose, onSaved, returnF
                 </>}
                 <form onSubmit={(event) => void submit(event)}>
                     {form && <>
-                        {text('calls', 'Calls at once', 'A number from 1 to 1000.', 'number', 'numeric')}
+                        {text('calls', 'Calls at once', 'A number from 1 to 1000. Once you save limits, this number stays, also when the plan changes.', 'number', 'numeric')}
                         {text('minutes', 'Longest call (minutes)', 'From 1 to 240. A shorter limit of the system still applies.', 'number', 'numeric')}
                         {text('spend', 'Monthly spending limit (US dollars)', 'Optional. Empty means no limit.', 'text', 'decimal')}
                         {text('allowed', 'Only these countries', 'Two-letter codes with commas, for example GB, US. Empty means no rule.')}
