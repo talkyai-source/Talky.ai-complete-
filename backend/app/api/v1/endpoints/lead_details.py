@@ -45,6 +45,7 @@ from app.domain.services.lead_capture_service import (
     InvalidCaptureError,
     LeadCaptureService,
 )
+from app.api.v1.workspace_required import require_workspace
 
 logger = logging.getLogger(__name__)
 
@@ -136,6 +137,7 @@ async def preview_import(
     Numbers are judged by the import's own rule and country (D2-8): request,
     then campaign, then account; never a US guess.
     """
+    require_workspace(current_user)
     from app.api.v1.endpoints._outbound_campaign import require_owned_outbound_campaign
     from app.api.v1.endpoints.contacts import _check_optional_numbers, _resolve_country
     from app.domain.services.phone_number_normalizer import normalize_phone_number, phone_number_error

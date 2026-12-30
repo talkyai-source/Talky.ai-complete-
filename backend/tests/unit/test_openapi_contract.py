@@ -207,7 +207,8 @@ def test_appsumo_contract_separates_buyer_staff_and_acknowledgement_fields(contr
         assert set(result["properties"]) == {"result"}
         assert set(result["properties"]["result"]["enum"]) == {outcome, "unchanged"}
     shared = {"enabled", "tenant_id", "workspace", "current", "usage", "status", "window_start", "renews_at"}
-    buyer = {"owner", "recent_sign_in", "pending", "pending_problem", "code_redemption", "intake_open", "prepaid_resumed"}
+    buyer = {"owner", "recent_sign_in", "pending", "pending_problem", "code_redemption", "intake_open", "prepaid_resumed",
+             "counts"}
     offer = body("get", "auth/appsumo/offer")
     assert set(offer["properties"]) == {"open", "code_redemption", "tiers"}
     assert set(dereference(schema, offer["properties"]["tiers"]["items"])["properties"]) == {

@@ -47,6 +47,7 @@ from app.domain.services.contact_permission import (
     validate_contact_permission,
 )
 from app.utils.tenant_filter import apply_tenant_filter
+from app.api.v1.workspace_required import require_workspace
 
 logger = logging.getLogger(__name__)
 
@@ -379,6 +380,7 @@ async def list_contact_lists(
     have no list_id, but only when at least one such lead exists. Ungrouped is
     always active and cannot be toggled/called.
     """
+    require_workspace(current_user)
     _verify_campaign(db_client, campaign_id, current_user)
 
     q = db_client.table("contact_lists").select(

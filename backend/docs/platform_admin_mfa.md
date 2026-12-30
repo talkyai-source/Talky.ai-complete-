@@ -32,11 +32,12 @@ codes, session creation or token claims.
    passkey-only sessions therefore do not satisfy this rollout. Do not infer
    second-factor evidence merely from owning a passkey.
 3. Rehearse with at least two authorised administrators and an owner recovery
-   procedure. Enabling the flag also blocks unverified admin sessions from
-   authenticated MFA setup/account/logout routes; login and MFA challenge
-   verification remain available. Complete enrolment before activation and use
-   a fresh full login for existing sessions. No path-based privileged bypass
-   or client-controlled exemption is added.
+   procedure. With the flag on, a session without a verified second step reaches
+   only three routes: `/auth/mfa/setup` and `/auth/mfa/confirm`, and these only
+   while the account has no second step yet, and `/auth/logout`. That is how a new
+   colleague, or one whose second step was reset, enrols. Confirming does not make
+   the session verified: a full sign-in with the new step follows. The exemption is
+   part of the route's definition; nothing in a request can ask for it.
 4. Set `PLATFORM_ADMIN_MFA_REQUIRED=true` in the approved backend process
    configuration and restart the applicable API/worker processes through the
    normal coordinated deployment. Verify a password-only/old admin session is

@@ -12,6 +12,9 @@ import './StaffDialog.css';
 function toForm(limits: CallLimits) {
     return {
         calls: String(limits.max_concurrent_calls),
+        perMinute: String(limits.calls_per_minute),
+        perHour: String(limits.calls_per_hour),
+        perDay: String(limits.calls_per_day),
         minutes: String(limits.max_call_duration_seconds / 60),
         spend: limits.monthly_spend_cap === null ? '' : String(Number(limits.monthly_spend_cap)),
         allowed: (limits.allowed_country_codes ?? []).join(', '),
@@ -28,6 +31,15 @@ type Form = ReturnType<typeof toForm>;
 const list = (text: string) => text.split(',').map((item) => item.trim().toUpperCase()).filter(Boolean);
 const whole = (text: string, max: number) => /^\d+$/.test(text.trim()) && Number(text) >= 1 && Number(text) <= max;
 
+/** A longer period cannot allow fewer calls. Checked once one of the three is edited. */
+function orderProblems(form: Form, before: Form) {
+    const edited = form.perMinute !== before.perMinute || form.perHour !== before.perHour || form.perDay !== before.perDay;
+    return {
+        perHour: edited && Number(form.perHour) < Number(form.perMinute) ? 'Cannot be below calls per minute.' : '',
+        perDay: edited && Number(form.perDay) < Number(form.perHour) ? 'Cannot be below calls per hour.' : '',
+    };
+}
+
 /** The read fields, with only the edited ones changed. */
 function toBody(limits: CallLimits, form: Form): CallLimitsBody {
     const read = limits as unknown as CallLimitsBody;
@@ -35,6 +47,9 @@ function toBody(limits: CallLimits, form: Form): CallLimitsBody {
     for (const name of CALL_LIMIT_FIELDS) if (read[name] !== undefined) body[name] = read[name];
     const before = toForm(limits);
     if (form.calls !== before.calls) body.max_concurrent_calls = Number(form.calls);
+    if (form.perMinute !== before.perMinute) body.calls_per_minute = Number(form.perMinute);
+    if (form.perHour !== before.perHour) body.calls_per_hour = Number(form.perHour);
+    if (form.perDay !== before.perDay) body.calls_per_day = Number(form.perDay);
     if (form.minutes !== before.minutes) body.max_call_duration_seconds = Number(form.minutes) * 60;
     if (form.spend !== before.spend) body.monthly_spend_cap = form.spend.trim() ? Number(form.spend) : null;
     if (form.allowed !== before.allowed) body.allowed_country_codes = list(form.allowed);
@@ -91,7 +106,11 @@ export function CallLimitsDialog({ tenant, generation, onClose, onSaved, returnF
 
     const before = limits ? toForm(limits) : null;
     const changed = Boolean(form && before && (Object.keys(form) as (keyof Form)[]).some((name) => form[name] !== before[name]));
-    const valid = Boolean(form && before
+    const order = form && before ? orderProblems(form, before) : { perHour: '', perDay: '' };
+    const valid = Boolean(form && before && !order.perHour && !order.perDay
+        && (form.perMinute === before.perMinute || whole(form.perMinute, 10_000))
+        && (form.perHour === before.perHour || whole(form.perHour, 100_000))
+        && (form.perDay === before.perDay || whole(form.perDay, 1_000_000))
         && (form.calls === before.calls || whole(form.calls, 1000))
         && (form.minutes === before.minutes || whole(form.minutes, 240))
         && (form.spend === before.spend || !form.spend.trim() || /^\d+(\.\d+)?$/.test(form.spend.trim())));
@@ -129,13 +148,15 @@ export function CallLimitsDialog({ tenant, generation, onClose, onSaved, returnF
         onSaved(`${tenant.business_name} now has the standard call limits.`);
     };
 
-    const text = (name: Exclude<keyof Form, 'hoursOn'>, label: string, help: string, type = 'text', mode?: 'numeric' | 'decimal') => (
+    const text = (name: Exclude<keyof Form, 'hoursOn'>, label: string, help: string, type = 'text', mode?: 'numeric' | 'decimal', problem = '') => (
         <div className="form-group">
             <label htmlFor={`call-limit-${name}`}>{label}</label>
             <input id={`call-limit-${name}`} className="form-input" type={type} inputMode={mode} value={form?.[name] ?? ''} disabled={sending}
-                aria-describedby={help ? `call-limit-${name}-help` : undefined}
+                aria-invalid={problem ? true : undefined}
+                aria-describedby={[help && `call-limit-${name}-help`, problem && `call-limit-${name}-problem`].filter(Boolean).join(' ') || undefined}
                 onChange={(event) => { const value = event.target.value; setForm((now) => now && { ...now, [name]: value }); }} />
             {help && <span className="form-help" id={`call-limit-${name}-help`}>{help}</span>}
+            {problem && <span className="form-help" style={{ color: 'var(--text-red)' }} id={`call-limit-${name}-problem`}>{problem}</span>}
         </div>
     );
 
@@ -156,6 +177,10 @@ export function CallLimitsDialog({ tenant, generation, onClose, onSaved, returnF
                 <form onSubmit={(event) => void submit(event)}>
                     {form && <>
                         {text('calls', 'Calls at once', 'A number from 1 to 1000. Once you save limits, this number stays, also when the plan changes.', 'number', 'numeric')}
+                        <p className="modal-description">At a limit, calls wait and go out later. Nothing is lost.</p>
+                        {text('perMinute', 'Calls per minute', 'From 1 to 10000.', 'number', 'numeric')}
+                        {text('perHour', 'Calls per hour', 'From 1 to 100000.', 'number', 'numeric', order.perHour)}
+                        {text('perDay', 'Calls per day', 'From 1 to 1000000.', 'number', 'numeric', order.perDay)}
                         {text('minutes', 'Longest call (minutes)', 'From 1 to 240. A shorter limit of the system still applies.', 'number', 'numeric')}
                         {text('spend', 'Monthly spending limit (US dollars)', 'Optional. Empty means no limit.', 'text', 'decimal')}
                         {text('allowed', 'Only these countries', 'Two-letter codes with commas, for example GB, US. Empty means no rule.')}

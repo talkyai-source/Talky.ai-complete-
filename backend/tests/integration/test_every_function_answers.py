@@ -120,7 +120,7 @@ async def _staff_writes(staff, own, customer):
     await _call(staff, "POST", emergency + "/deny", {"reason": "Rehearsal only"})
     assert (await _call(staff, "GET", emergency))["status"] == "denied"
     await _call(staff, "POST", emergency + "/review", {"notes": "Reviewed after the rehearsal"})
-    await _call(staff, "DELETE", emergency + "/session")
+    await _call(staff, "DELETE", emergency + "/session", expected=409)  # no session was ever started
     unknown = f"admin/emergency/{uuid4()}"
     await _call(staff, "POST", unknown + "/deny", {"reason": "Nothing here"}, 404)
     await _call(staff, "POST", unknown + "/review", {"notes": "Nothing here"}, 404)

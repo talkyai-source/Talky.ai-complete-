@@ -44,9 +44,10 @@ export interface AbuseRuleInput {
     analysis_window_minutes: number; priority: number; is_active: boolean;
 }
 export interface AbuseRule extends AbuseRuleInput { id: string; tenant_id: string | null; created_at: string; updated_at: string }
-export const RULE_TYPES = ['velocity_spike', 'short_duration_pattern', 'repeat_number', 'sequential_dialing', 'premium_rate',
-    'international_spike', 'after_hours', 'geographic_impossibility', 'account_hopping', 'toll_fraud', 'wangiri', 'irs_fraud'];
-export const RULE_ACTIONS = ['flag', 'warn', 'throttle', 'block', 'suspend'];
+/** What the server checks calls against (backend abuse_rules.py). */
+export const RULE_TYPES = ['velocity_spike', 'repeat_number', 'sequential_dialing', 'toll_fraud', 'international_spike',
+    'short_duration_pattern', 'wangiri'];
+export const RULE_ACTIONS = ['flag', 'warn', 'throttle', 'block'];
 export const listAbuseEvents = (filters: { hours: number; severity?: string; unresolved_only?: boolean; tenant_id?: string }) =>
     get<AbuseEvent[]>(`/admin/abuse/events${query({ ...filters, limit: 200 })}`);
 export const getAbuseEvent = (id: string) => get<AbuseEvent>(`/admin/abuse/events/${seg(id)}`);
@@ -87,24 +88,29 @@ export const closeSecurityEvents = (body: CloseEventsFilter) =>
 export interface EmergencySummary {
     request_id: string; requestor_id: string; scenario: string; justification: string; requested_access: string[];
     status: string; created_at: string; approvals: number; approvers_required: number;
+    /** What an approved session can do; null means the request is only a written record. */
+    opens?: string | null; subject_name?: string | null; subject_email?: string | null;
 }
 export interface EmergencyDetail {
     request_id: string; requestor_id: string; scenario: string; justification: string; requested_access: string[];
     status: string; approvals: { approver_id: string; approved_at: string; method: string }[];
     approvers_required: number; created_at: string; approved_at: string | null; expires_at: string;
     session_created_at: string | null; session_terminated_at: string | null; actions_taken: unknown[]; reviewed_at: string | null; review_notes: string | null;
+    opens?: string | null; subject_name?: string | null; subject_email?: string | null;
 }
 export interface EmergencyCreated { request_id: string; status: string; approvals_required: number; expires_at: string }
 export interface EmergencySession { session_token: string; expires_at: string; permissions: string[]; warning: string }
 export interface EmergencyApproval { fully_approved: boolean; approvals_received: number; approvals_required: number }
 export const listEmergency = (status: string) => get<{ requests: EmergencySummary[] }>(`/admin/emergency/requests${query({ status })}`);
 export const getEmergency = (id: string) => get<EmergencyDetail>(`/admin/emergency/${seg(id)}`);
-export const requestEmergency = (body: { scenario: string; justification: string; requested_access: string[] }) =>
+export const requestEmergency = (body: { scenario: string; justification: string; requested_access: string[]; subject_user_id?: string }) =>
     write<EmergencyCreated>('POST', '/admin/emergency/request', body);
 export const approveEmergency = (id: string, code: string) =>
     write<EmergencyApproval>('POST', `/admin/emergency/${seg(id)}/approve`, { method: 'totp', verification_code: code });
 export const denyEmergency = (id: string, reason: string) => write<unknown>('POST', `/admin/emergency/${seg(id)}/deny`, { reason });
 export const startEmergencySession = (id: string) => write<EmergencySession>('POST', `/admin/emergency/${seg(id)}/session`);
+export const resetSecondStep = (id: string, token: string) =>
+    write<{ reset: boolean; next_step: string }>('POST', `/admin/emergency/${seg(id)}/reset-second-step`, { session_token: token });
 export const endEmergencySession = (id: string, reason: string) =>
     write<unknown>('DELETE', `/admin/emergency/${seg(id)}/session${query({ reason })}`);
 export const reviewEmergency = (id: string, notes: string) => write<unknown>('POST', `/admin/emergency/${seg(id)}/review`, { notes });

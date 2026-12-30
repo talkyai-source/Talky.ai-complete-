@@ -178,6 +178,9 @@ for path, function, helpers in (
 AUDITED["POST", "/admin/tenants/{tenant_id}/plan"] = record(
     "admin.staff_controls", "change_tenant_plan", "integration/test_staff_controls_pg.py",
     "app.api.v1.endpoints.admin.tenants._lock_operator_write")
+AUDITED["POST", "/admin/emergency/{request_id}/reset-second-step"] = record(
+    "emergency_access", "reset_colleague_second_step", "integration/test_second_step_reset_pg.py",
+    "app.core.security.second_step_reset.reset_second_step")
 AUDITED["POST", "/admin/tenants/{tenant_id}/call-limits/standard"] = record(
     "admin.staff_upkeep", "use_standard_call_limits", "integration/test_staff_controls_pg.py")
 AUDITED["POST", "/admin/security-events/events/close-many"] = record(

@@ -10,6 +10,7 @@ from app.api.v1.dependencies import CurrentUser, get_current_user, get_db_client
 from app.core.db_utils import acquire_with_tenant
 from app.core.postgres_adapter import Client
 from app.core.security.credential_issuance import lock_authenticated_credential_change
+from app.core.security.platform_admin_mfa import allow_without_second_step
 from app.core.security.recovery import (
     format_recovery_code,
     generate_recovery_codes,
@@ -37,7 +38,11 @@ logger = logging.getLogger(__name__)
 router = APIRouter(tags=["mfa"])
 
 
-@router.post("/setup", response_model=MFASetupResponse)
+# Staff without a second step reach these two even when the policy asks for one.
+_first_setup = [Depends(allow_without_second_step("setup"))]
+
+
+@router.post("/setup", response_model=MFASetupResponse, dependencies=_first_setup)
 async def setup_mfa(
     request: Request,
     current_user: CurrentUser = Depends(get_current_user),
@@ -128,7 +133,7 @@ async def setup_mfa(
 
 
 
-@router.post("/confirm", response_model=MFAConfirmResponse)
+@router.post("/confirm", response_model=MFAConfirmResponse, dependencies=_first_setup)
 async def confirm_mfa(
     request: Request,
     body: MFAConfirmRequest,

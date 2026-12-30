@@ -4,6 +4,8 @@ Enrollment and token/client claims are not a completed second factor. Callers
 must first establish the current principal and an active session for that user.
 This module neither authenticates service tokens nor creates/mutates sessions.
 """
+from fastapi import Request
+
 from app.core.config import get_settings
 from app.core.security.rbac import UserRole, normalize_role
 
@@ -24,6 +26,28 @@ def requires_verified_mfa(principal, session, *, enabled: bool) -> bool:
         or session.get("mfa_verified") is not True
         or str(session.get("user_id")) != str(principal.get("id"))
     )
+
+
+def allow_without_second_step(scope: str):
+    """Mark a route that staff may use while the policy still refuses their session.
+
+    "setup": turning on a first second step. "sign_out": ending the own session.
+    Without these two, a new colleague, or one whose second step was reset, could
+    never get in once the policy is on. Only the route's own definition carries
+    the mark; nothing in a request can set it.
+    """
+    async def mark(request: Request) -> None:
+        request.state.second_step_exemption = scope
+
+    return mark
+
+
+async def is_exempt(conn, request, user_id) -> bool:
+    scope = getattr(request.state, "second_step_exemption", None)
+    if scope != "setup":
+        return scope == "sign_out"
+    # Someone who has a second step must use it, here too.
+    return not await conn.fetchval("SELECT enabled FROM user_mfa WHERE user_id = $1", str(user_id))
 
 
 def denial_detail() -> dict:

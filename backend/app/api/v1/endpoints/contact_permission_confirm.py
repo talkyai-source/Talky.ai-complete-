@@ -53,6 +53,7 @@ from app.domain.services.dialer.permission_gate import (
     contact_permission_dial_gate_mode,
     count_waiting_without_permission,
 )
+from app.api.v1.workspace_required import require_workspace
 
 logger = logging.getLogger(__name__)
 
@@ -216,6 +217,7 @@ async def get_contact_permission_summary(
     db_client: Client = Depends(get_db_client),
 ):
     """How many waiting contacts have no recorded permission to call."""
+    require_workspace(current_user)
     tenant = str(current_user.tenant_id)
     campaign = require_owned_outbound_campaign(
         db_client, campaign_id, tenant_id=tenant, extra_columns=("status",),
@@ -283,6 +285,7 @@ async def confirm_ungrouped_permission(
     db_client: Client = Depends(get_db_client),
 ):
     """Record the customer's statement for the contacts that have no list."""
+    require_workspace(current_user)
     permission = validate_for_route(body)
     expected = _expected_count(body)
     token = _expected_token(body)

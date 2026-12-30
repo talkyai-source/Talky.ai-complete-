@@ -10,11 +10,23 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
 
-from app.api.v1.dependencies import get_current_user, require_permissions, get_audit_logger, get_emergency_access
+from app.api.v1.dependencies import (
+    CurrentUser,
+    get_audit_logger,
+    get_current_user,
+    get_emergency_access,
+    require_permissions,
+    require_platform_admin,
+)
 from app.core.security.emergency_access import (
+    OPENABLE_ACCESS,
+    SECOND_STEP_RESET,
     EmergencyAccess,
     EmergencyScenario,
+    public_access,
+    reset_subject,
 )
+from app.core.security.second_step_reset import ResetRefused, reset_second_step, subject_details
 from app.core.security.rbac import UserRole, normalize_role
 from app.core.error_handlers import safe_exception_message
 from app.domain.services.audit_logger import AuditEvent, AuditLogger
@@ -27,6 +39,19 @@ class EmergencyRequest(BaseModel):
     scenario: EmergencyScenario
     justification: str = Field(..., min_length=20)
     requested_access: list[str]
+    subject_user_id: Optional[UUID] = None  # the locked-out colleague
+
+
+class EmergencyResetRequest(BaseModel):
+    """Use of an emergency session to reset a colleague's second sign-in step"""
+    session_token: str = Field(..., min_length=1, max_length=200)
+
+
+class EmergencyResetResponse(BaseModel):
+    reset: bool
+    subject_user_id: str
+    sessions_signed_out: int
+    next_step: str
 
 
 class EmergencyApproveRequest(BaseModel):
@@ -54,12 +79,16 @@ async def request_emergency_access(
     audit_logger: AuditLogger = Depends(get_audit_logger),
 ):
     """Request emergency break-glass access"""
-    request = await emergency_access.request(
-        requestor_id=current_user["id"],
-        scenario=data.scenario,
-        justification=data.justification,
-        required_access=data.requested_access,
-    )
+    try:
+        request = await emergency_access.request(
+            requestor_id=current_user["id"],
+            scenario=data.scenario,
+            justification=data.justification,
+            required_access=data.requested_access,
+            subject_user_id=data.subject_user_id,
+        )
+    except ResetRefused as exc:
+        raise HTTPException(status_code=exc.status_code, detail=exc.message) from exc
 
     await audit_logger.log(
         event_type=AuditEvent.EMERGENCY_ACCESS_REQUESTED,
@@ -70,6 +99,7 @@ async def request_emergency_access(
         metadata={
             "scenario": data.scenario.value,
             "requested_access": data.requested_access,
+            **({"subject_user_id": str(data.subject_user_id)} if data.subject_user_id else {}),
         },
     )
 
@@ -200,8 +230,53 @@ async def create_emergency_session(
     return {
         "session_token": session.session_token,
         "expires_at": session.expires_at,
-        "permissions": session.permissions,
+        "permissions": public_access(request.scenario.value, session.permissions),
         "warning": "This session is audited - all actions will be logged",
+    }
+
+
+@router.post("/{request_id}/reset-second-step", response_model=EmergencyResetResponse)
+async def reset_colleague_second_step(
+    request_id: UUID,
+    data: EmergencyResetRequest,
+    current_user: CurrentUser = Depends(require_platform_admin),
+    emergency_access: EmergencyAccess = Depends(get_emergency_access),
+    audit_logger: AuditLogger = Depends(get_audit_logger),
+):
+    """Switch off a locked-out colleague's second sign-in step, once per approved session."""
+    try:
+        result = await reset_second_step(
+            emergency_access.db_pool, audit_logger, request_id=request_id,
+            actor_id=current_user.id, session_token=data.session_token,
+        )
+    except ResetRefused as exc:
+        # The transaction changed nothing; the attempt is still worth a record.
+        await audit_logger.log(
+            event_type=AuditEvent.EMERGENCY_ACCESS_USED,
+            action="second_step_reset_refused",
+            actor_id=current_user.id,
+            resource_type="emergency_request",
+            resource_id=request_id,
+            metadata={"reason": exc.message},
+        )
+        raise HTTPException(status_code=exc.status_code, detail=exc.message) from exc
+
+    # Holds with the mandatory staff rule too: setup stays open to an account without a second step.
+    return {**result, "next_step": "They set up a new second step at their next sign-in."}
+
+
+async def _subjects(emergency_access: EmergencyAccess, requests: list) -> dict:
+    ids = {reset_subject(r.scenario.value, r.requested_access) for r in requests} - {None}
+    return await subject_details(emergency_access.db_pool, ids) if ids else {}
+
+
+def _what_it_opens(request, subjects: dict) -> dict:
+    subject = reset_subject(request.scenario.value, request.requested_access)
+    person = subjects.get(subject, {})
+    return {
+        "opens": OPENABLE_ACCESS[SECOND_STEP_RESET] if subject else None,
+        "subject_name": person.get("name"),
+        "subject_email": person.get("email"),
     }
 
 
@@ -220,6 +295,8 @@ async def terminate_emergency_session(
         reason=reason,
     )
     if not found:
+        if await emergency_access.get_request(request_id):
+            raise HTTPException(status_code=409, detail="There is no running session to end.")
         raise HTTPException(status_code=404, detail="Request not found")
 
     await audit_logger.log(
@@ -246,6 +323,8 @@ async def list_emergency_requests(
     else:
         requests = await emergency_access.get_requests(status)
 
+    subjects = await _subjects(emergency_access, requests)
+
     return {
         "requests": [
             {
@@ -253,7 +332,8 @@ async def list_emergency_requests(
                 "requestor_id": r.requestor_id,
                 "scenario": r.scenario.value,
                 "justification": r.justification,
-                "requested_access": r.requested_access,
+                "requested_access": public_access(r.scenario.value, r.requested_access),
+                **_what_it_opens(r, subjects),
                 "status": r.status.value,
                 "created_at": r.created_at,
                 "approvals": len(r.approvals),
@@ -286,12 +366,15 @@ async def get_emergency_request(
     if not (is_requestor or is_approver or is_admin):
         raise HTTPException(status_code=403, detail="Cannot view this request")
 
+    subjects = await _subjects(emergency_access, [request])
+
     return {
         "request_id": request.request_id,
         "requestor_id": request.requestor_id,
         "scenario": request.scenario.value,
         "justification": request.justification,
-        "requested_access": request.requested_access,
+        "requested_access": public_access(request.scenario.value, request.requested_access),
+        **_what_it_opens(request, subjects),
         "status": request.status.value,
         "approvals": [
             {
@@ -328,6 +411,8 @@ async def complete_emergency_review(
         notes=data.notes,
     )
     if not found:
+        if await emergency_access.get_request(request_id):
+            raise HTTPException(status_code=409, detail="This request is still waiting, so there is nothing to review yet.")
         raise HTTPException(status_code=404, detail="Request not found")
 
     await audit_logger.log(

@@ -1,4 +1,4 @@
-"""Read-only partner directory for the existing Admin formal-hold selector."""
+"""Read-only partner directory: the formal-hold selector and the Partners page."""
 from __future__ import annotations
 
 import asyncio
@@ -22,6 +22,8 @@ _READ_TIMEOUT_SECONDS = 5
 
 class PartnerListItem(AdminResponseModel):
     id: str
+    # The partner's own workspace: its call limits are kept under this id.
+    account_id: str
     name: str
     status: PartnerStatus
     suspended_at: str | None = None
@@ -70,7 +72,7 @@ async def list_partners(
                 await conn.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY")
                 total = await conn.fetchval("SELECT count(*) FROM white_label_partners p" + where, *values)
                 rows = await conn.fetch(
-                    """SELECT p.id,p.company_name AS name,COALESCE(p.status,'unknown') AS status,
+                    """SELECT p.id,p.tenant_id AS account_id,p.company_name AS name,COALESCE(p.status,'unknown') AS status,
                               p.suspended_at,p.updated_at,
                               (SELECT count(*) FROM tenants t WHERE t.white_label_partner_id=p.id) AS tenant_count
                        FROM white_label_partners p""" + where

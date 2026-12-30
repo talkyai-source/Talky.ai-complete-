@@ -46,6 +46,8 @@ from uuid import UUID, uuid4
 import asyncpg
 
 from app.core.db_utils import acquire_with_tenant
+from app.domain.services.abuse_rules import check_abuse_rules
+from app.domain.services.call_volume_limits import check_volume_limits
 from app.domain.services.telephony_rate_limiter import TelephonyRateLimiter, RateLimitAction
 from app.domain.services.telephony_concurrency_limiter import TelephonyConcurrencyLimiter, LeaseKind
 from app.domain.services.phone_number_normalizer import (
@@ -472,9 +474,9 @@ class CallGuard:
                 queue_position = await self._get_queue_position(tenant_id)
             else:
                 decision = GuardDecision.BLOCK
-        elif GuardCheck.RATE_LIMIT in failed_checks:
+        elif GuardCheck.RATE_LIMIT in failed_checks or check_results[-1].details.get("throttle"):
             decision = GuardDecision.THROTTLE
-            retry_after_seconds = self._get_retry_after_seconds(tenant_id)
+            retry_after_seconds = self._get_retry_after_seconds(check_results)
         else:
             decision = GuardDecision.BLOCK
 
@@ -830,7 +832,14 @@ class CallGuard:
         )
 
     async def _check_rate_limit(
-        self, tenant_id: str, tenant_limits: Optional[TenantCallLimits] = None, **kwargs
+        self,
+        tenant_id: str,
+        tenant_limits: Optional[TenantCallLimits] = None,
+        partner_id: Optional[str] = None,
+        partner_limits: Optional[PartnerLimits] = None,
+        call_id: Optional[str] = None,
+        call_type: Optional[str] = None,
+        **kwargs,
     ) -> CheckResult:
         """Check rate limits using TelephonyRateLimiter."""
         if not tenant_limits:
@@ -849,6 +858,24 @@ class CallGuard:
                 policy_scope="calls",
                 metric_key="initiate",
             )
+
+        if decision.action == RateLimitAction.ALLOW and call_type == "outbound":
+            over = await check_volume_limits(
+                self._db_pool,
+                tenant_id=tenant_id,
+                tenant_limits=tenant_limits,
+                partner_id=partner_id,
+                partner_limits=partner_limits,
+                call_id=call_id,
+                concurrency_limiter=self._concurrency_limiter,
+            )
+            if over:
+                return CheckResult(
+                    check=GuardCheck.RATE_LIMIT,
+                    passed=False,
+                    reason=f"{over['window']}: {over['count']}/{over['limit']}",
+                    details=over,
+                )
 
         return CheckResult(
             check=GuardCheck.RATE_LIMIT,
@@ -1338,8 +1365,15 @@ class CallGuard:
             },
         )
 
-    async def _check_velocity(self, tenant_id: str, **kwargs) -> CheckResult:
-        """Check for recent abuse events indicating velocity anomalies."""
+    async def _check_velocity(
+        self,
+        tenant_id: str,
+        phone_number: Optional[str] = None,
+        call_id: Optional[str] = None,
+        call_type: Optional[str] = None,
+        **kwargs,
+    ) -> CheckResult:
+        """Recent abuse events, then the staff-written fraud rules."""
         try:
             async with acquire_with_tenant(self._db_pool, str(tenant_id)) as conn:
                 recent_events = await conn.fetchval(
@@ -1350,7 +1384,8 @@ class CallGuard:
                       AND created_at > NOW() - INTERVAL '1 hour'
                       AND severity IN ('high', 'critical')
                       AND resolved_at IS NULL
-                      AND COALESCE(action_details->>'source', '') <> 'abuse_observer'
+                      AND COALESCE(action_details->>'source', '')
+                          NOT IN ('abuse_observer', 'abuse_rule')
                     """,
                     tenant_id,
                 )
@@ -1369,6 +1404,28 @@ class CallGuard:
             if not _is_missing_schema_error(e):
                 raise
             logger.debug(f"abuse_events query failed (table may not exist): {e}")
+
+        if call_type == "outbound":
+            try:
+                stop = await check_abuse_rules(
+                    self._db_pool,
+                    self._redis,
+                    tenant_id=tenant_id,
+                    phone_number=phone_number,
+                    call_id=call_id,
+                )
+            except asyncpg.PostgresError as e:
+                if not _is_missing_schema_error(e):
+                    raise
+                logger.debug(f"abuse rules skipped (schema missing): {e}")
+                stop = None
+            if stop:
+                return CheckResult(
+                    check=GuardCheck.VELOCITY_CHECK,
+                    passed=False,
+                    reason=f"abuse_rule: {stop['rule_type']}",
+                    details={**stop, "throttle": stop["action"] == "throttle"},
+                )
 
         return CheckResult(
             check=GuardCheck.VELOCITY_CHECK,
@@ -1673,7 +1730,8 @@ class CallGuard:
             return None
 
         if not row:
-            return None
+            # Nothing saved: the standard limits, as the staff panel shows.
+            return PartnerLimits()
 
         limits = PartnerLimits(
             max_tenants=row["max_tenants"],
@@ -1731,31 +1789,41 @@ class CallGuard:
         return limits
 
     async def _get_partner_id(self, tenant_id: str) -> Optional[str]:
-        """Get partner ID for a tenant.
+        """The partner's own workspace id for a tenant, or None.
 
-        NOTE: The partner_id column on the tenants table requires a DBA-level
-        migration (ALTER TABLE owned by postgres). Until that migration is run,
-        this method returns None gracefully.
+        The product links a workspace through ``white_label_partner_id``;
+        ``tenants.partner_id`` is the older link, used when that one is empty or
+        the schema does not have it.
         """
+        # The partner record belongs to another tenant than the caller.
         try:
-            async with self._db_pool.acquire() as conn:
+            async with acquire_with_tenant(self._db_pool, None) as conn:
                 row = await conn.fetchrow(
                     """
-                    SELECT partner_id
-                    FROM tenants
-                    WHERE id = $1
+                    SELECT COALESCE(w.tenant_id, t.partner_id) AS partner_id
+                    FROM tenants t
+                    LEFT JOIN white_label_partners w ON w.id = t.white_label_partner_id
+                    WHERE t.id = $1
                     """,
                     tenant_id,
                 )
                 return str(row["partner_id"]) if row and row.get("partner_id") else None
         except asyncpg.PostgresError as e:
-            # Only a missing partner_id column means "no partner". Any other
-            # error must not read as "no partner": that would let
-            # _check_partner_active pass a suspended partner's tenant.
+            # Only missing schema falls through. Any other error must not read
+            # as "no partner": that would let _check_partner_active pass a
+            # suspended partner's tenant.
+            if not _is_missing_schema_error(e):
+                raise
+            logger.debug(f"white-label partner lookup failed (schema missing): {e}")
+        try:
+            async with acquire_with_tenant(self._db_pool, None) as conn:
+                row = await conn.fetchrow("SELECT partner_id FROM tenants WHERE id = $1", tenant_id)
+                return str(row["partner_id"]) if row and row.get("partner_id") else None
+        except asyncpg.PostgresError as e:
             if not _is_missing_schema_error(e):
                 raise
             logger.debug(f"partner_id lookup failed (column may not exist): {e}")
-            return None
+        return None
 
     async def _get_queue_position(self, tenant_id: str) -> int:
         """Get queue position for tenant."""
@@ -1770,10 +1838,9 @@ class CallGuard:
                 pass
         return 0
 
-    def _get_retry_after_seconds(self, tenant_id: str) -> int:
-        """Get retry-after seconds for throttled requests."""
-        # Default throttle window
-        return 60
+    def _get_retry_after_seconds(self, check_results: List[CheckResult]) -> int:
+        """The wait the failed check worked out, else 60."""
+        return check_results[-1].details.get("retry_after_seconds") or 60
 
     async def _log_decision(
         self,

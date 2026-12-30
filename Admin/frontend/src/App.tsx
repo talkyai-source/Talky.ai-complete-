@@ -5,6 +5,7 @@ import { AdminRouteGuard } from './components/AdminRouteGuard';
 import { LoginPage } from './pages/LoginPage';
 import { CommandCenterPage } from './pages/CommandCenterPage';
 import { TenantsPage } from './pages/TenantsPage';
+import { PartnersPage } from './pages/PartnersPage';
 import { CallsPage } from './pages/CallsPage';
 import { CampaignsPage } from './pages/CampaignsPage';
 import { TrunksPage } from './pages/TrunksPage';
@@ -75,6 +76,11 @@ function App() {
               </AdminRouteGuard>
             }
           />
+          <Route path="/partners" element={
+            <AdminRouteGuard allowedRoles={PLATFORM_ROLES}>
+              <PartnersPage />
+            </AdminRouteGuard>
+          } />
           <Route
             path="/calls"
             element={

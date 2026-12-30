@@ -80,6 +80,7 @@ async def receive_event(request: Request, settings: Settings = Depends(partner_s
         raise HTTPException(404, "Not found.", headers=_NO_STORE)
     signed = request.headers.getlist("x-appsumo-timestamp"), request.headers.getlist("x-appsumo-signature")
     marks = []
+    ref = ""  # start of the stored key digest: support can match it, nobody can rebuild the key from it
     try:
         async with asyncio.timeout(8):
             raw = await _body(request)
@@ -88,9 +89,10 @@ async def receive_event(request: Request, settings: Settings = Depends(partner_s
             delivery = webhook.parse_delivery(raw, settings.appsumo_product_id)
             if delivery.change is not None:
                 marks.append(delivery.change.receipt())
+                ref = " ref=" + delivery.change.fingerprint.hex()[:8]
                 async with acquire_with_tenant(pool, None, timeout=3) as conn:
                     result = await apply_change(conn, delivery.change)
-                logger.info("AppSumo event=%s result=%s", delivery.event, result)
+                logger.info("AppSumo event=%s result=%s%s", delivery.event, result, ref)
     except HTTPException:
         raise
     except webhook.BadSignature:
@@ -99,7 +101,7 @@ async def receive_event(request: Request, settings: Settings = Depends(partner_s
         raise HTTPException(401, "Event authentication failed.", headers=_NO_STORE) from None
     except (UnmappedPlan, DealError) as exc:
         reason = "unmapped_plan" if isinstance(exc, UnmappedPlan) else str(exc)
-        logger.warning("AppSumo event not applied reason=%s", reason)
+        logger.warning("AppSumo event not applied reason=%s%s", reason, ref)
         await delivery_health.note_failed(_delivery_store(), marks[-1])
         if reason in {"invalid_payload", "invalid_reference", "invalid_change", "wrong_product"}:
             raise HTTPException(400, "Invalid license event.", headers=_NO_STORE) from None

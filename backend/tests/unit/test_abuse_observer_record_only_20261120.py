@@ -34,14 +34,14 @@ class _VelocityConn:
         flat = " ".join(sql.split())
         assert "tenant_id = $1" in flat
         excludes = bool(re.search(
-            r"COALESCE\(action_details->>'source', ''\) <> 'abuse_observer'", flat))
+            r"COALESCE\(action_details->>'source', ''\) NOT IN \('abuse_observer', 'abuse_rule'\)", flat))
         n = 0
         for r in self.rows:
             if r["tenant_id"] != tenant_id or r["severity"] not in ("high", "critical"):
                 continue
             if r["resolved_at"] is not None:
                 continue
-            if excludes and (r["action_details"] or {}).get("source") == "abuse_observer":
+            if excludes and (r["action_details"] or {}).get("source") in ("abuse_observer", "abuse_rule"):
                 continue
             n += 1
         return n
@@ -65,6 +65,11 @@ async def test_observer_high_row_does_not_block_next_call(monkeypatch):
     g = _guard(monkeypatch, [_row("abuse_observer")])
     res = await g._check_velocity(TENANT)
     assert res.passed is True
+
+
+async def test_a_fraud_rules_own_event_does_not_block(monkeypatch):
+    g = _guard(monkeypatch, [_row("abuse_rule")])
+    assert (await g._check_velocity(TENANT)).passed is True
 
 
 async def test_non_observer_high_row_still_blocks(monkeypatch):

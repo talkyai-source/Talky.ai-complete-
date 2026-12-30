@@ -221,6 +221,22 @@ async def test_call_blocked_is_not_deferred(monkeypatch):
     assert result is None  # -> generic failure boundary -> classifier -> terminal
 
 
+@pytest.mark.asyncio
+@pytest.mark.parametrize("wrap", [
+    lambda reasons: _envelope("call_blocked", details={"reasons": reasons}),
+    lambda reasons: json.dumps({"detail": {"error": "call_blocked", "reasons": reasons}}),
+])
+async def test_a_fraud_rule_at_the_bridge_keeps_the_contact(monkeypatch, wrap):
+    """Another call can reach the rule's number between the dialer's check and the bridge's."""
+    for reasons in (["abuse_rule: repeat_number"], ["recent_abuse_events: 2"]):
+        w, result = await _call(monkeypatch, 429, wrap(reasons))
+        assert result == DialerWorker._BRIDGE_TRANSIENT_REJECT
+        assert w._last_bridge_defer == ("call_throttled", 600)
+    for reasons in (["abuse_rule: repeat_number", "number_on_dnc_list: internal"], [], [None], "abuse_rule: x"):
+        _, result = await _call(monkeypatch, 429, wrap(reasons))
+        assert result is None, "a do-not-call block or an unreadable answer is never retried"
+
+
 # ── process_job / replay wiring ──────────────────────────────────────
 
 

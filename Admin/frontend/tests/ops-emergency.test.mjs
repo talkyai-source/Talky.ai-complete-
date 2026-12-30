@@ -41,7 +41,7 @@ test('the reason is in the list; all requests can be shown, and an unused approv
         return answers({ one: () => response(detail({ status: 'approved' })), write: () => response({ request_id: ID, denied: true }) })(request, url);
     });
     assert.match(text(), /Investigating a live account takeover\./);
-    assert.match(text(), /does not open anything by itself yet/);
+    assert.match(text(), /Every other reason type is a written record only/);
     await type(field('Show'), '');
     // Signing in reads the list again, so only the order counts.
     assert.deepEqual([...new Set(asked)], ['?status=pending', '']);

@@ -34,6 +34,7 @@ from app.domain.services.call_guard import (
     CheckResult,
     GuardCheck,
     GuardDecision,
+    PartnerLimits,
     TenantCallLimits,
 )
 from app.workers.dialer_worker import _classify_guard_denial
@@ -284,6 +285,23 @@ async def test_partner_limits_are_none_only_when_the_table_is_missing(exc):
         return PARTNER
 
     guard._get_partner_id = _partner_id
+
+    assert await guard._get_partner_limits(TENANT) is None
+
+
+async def test_a_partner_without_a_saved_row_gets_the_standard_limits():
+    guard = _guard(_Conn(row=None))
+
+    async def _partner_id(_tenant_id):
+        return PARTNER
+
+    guard._get_partner_id = _partner_id
+
+    assert await guard._get_partner_limits(TENANT) == PartnerLimits()
+
+
+async def test_a_workspace_without_a_partner_has_no_partner_limits():
+    guard = _guard(_Conn(row=None))
 
     assert await guard._get_partner_limits(TENANT) is None
 

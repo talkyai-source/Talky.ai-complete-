@@ -118,7 +118,7 @@ def assert_expected_identity(request, principal):
         )
 
 
-async def load_session_principal(conn, claims):
+async def load_session_principal(conn, claims, *, second_step_exempt=False):
     """Current session and account proof for a fixed, verified JWT identity."""
     from app.core.security.sessions import get_session_by_id
 
@@ -134,7 +134,7 @@ async def load_session_principal(conn, claims):
     from app.core.security.platform_admin_mfa import (
         MFA_REQUIRED_CODE, policy_enabled, requires_verified_mfa,
     )
-    if requires_verified_mfa(principal, session, enabled=policy_enabled()):
+    if not second_step_exempt and requires_verified_mfa(principal, session, enabled=policy_enabled()):
         raise PrincipalUnavailable(MFA_REQUIRED_CODE)
     return principal
 

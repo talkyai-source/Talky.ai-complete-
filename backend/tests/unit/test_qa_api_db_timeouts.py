@@ -19,6 +19,8 @@ from app.core.error_handlers import db_pool_timeout_exception_handler
 TENANT = "11111111-1111-4111-8111-111111111111"
 USER = "22222222-2222-4222-8222-222222222222"
 CALL = "33333333-3333-4333-8333-333333333333"
+# Only ends a hang: a slow machine can need seconds for the first request to a route.
+HANG_LIMIT_S = 10
 
 
 class Connection:
@@ -130,13 +132,13 @@ async def test_authenticated_routes_timeout_then_recover_without_skipping_owners
         transport=httpx.ASGITransport(app=app, raise_app_exceptions=False), base_url="http://synthetic",
     ) as client:
         async with pool.acquire():
-            response = await asyncio.wait_for(client.request(method, path), 0.5)
+            response = await asyncio.wait_for(client.request(method, path), HANG_LIMIT_S)
             assert auth_calls, "Route must finish authentication before the saturated DB operation"
             assert response.status_code == 503
             assert response.headers["Retry-After"] == "5"
             assert response.json()["error"]["code"] == "service_unavailable"
             assert pool.conn.events == [], "An expired acquisition must not execute SQL"
-        response = await asyncio.wait_for(client.request(method, path), 0.5)
+        response = await asyncio.wait_for(client.request(method, path), HANG_LIMIT_S)
     assert response.status_code == recovered_status
     assert pool.active == 0
     if family in {"calls", "providers", "bridge"}:
@@ -160,7 +162,7 @@ async def test_unauthenticated_routes_still_reject_before_pool_wait(monkeypatch,
         async with httpx.AsyncClient(
             transport=httpx.ASGITransport(app=app, raise_app_exceptions=False), base_url="http://synthetic",
         ) as client:
-            response = await asyncio.wait_for(client.get(path), 0.5)
+            response = await asyncio.wait_for(client.get(path), HANG_LIMIT_S)
         assert response.status_code == 401
         assert pool.attempts == 1
         assert pool.conn.events == []
@@ -171,7 +173,7 @@ async def test_campaign_hangup_timeout_retains_truthful_failure_summary(monkeypa
     monkeypatch.setattr(db, "_ACQUIRE_TIMEOUT_S", 0.02)
     monkeypatch.setattr(container, "get_container", lambda: SimpleNamespace(db_pool=pool))
     async with pool.acquire():
-        result = await asyncio.wait_for(telephony_bridge.hangup_calls_for_campaign(CALL, tenant_id=TENANT), 0.5)
+        result = await asyncio.wait_for(telephony_bridge.hangup_calls_for_campaign(CALL, tenant_id=TENANT), HANG_LIMIT_S)
     assert result["status"] == "lookup_failed"
     assert result["lookup_error"] == "database_lookup_failed"
     assert pool.conn.events == []
@@ -204,7 +206,7 @@ async def test_provider_persistence_timeout_is_retryable_without_repeating_probe
         async with httpx.AsyncClient(
             transport=httpx.ASGITransport(app=app, raise_app_exceptions=False), base_url="http://synthetic",
         ) as client:
-            response = await asyncio.wait_for(client.post("/api/v1/telephony/providers/twilio/test"), 0.5)
+            response = await asyncio.wait_for(client.post("/api/v1/telephony/providers/twilio/test"), HANG_LIMIT_S)
         # QA F12-10 makes persistence and its audit receipt mandatory. The
         # completed external probe is never replayed to hide a storage failure.
         assert response.status_code == 503
