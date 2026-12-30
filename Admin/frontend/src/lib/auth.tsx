@@ -183,13 +183,21 @@ export function AuthProvider({ children }: { children: ReactNode }) {
             if (mfaRequiredFor(res.data.role)) {
                 // A full session without a second factor never opens the console. It only
                 // turns the second step on (Bearer in memory, never persisted), then ends.
+                // An old proof from this browser must not let a reload or another tab in.
+                save(MFA_MARKER_KEY, null);
                 api.setToken(res.data.access_token || null, false);
                 api.expectIdentity({ userId: res.data.user_id, tenantId: res.data.tenant_id });
                 const setup = beginOperation();
                 const started = await api.startTwoStep();
                 if (!setup.current()) return false;
                 const start = twoStepStart(started.data);
-                if (!start) { await endSetupSession(started.error?.message ?? MFA_REQUIRED_MESSAGE, null); return false; }
+                if (!start) {
+                    // The server already insists on a second step that this account does not have.
+                    await endSetupSession(started.error?.code === 'PLATFORM_ADMIN_MFA_REQUIRED'
+                        ? 'This account has no second step yet, and the server already asks for one. An engineer must first let this account set it up.'
+                        : started.error?.message ?? MFA_REQUIRED_MESSAGE, null);
+                    return false;
+                }
                 setupOperation.current = authOperation.current;
                 setState({ ...anonymous(), twoStepSetup: start });
                 return false;
@@ -247,7 +255,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const endTwoStepSetup = async (result: 'on' | 'cancelled' | 'unknown') => {
         if (setupOperation.current !== authOperation.current) return;
         await endSetupSession(result === 'on' ? null : result === 'cancelled' ? MFA_REQUIRED_MESSAGE
-            : 'It could not be confirmed that two-step sign-in is on. Sign in again: if you are asked for a code, it is on.',
+            : 'It could not be confirmed that two-step sign-in is on. Sign in again: if you are asked for a code, it is on. Then make new recovery codes on the website, page Security.',
         result === 'on' ? TWO_STEP_ON_MESSAGE : null);
     };
     const cancelMfa = () => {

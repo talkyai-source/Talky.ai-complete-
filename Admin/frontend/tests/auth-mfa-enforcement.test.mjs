@@ -71,6 +71,29 @@ test('a password login without a second step opens only its setup, never the con
     assert.equal(retryButton(), undefined, 'no session retry is offered for the MFA requirement');
 });
 
+test('an old proof in this browser does not let a reload or a second tab in while the setup is open', async () => {
+    localStorage.setItem(MARKER, JSON.stringify({ userId: ADMIN.id }));
+    state.route = routes({ login: fullToken(ADMIN), me: ADMIN, bearer: 'access-admin-A' });
+    await draw(); await signIn(ADMIN.email);
+    assert.equal(find('h1').textContent, 'Set up two-step sign-in');
+    assert.equal(localStorage.getItem(MARKER), null);
+    // The reload: the cookies of the password sign-in still answer /auth/me.
+    state.route = (request) => request.path.endsWith('/auth/me') ? response(ADMIN) : request.path.endsWith('/auth/logout') ? response({}) : denied();
+    api.setToken(null);
+    await render(el('p', null, 'closed'));
+    await draw();
+    assert.equal(principal(), 'signed out');
+    assert.equal(alertText(), C.MFA_REQUIRED_MESSAGE);
+});
+
+test('a server that already insists on the second step is explained', async () => {
+    state.route = routes({ login: fullToken(ADMIN), me: ADMIN, bearer: 'access-admin-A',
+        setup: () => response({ error: { code: 'platform_admin_mfa_required', message: 'Platform administrators must sign in again.' } }, 403) });
+    await draw(); await signIn(ADMIN.email);
+    assert.match(alertText(), /An engineer must first let this account set it up/);
+    assert.equal(principal(), 'signed out');
+});
+
 test('the first setup sends the code once, shows the recovery codes once, and ends in a new sign-in with a code', async () => {
     const answer = { enabled: true, recovery_codes: ['AAAA-1111', 'BBBB-2222'], recovery_codes_count: 2, message: 'on' };
     let login = fullToken(ADMIN);

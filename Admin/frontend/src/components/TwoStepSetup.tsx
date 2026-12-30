@@ -22,7 +22,7 @@ export function TwoStepSetup({ start, onEnd }: { start: TwoStepStart; onEnd: (re
         setSending(false); setCode('');
         if (Array.isArray(result.data?.recovery_codes) && result.data.recovery_codes.length > 0) { setRecovery(result.data.recovery_codes); return; }
         // Without a clear answer it may already be on: only a new sign-in shows which.
-        if (!result.error?.status || result.error.status >= 500) onEnd('unknown');
+        if (!result.error?.status || result.error.status >= 500 || result.error.code === 'INVALID_RESPONSE') onEnd('unknown');
         else setError(result.error.message);
     };
     const copy = async () => {
