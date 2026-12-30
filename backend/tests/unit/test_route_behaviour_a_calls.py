@@ -15,6 +15,7 @@ from app.api.v1.dependencies import CurrentUser, get_current_user, get_db_client
 from app.api.v1.endpoints import telephony_bridge
 from app.api.v1.endpoints.call_feedback import router as feedback_router
 from app.api.v1.endpoints.calls import router as calls_router
+from app.core import jwt_security
 from app.core.jwt_security import encode_access_token
 from app.core.security.api_security import rate_limit_dependency
 from app.core.security.rbac import reset_rbac_seeding_probe_cache
@@ -316,6 +317,8 @@ class _Adapter:
 @pytest.fixture
 def telephony(monkeypatch):
     reset_rbac_seeding_probe_cache()
+    # The environment may hold no key; the settings are read once per process.
+    monkeypatch.setattr(jwt_security, "_require_secret", lambda: "synthetic-" * 6)
     world = SimpleNamespace(owner=TENANT, grants=["calls:delete"], session=True, adapter=_Adapter())
 
     def handler(kind, sql, args):

@@ -10,6 +10,7 @@ import pytest
 
 from app.api.v1.dependencies import get_db_pool
 from app.api.v1.endpoints.support import admin, attachments, conversations
+from app.domain.services.support import attachment_files
 from app.domain.services.support.attachment_files import sign_download
 from tests.unit.test_route_behaviour_b_fakes import (
     OTHER_WORKSPACE, WORKSPACE, FakePool, account, admin_rules, build_app, call,
@@ -91,6 +92,8 @@ ATTACHMENT = uuid4()
 
 @pytest.fixture
 def stored_file(tmp_path, monkeypatch):
+    # The environment may hold no key; the settings are read once per process.
+    monkeypatch.setattr(attachment_files, "_signing_key", lambda: b"synthetic-link-key")
     monkeypatch.setenv("SUPPORT_ATTACHMENT_LOCAL_DIR", str(tmp_path))
     (tmp_path / "synthetic.txt").write_bytes(b"synthetic attachment")
     return {"id": ATTACHMENT, "storage_backend": "local", "storage_key": "synthetic.txt",
