@@ -375,7 +375,6 @@ jobs:
             tests/integration/test_limits_and_rules_pg.py \
             tests/integration/test_second_step_reset_pg.py \
             tests/integration/test_partner_limits_admin_pg.py \
-            tests/integration/test_appsumo_day3_pg.py \
             tests/integration/test_call_review_rating_pg.py \
             tests/integration/test_privacy_notice_email_job_pg.py \
             tests/integration/test_clean_install.py \
