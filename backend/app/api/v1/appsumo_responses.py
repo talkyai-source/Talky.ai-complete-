@@ -77,6 +77,8 @@ class AppSumoCounts(BaseModel):
     agents: NonNegativeInt
     campaigns: NonNegativeInt
     calls: NonNegativeInt
+    # Open team invitations; each holds a seat. None when they could not be read.
+    invitations: NonNegativeInt | None = None
 
 
 class AppSumoAccount(BaseModel):

@@ -276,6 +276,13 @@ async def _has_paid_plan(conn, tenant, tenant_id):
            AND status IN ('creating','ready','unknown') LIMIT 1""", tenant_id))
 
 
+async def invited_emails(redis, tenant_id: UUID | str) -> set[str]:
+    """Everyone with an open invitation; each holds one seat."""
+    async with asyncio.timeout(2):
+        pending = await team_invites.pending(redis, str(tenant_id), now=datetime.now(timezone.utc))
+    return {invite.email for invite in pending}
+
+
 async def require_invite_capacity(conn, redis, tenant_id: UUID | str, *, recipient: str | None = None) -> None:
     """Check open links under the same tenant lock used to admit new members.
 
@@ -292,9 +299,7 @@ async def require_invite_capacity(conn, redis, tenant_id: UUID | str, *, recipie
         raise DealError("deal_unavailable")
     if redis is None:
         raise RuntimeError("Cannot verify team invitations")
-    async with asyncio.timeout(2):
-        pending = await team_invites.pending(redis, str(tenant_id), now=datetime.now(timezone.utc))
-    recipients = {invite.email for invite in pending}
+    recipients = await invited_emails(redis, tenant_id)
     if recipient is not None:
         recipients.add(recipient)
     await _require_seats(conn, tenant_id, grant["users"], len(recipients))

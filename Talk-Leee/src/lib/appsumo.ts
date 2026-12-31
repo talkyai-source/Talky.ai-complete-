@@ -25,7 +25,9 @@ const usage = z.object({
   purchased_minutes_left: count,
   included_minutes_left: count,
 });
-const counts = z.object({ users: count, agents: count, campaigns: count, calls: count });
+const counts = z.object({ users: count, agents: count, campaigns: count, calls: count,
+  // Open invitations hold a seat. Absent from an older server, null when they could not be read.
+  invitations: count.nullable().optional() });
 const account = z.object({
   enabled: z.literal(true),
   tenant_id: z.string().uuid(),

@@ -119,6 +119,24 @@ test("above the tier in seats, agents or campaigns the card says new calls are p
   }
 });
 
+test("open invitations are named under the seats, and nothing is said without them", () => {
+  const counts = { users: 1, agents: 0, campaigns: 1, calls: 0 };
+  for (const [invitations, shown] of [[1, "1 open invitation also holds a seat."], [2, "2 open invitations also hold a seat each."]] as const) {
+    show(<DealLimits plan={terms} counts={{ ...counts, invitations }} />);
+    assert.ok(screen.getByText(shown));
+    assert.ok(screen.getByText("1 of 2"));
+    assert.equal(screen.queryByText(/New calls are paused/) === null, true);
+    cleanup();
+  }
+  for (const invitations of [0, null, undefined]) {
+    show(<DealLimits plan={terms} counts={{ ...counts, invitations }} />);
+    assert.equal(screen.queryByText(/open invitation/) === null, true);
+    cleanup();
+  }
+  assert.deepEqual(parseDealView({ ...active, counts: { ...counts, invitations: null } }, tenant),
+    { ...active, counts: { ...counts, invitations: null } });
+});
+
 test("more calls than the tier allows at once shows no note", () => {
   show(<DealLimits plan={terms} counts={{ users: 1, agents: 0, campaigns: 1, calls: 2 }} />);
   assert.ok(screen.getByText("2 of 1"));
