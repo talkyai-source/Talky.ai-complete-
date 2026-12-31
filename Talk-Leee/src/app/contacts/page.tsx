@@ -1404,7 +1404,7 @@ export default function ContactsPage() {
                                     <span className="block text-sm font-normal text-muted-foreground sm:ml-2 sm:inline">· filtered to {activeListName}</span>
                                 )}
                             </h3>
-                            <Button
+                            {canChange && <Button
                                 size="sm"
                                 className="w-full sm:w-auto"
                                 aria-expanded={showAddContact}
@@ -1413,7 +1413,7 @@ export default function ContactsPage() {
                             >
                                 <Plus className="w-4 h-4" />
                                 Add contact
-                            </Button>
+                            </Button>}
                         </div>
 
                         {contactEditor}

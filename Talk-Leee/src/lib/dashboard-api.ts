@@ -260,6 +260,26 @@ export function campaignStartErrorMessage(error: unknown): string {
     return "Failed to start campaign";
 }
 
+// A start refused for an AppSumo license answers 403 with the reason in
+// `details.reason` and a general "account on hold" sentence. For these two
+// reasons the page shows the license sentence of
+// backend/app/domain/services/appsumo/messages.py and a link to Billing.
+const DEAL_START_REFUSALS: Record<string, string> = {
+    license_revoked: "Calling is paused. A workspace admin can review the license and prepaid minutes in Billing.",
+    deal_agents: "This tier has no free agent slots. Pause a running or scheduled campaign first.",
+};
+
+/** The message for a refused start, and whether a link to Billing goes under it. */
+export function campaignStartRefusal(error: unknown): { message: string; billingLink: boolean } {
+    if (isApiClientError(error) && error.status === 403) {
+        const reason = (error.details as { reason?: unknown } | null | undefined)?.reason;
+        if (typeof reason === "string" && Object.prototype.hasOwnProperty.call(DEAL_START_REFUSALS, reason)) {
+            return { message: DEAL_START_REFUSALS[reason]!, billingLink: true };
+        }
+    }
+    return { message: campaignStartErrorMessage(error), billingLink: false };
+}
+
 // Call Types
 export interface Call {
     id: string;

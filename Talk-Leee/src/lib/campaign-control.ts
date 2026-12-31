@@ -15,7 +15,7 @@
 import { useSyncExternalStore } from "react";
 
 import {
-    campaignStartErrorMessage,
+    campaignStartRefusal,
     dashboardApi,
     type CampaignControlResponse,
     type CampaignStartOptions,
@@ -87,7 +87,7 @@ export function terminationNoticeText(summary: Partial<CampaignTerminationSummar
     return LIVE_CALLS_UNCHECKED_TEXT;
 }
 
-export type CampaignControlNotice = { kind: "success" | "warning" | "error"; lines: string[] };
+export type CampaignControlNotice = { kind: "success" | "warning" | "error"; lines: string[]; /** A "View billing" link goes under the lines. */ billingLink?: boolean };
 
 function terminationNotice(summary: Partial<CampaignTerminationSummary> | null | undefined): CampaignControlNotice {
     return {
@@ -147,7 +147,7 @@ export type CampaignStartOutcome = {
     startedIds: string[];
     /** Sum of the responses' `jobs_withheld`; absent when no response carried it (an older server). */
     withheld?: number;
-    notStarted: Array<{ id: string; name: string; reason: string }>;
+    notStarted: Array<{ id: string; name: string; reason: string; billingLink?: boolean }>;
 };
 
 /**
@@ -172,7 +172,8 @@ export async function runCampaignStarts(
                 const withheld = Number(response?.jobs_withheld) || 0;
                 if (withheld > 0) outcome.withheld = (outcome.withheld ?? 0) + withheld;
             } catch (err) {
-                outcome.notStarted.push({ id: target.id, name: target.name, reason: campaignStartErrorMessage(err) });
+                const refusal = campaignStartRefusal(err);
+                outcome.notStarted.push({ id: target.id, name: target.name, reason: refusal.message, ...(refusal.billingLink ? { billingLink: true } : {}) });
                 endCampaignAction("starting", target.id);
             }
         }
@@ -203,7 +204,8 @@ export function startOutcomeNotice(outcome: CampaignStartOutcome): CampaignContr
     ];
     if (lines.length === 0) return null;
     if (outcome.notStarted.length === 0) return { kind: withheld > 0 ? "warning" : "success", lines };
-    return { kind: outcome.queued === null ? "error" : "warning", lines };
+    const billingLink = outcome.notStarted.some((entry) => entry.billingLink) ? { billingLink: true } : {};
+    return { kind: outcome.queued === null ? "error" : "warning", lines, ...billingLink };
 }
 
 // --------------------------------------------------------------- stop / pause

@@ -1,6 +1,7 @@
 "use client";
 
 import { Suspense, useCallback, useEffect, useRef, useState } from "react";
+import Link from "next/link";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { DashboardLayout } from "@/components/layout/dashboard-layout";
 import { Button } from "@/components/ui/button";
@@ -218,6 +219,8 @@ function CampaignDetailScope({ campaignId }: { campaignId: string }) {
     // Why the last Start attempt was refused, in the server's own words.
     // Empty until something is actually refused; never pre-populated.
     const [startError, setStartError] = useState("");
+    // A start refused for the AppSumo license: a link to Billing goes under the sentence.
+    const [startErrorBillingLink, setStartErrorBillingLink] = useState(false);
     const canStart = Boolean(campaign && canStartCampaign(campaign.status));
     const readiness = useCampaignReadiness([campaignId], canStart);
     // Duplicate (3.1): the same shared copy routine and rules as the campaign
@@ -404,6 +407,7 @@ function CampaignDetailScope({ campaignId }: { campaignId: string }) {
                 // to it refresh underneath, so the reason stays readable beside the
                 // numbers that explain it instead of vanishing on acknowledge.
                 setStartError(outcome.notStarted[0]!.reason);
+                setStartErrorBillingLink(outcome.notStarted[0]!.billingLink === true);
             }
             // Refresh status and quota so the button/banner reflect reality.
             await loadData();
@@ -416,6 +420,7 @@ function CampaignDetailScope({ campaignId }: { campaignId: string }) {
         // would 402 anyway. The banner above the button explains why.
         if (outOfMinutes) {
             setStartError(outOfMinutesText(minutes));
+            setStartErrorBillingLink(false);
             return;
         }
         setStartError("");
@@ -597,11 +602,11 @@ function CampaignDetailScope({ campaignId }: { campaignId: string }) {
                                     {minutes.remaining_minutes} AI minutes left
                                 </span>
                             )}
-                            <TestAgentButton
+                            {canChange && <TestAgentButton
                                 campaignId={campaignId}
                                 disabled={actionLoading}
                                 agentName={campaign.script_config?.agent_names?.[0]}
-                            />
+                            />}
                             {canChange ? (
                                 <Button variant="outline" onClick={() => router.push(`/campaigns/${campaignId}/edit`)} disabled={actionLoading}>
                                     <Pencil className="w-4 h-4" />
@@ -694,7 +699,12 @@ function CampaignDetailScope({ campaignId }: { campaignId: string }) {
                     {startError ? (
                         <div role="alert" className="content-card border-red-500/30 bg-red-500/5 flex items-start gap-3">
                             <AlertTriangle className="w-5 h-5 text-red-500 shrink-0 mt-0.5" aria-hidden />
-                            <p className="text-sm text-muted-foreground">{startError}</p>
+                            <div className="min-w-0 space-y-1 text-sm text-muted-foreground">
+                                <p>{startError}</p>
+                                {startErrorBillingLink ? (
+                                    <p><Link href="/billing/" prefetch={false} className="font-medium text-foreground underline underline-offset-4">View billing</Link></p>
+                                ) : null}
+                            </div>
                         </div>
                     ) : null}
 

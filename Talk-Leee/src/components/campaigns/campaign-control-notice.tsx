@@ -5,6 +5,7 @@
  * (production-readiness 3.2 + 3.3): one line per sentence, shown on the
  * campaign list and the campaign detail page in place of a native alert().
  */
+import Link from "next/link";
 import type { CampaignControlNotice } from "@/lib/campaign-control";
 import { cn } from "@/lib/utils";
 
@@ -30,6 +31,9 @@ export function CampaignControlNoticeBox({ notice, testId = "campaign-control-no
             {notice.lines.map((line, index) => (
                 <p key={`${index}-${line}`}>{line}</p>
             ))}
+            {notice.billingLink ? (
+                <p><Link href="/billing/" prefetch={false} className="underline underline-offset-4">View billing</Link></p>
+            ) : null}
         </div>
     );
 }
