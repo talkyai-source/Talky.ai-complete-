@@ -4,6 +4,7 @@ import Link from "next/link";
 import { ArrowUpRight } from "lucide-react";
 import { PhoneLineNotice } from "@/components/dashboard/phone-line-notice";
 import { isDealPlan } from "@/lib/appsumo";
+import { useSignedInUser } from "@/lib/auth-context";
 import { useBillingPlan } from "@/lib/billing-api";
 
 // The plan id of an AppSumo license that has ended (backend: app/domain/services/appsumo/__init__.py PAUSED_PLAN).
@@ -48,7 +49,11 @@ export function FirstCallSetup() {
     // license already has its plan, so its list leaves out "Choose your plan".
     // Nothing is shown until the first answer, so that step never shows and
     // then goes. A plan that could not be read keeps the full list, silently.
-    const plan = useBillingPlan(undefined, true);
+    // The read is kept per workspace and person, as on the Billing page, so
+    // after a workspace switch the other workspace's answer is never shown.
+    const user = useSignedInUser();
+    const scope = user?.tenant_id && user.id ? `${user.tenant_id}:${user.id}` : undefined;
+    const plan = useBillingPlan(scope, true);
     if (plan.isPending && plan.failureCount === 0) return null;
     const planId = plan.data?.plan_id;
     const hasActiveDeal = isDealPlan(planId) && planId !== ENDED_DEAL_PLAN;

@@ -89,7 +89,8 @@ export const billingKeys = {
 // `quiet`: a failed read raises no notification (the dashboard's setup steps, which then stay as they are).
 export function useBillingPlan(scope?: string, quiet = false) {
   return useQuery({
-    queryKey: [...billingKeys.plan(), scope ?? (quiet ? "quiet" : "legacy")],
+    // A quiet read never shares an entry with the Billing page's read of the same scope.
+    queryKey: scope && quiet ? [...billingKeys.plan(), scope, "quiet"] : [...billingKeys.plan(), scope ?? (quiet ? "quiet" : "legacy")],
     meta: quiet ? { inlineError: () => true } : undefined,
     queryFn: async () => {
       // Backend exposes /billing/subscription (plan + status + period).

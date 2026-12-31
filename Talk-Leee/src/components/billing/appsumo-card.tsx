@@ -6,6 +6,7 @@ import { useQuery } from "@tanstack/react-query";
 import { ArrowRight, Bot, CalendarDays, Megaphone, PhoneCall, Users } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { dealDate, dealError, readDeal, type DealAccount, type DealTerms } from "@/lib/appsumo";
+import { isApiClientError } from "@/lib/http-client";
 
 const format = new Intl.NumberFormat("en");
 
@@ -19,6 +20,9 @@ export function useDealAccount(scope: string | undefined) {
     staleTime: 0,
     retry: false,
     refetchOnWindowFocus: "always",
+    // Both screens that use this read show its failure in place with a way to retry, so no
+    // pop-up repeats it. An ended sign-in still gets the app's own notice.
+    meta: { inlineError: (error: unknown) => !(isApiClientError(error) && (error.code === "unauthorized" || error.status === 401)) },
   });
 }
 

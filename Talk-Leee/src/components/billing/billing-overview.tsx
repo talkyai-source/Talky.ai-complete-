@@ -562,7 +562,7 @@ function UsageSummarySection({
                   {formatDate(readoutDay.date)} · {readoutDay.minutesUsed} AI minutes
                 </p>
               ) : null}
-              <div className="relative flex h-full items-end gap-2">
+              <div className="relative flex h-full items-end gap-0.5 sm:gap-2">
                 {daily.map((d) => {
                   const h = (d.minutesUsed / max) * 100;
                   return (

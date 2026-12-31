@@ -244,7 +244,7 @@ export default function SettingsPage() {
                                         <div className="text-sm font-semibold capitalize text-gray-900 dark:text-zinc-100">{type}</div>
                                     <div className="mt-1 text-sm text-muted-foreground">Choose whether to show a popup and adjust its priority.</div>
                                     </div>
-                                    <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+                                    <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center">
                                         <div className="flex items-center justify-between gap-3 rounded-xl border border-gray-200 bg-white px-4 py-2 shadow-sm transition-[transform,background-color,box-shadow,border-color] duration-150 ease-out hover:-translate-y-0.5 hover:after:absolute hover:after:inset-x-0 hover:after:top-full hover:after:box-content hover:after:h-0.5 hover:after:border-transparent hover:after:[border-bottom-width:inherit] hover:after:content-[''] hover:bg-gray-50 hover:shadow-md dark:border-white/10 dark:bg-white/5 dark:hover:bg-white/10 dark:hover:shadow-[0_10px_30px_rgba(0,0,0,0.22)] sm:w-[220px]">
                                             <div className="text-sm font-semibold text-gray-900 dark:text-zinc-100">Enabled</div>
                                             <Switch
