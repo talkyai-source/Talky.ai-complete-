@@ -24,7 +24,8 @@ from app.domain.services.appsumo import codes, delivery_health, oidc, webhook
 from app.domain.services.appsumo.account import account_view, fresh_session
 from app.domain.services.appsumo.catalog import UnmappedPlan
 from app.domain.services.appsumo.licenses import (
-    DealError, apply_change, claim, fingerprint, issue_ticket, require_invite_capacity, resume_prepaid,
+    DealError, apply_change, claim, fingerprint, invited_emails, issue_ticket, require_invite_capacity,
+    resume_prepaid,
 )
 from app.domain.services.appsumo.messages import MESSAGES
 
@@ -391,6 +392,14 @@ async def review_code(body: CodeSubmission, request: Request, response: Response
     return {"result": "review"}
 
 
+async def _open_invitations(tenant_id: UUID) -> int | None:
+    """They only explain the seat count, so the page never fails without them."""
+    try:
+        return len(await invited_emails(_delivery_store(), tenant_id))
+    except Exception:
+        return None
+
+
 @router.get("/billing/appsumo", response_model=BuyerResponse)
 async def license_overview(request: Request, response: Response, user: CurrentUser = Depends(read_billing),
                            settings: Settings = Depends(get_settings), pool=Depends(get_db_pool)):
@@ -404,6 +413,8 @@ async def license_overview(request: Request, response: Response, user: CurrentUs
         async with acquire_with_tenant(pool, None) as conn:
             view = await account_view(conn, tenant_id, ticket=ticket)
             recent = admin and await fresh_session(conn, session_id, user_id)
+        if view["counts"]:
+            view["counts"]["invitations"] = await _open_invitations(tenant_id)
         if not settings.appsumo_enabled and view["status"] == "none" and not view["prepaid_resumed"]:
             return {"enabled": False}
         return {"enabled": True, "owner": admin, "recent_sign_in": recent, "intake_open": _intake_open(settings),

@@ -22,6 +22,7 @@ from app.core.postgres_adapter import Client
 from app.core.db_utils import acquire_with_tenant
 
 from app.domain.models.dialer_job import DialerJob, JobStatus
+from app.domain.services.appsumo.messages import limit_code
 from app.domain.services.queue_service import DialerQueueService
 
 logger = logging.getLogger(__name__)
@@ -560,6 +561,10 @@ class CampaignService:
             readiness = await self._evaluate_outbound_readiness(campaign, campaign_id, str(tenant_id))
             if not readiness["ready"]:
                 raise CampaignReadinessError(readiness)
+            pool = getattr(self.db_client, "pool", None)
+            if pool is not None and not campaign_was_running:
+                from app.domain.services.appsumo.admission import refuse_full_start
+                await refuse_full_start(pool, tenant_id, campaign_id)
 
             if requested_first_speaker is not None:
                 from app.core.db_utils import acquire_with_tenant
@@ -775,28 +780,35 @@ class CampaignService:
             # payload. Set running after the durable insert but before Redis so
             # it can neither observe a missing job row nor skip valid work as a
             # stopped campaign. A failed status write leaves only recoverable
-            # ``pending`` rows and exposes no Redis payload.
-            if only_lead_ids is not None:
-                # A contact queued mid-run: the campaign's counters and its
-                # start time stay exactly as they are.
-                await self._update_campaign_status(
-                    campaign_id, status="running", tenant_id=scoping_tenant_id,
-                    stamp_started_at=False, from_statuses=start_from,
-                )
-            elif list_id is None:
-                await self._update_campaign_status(
-                    campaign_id,
-                    status="running",
-                    total_leads=self._restart_total_leads(campaign, len(leads)),
-                    tenant_id=scoping_tenant_id,
-                    stamp_started_at=not campaign.get("started_at"),
-                    from_statuses=start_from,
-                )
-            else:
-                await self._update_campaign_status(
-                    campaign_id, status="running", tenant_id=scoping_tenant_id,
-                    from_statuses=start_from,
-                )
+            # ``pending`` rows and exposes no Redis payload. A start that is
+            # REFUSED (the plan's limit, or a stop or delete that came first)
+            # takes its own new rows back.
+            try:
+                if only_lead_ids is not None:
+                    # A contact queued mid-run: the campaign's counters and its
+                    # start time stay exactly as they are.
+                    await self._update_campaign_status(
+                        campaign_id, status="running", tenant_id=scoping_tenant_id,
+                        stamp_started_at=False, from_statuses=start_from,
+                    )
+                elif list_id is None:
+                    await self._update_campaign_status(
+                        campaign_id,
+                        status="running",
+                        total_leads=self._restart_total_leads(campaign, len(leads)),
+                        tenant_id=scoping_tenant_id,
+                        stamp_started_at=not campaign.get("started_at"),
+                        from_statuses=start_from,
+                    )
+                else:
+                    await self._update_campaign_status(
+                        campaign_id, status="running", tenant_id=scoping_tenant_id,
+                        from_statuses=start_from,
+                    )
+            except Exception as refused:
+                if isinstance(refused, (CampaignStateError, CampaignDirectionError)) or limit_code(refused):
+                    await self._withdraw_refused_jobs(campaign_id, scoping_tenant_id, jobs_data)
+                raise
 
             # 6b. A RESUME: the dialler parked this campaign's jobs for the long
             # pause delay. Make them due now so dialling restarts within seconds;
@@ -1790,6 +1802,36 @@ class CampaignService:
                 jobs_pending=len(jobs_data),
             )
         return returned_ids
+
+    async def _withdraw_refused_jobs(
+        self, campaign_id: str, tenant_id: Optional[str], jobs_data: List[Dict[str, Any]],
+    ) -> None:
+        """Cancel the rows a refused start wrote, unless the campaign runs after all.
+
+        When another start won, that campaign is running and these rows are its
+        work: a repeat Start queues them. Only rows still ``pending`` change, and a
+        failure here never replaces the refusal; the next Start picks them up.
+        """
+        if not jobs_data:
+            return
+        try:
+            current = await self.get_campaign(campaign_id, tenant_id=tenant_id)
+            if current.get("status") == "running" and current.get("direction", "outbound") == "outbound":
+                return
+            response = (
+                self.db_client.table("dialer_jobs")
+                .update({"status": "cancelled", "updated_at": datetime.utcnow().isoformat()})
+                .eq("tenant_id", str(jobs_data[0]["tenant_id"]))
+                .eq("campaign_id", str(campaign_id))
+                .in_("id", [str(row["id"]) for row in jobs_data])
+                .eq("status", "pending")
+                .execute()
+            )
+            if getattr(response, "error", None):
+                raise RuntimeError("refused jobs could not be cancelled")
+        except Exception as exc:  # noqa: BLE001 - the refusal itself is what the caller must see
+            logger.warning("campaign %s: jobs of a refused start not withdrawn (%s)",
+                           campaign_id, type(exc).__name__)
 
     async def _confirm_job_dispatched(self, job: DialerJob) -> None:
         """Move one durable outbox row from pending to queued exactly once."""

@@ -27,6 +27,7 @@ async def test_start_or_resume_dispatches_saved_speaker_when_omitted(monkeypatch
     service = CampaignService(db, queue_service=queue)
     monkeypatch.setattr(service, "_evaluate_outbound_readiness", AsyncMock(return_value={"ready": True}))
     db.pool = object()
+    monkeypatch.setattr("app.domain.services.appsumo.admission.refuse_full_start", AsyncMock())  # test_appsumo_day3_pg.py
     class Connection:
         async def fetchval(self, sql, campaign_id, tenant_id, speaker):
             assert "tenant_id = $2" in sql and "jsonb_set" in sql

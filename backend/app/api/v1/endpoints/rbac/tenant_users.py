@@ -262,25 +262,39 @@ async def add_user_to_tenant(
                 detail=f"Invalid role: {request.role_name}",
             )
 
-        # Insert tenant user
+        # A present member is updated, never inserted again: the seat limit counts
+        # an insert as one more person, so a full workspace refused its own member.
         try:
-            result = await conn.fetchrow(
-                """
-                INSERT INTO tenant_users
-                    (user_id, tenant_id, role_id, is_primary, status, invited_by, invited_at)
-                VALUES ($1, $2, $3, $4, 'active', $5, NOW())
-                ON CONFLICT (user_id, tenant_id) DO UPDATE SET
-                    role_id = EXCLUDED.role_id,
-                    status = 'active',
-                    updated_at = NOW()
-                RETURNING id, user_id, tenant_id, role_id, is_primary, status, invited_at, joined_at
-                """,
-                request.user_id,
-                request.tenant_id,
-                role_row["id"],
-                request.is_primary,
-                current_user.id,
-            )
+            if before:
+                result = await conn.fetchrow(
+                    """
+                    UPDATE tenant_users
+                    SET role_id = $1, status = 'active', updated_at = NOW()
+                    WHERE user_id = $2 AND tenant_id = $3
+                    RETURNING id, user_id, tenant_id, role_id, is_primary, status, invited_at, joined_at
+                    """,
+                    role_row["id"],
+                    request.user_id,
+                    request.tenant_id,
+                )
+            else:
+                result = await conn.fetchrow(
+                    """
+                    INSERT INTO tenant_users
+                        (user_id, tenant_id, role_id, is_primary, status, invited_by, invited_at)
+                    VALUES ($1, $2, $3, $4, 'active', $5, NOW())
+                    ON CONFLICT (user_id, tenant_id) DO UPDATE SET
+                        role_id = EXCLUDED.role_id,
+                        status = 'active',
+                        updated_at = NOW()
+                    RETURNING id, user_id, tenant_id, role_id, is_primary, status, invited_at, joined_at
+                    """,
+                    request.user_id,
+                    request.tenant_id,
+                    role_row["id"],
+                    request.is_primary,
+                    current_user.id,
+                )
         except Exception as e:
             logger.error(f"Failed to add user to tenant: {e}")
             raise HTTPException(

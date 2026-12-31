@@ -427,8 +427,10 @@ function ForgotPasswordInner() {
 
 export default function ForgotPasswordPage() {
     return (
-        <Suspense>
-            <ForgotPasswordInner />
-        </Suspense>
+        <main>
+            <Suspense>
+                <ForgotPasswordInner />
+            </Suspense>
+        </main>
     );
 }

@@ -30,6 +30,7 @@ export function DealLimits({ plan, counts }: { plan: DealTerms; counts?: DealAcc
     { icon: PhoneCall, title: "Calls at once", value: plan.concurrent_calls, used: counts?.calls },
   ];
   // The server refuses new calls while seats, agents or campaigns are above the tier. Calls at once is not one of them.
+  const invited = counts?.invitations ?? 0;
   const above = Boolean(counts && (counts.users > plan.users || counts.agents > plan.agents
     || counts.campaigns > plan.campaigns));
   const list = (
@@ -46,13 +47,20 @@ export function DealLimits({ plan, counts }: { plan: DealTerms; counts?: DealAcc
       ))}
     </dl>
   );
-  if (!above) return list;
+  if (!above && !invited) return list;
   return (
     <div className="space-y-3">
       {list}
-      <p className="text-sm leading-6 text-amber-800 dark:text-amber-300">
-        New calls are paused because you use more than your tier includes. Remove what you do not need, or change your tier in AppSumo.
-      </p>
+      {invited > 0 && (
+        <p className="text-sm leading-6 text-muted-foreground">
+          {invited === 1 ? "1 open invitation also holds a seat." : `${format.format(invited)} open invitations also hold a seat each.`}
+        </p>
+      )}
+      {above && (
+        <p className="text-sm leading-6 text-amber-800 dark:text-amber-300">
+          New calls are paused because you use more than your tier includes. Remove what you do not need, or change your tier in AppSumo.
+        </p>
+      )}
     </div>
   );
 }

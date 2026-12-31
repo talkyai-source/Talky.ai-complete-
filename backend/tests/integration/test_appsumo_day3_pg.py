@@ -27,6 +27,7 @@ from app.domain.services.appsumo.account import account_view
 from app.domain.services.appsumo.licenses import (
     Change, apply_change, claim, fingerprint, issue_ticket, publish,
 )
+from app.domain.services import team_invites
 from app.domain.services.audit_logger import AuditLogger
 from app.domain.services.call_guard import CallGuard
 from app.domain.services.campaign_service import CampaignService
@@ -209,7 +210,7 @@ async def test_new_calls_are_refused_while_a_count_is_above_the_tier(deal, over)
     assert await db.fetchval(_DIAL, tenant, running)
 
 
-async def test_license_page_answer_carries_the_counts(shop):
+async def test_license_page_answer_carries_the_counts(shop, monkeypatch):
     await _prepare(shop)
     assert (await _details(shop))["counts"] is None
     bound = await shop.http.post(BASE + "/claim", headers={"Origin": "https://app.example.invalid"},
@@ -217,17 +218,26 @@ async def test_license_page_answer_carries_the_counts(shop):
     assert bound.status_code == 200, bound.text
     await shop.conn.execute(_CAMPAIGN, shop.tenant, "running")
     # The rolled-back fixture's workspace has two members (owner and agent).
-    assert (await _details(shop))["counts"] == {"users": 2, "agents": 1, "campaigns": 1, "calls": 0}
+    counts = {"users": 2, "agents": 1, "campaigns": 1, "calls": 0}
+    assert (await _details(shop))["counts"] == {**counts, "invitations": 0}
+
+    # An open invitation holds a seat; asking the same person twice holds one.
+    for email in ("one@example.invalid", "two@example.invalid", "two@example.invalid"):
+        await team_invites.issue(shop.invite_cache, tenant_id=str(shop.tenant), email=email, role_name="user",
+                                 invited_by=str(shop.admin), now=datetime.now(UTC))
+    assert (await _details(shop))["counts"] == {**counts, "invitations": 2}
+
+    async def unreachable(*_args, **_kwargs):
+        raise ConnectionError("synthetic")
+
+    monkeypatch.setattr(team_invites, "pending", unreachable)
+    assert (await _details(shop))["counts"] == {**counts, "invitations": None}
 
 
 # -- adding a removed member back --------------------------------------------
 
-async def test_adding_a_removed_member_back_into_a_full_workspace_is_a_409(deal, monkeypatch):
+async def _add_member(deal, monkeypatch, role_name):
     db, tenant = deal.conn, deal.a
-    await _bind(deal)  # two seats: the owner and one member
-    await db.execute("UPDATE tenant_users SET status='removed' WHERE user_id=$1 AND tenant_id=$2",
-                     deal.member, tenant)
-    await db.execute(_SEAT, await _person(db, tenant), tenant, "active")
 
     @asynccontextmanager
     async def scoped(_pool, tenant_id):
@@ -245,12 +255,36 @@ async def test_adding_a_removed_member_back_into_a_full_workspace_is_a_409(deal,
     app.dependency_overrides[get_db_client] = lambda: SimpleNamespace(pool=None)
     app.dependency_overrides[get_audit_logger] = lambda: audit
     async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test") as http:
-        response = await http.post("/rbac/tenant-users", json={
-            "user_id": str(deal.member), "tenant_id": str(tenant), "role_name": "user"})
+        return await http.post("/rbac/tenant-users", json={
+            "user_id": str(deal.member), "tenant_id": str(tenant), "role_name": role_name})
+
+
+async def test_adding_a_removed_member_back_into_a_full_workspace_is_a_409(deal, monkeypatch):
+    db, tenant = deal.conn, deal.a
+    await _bind(deal)  # two seats: the owner and one member
+    await db.execute("UPDATE tenant_users SET status='removed' WHERE user_id=$1 AND tenant_id=$2",
+                     deal.member, tenant)
+    await db.execute(_SEAT, await _person(db, tenant), tenant, "active")
+
+    response = await _add_member(deal, monkeypatch, "user")
     assert response.status_code == 409, response.text
     assert response.json()["error"]["code"] == "deal_users"
     assert await db.fetchval("SELECT status FROM tenant_users WHERE user_id=$1 AND tenant_id=$2",
                              deal.member, tenant) == "removed"
+
+
+async def test_a_present_member_of_a_full_workspace_can_get_another_role(deal, monkeypatch):
+    db, tenant = deal.conn, deal.a
+    await _bind(deal)  # two seats, both taken: the owner and this member
+    row = "SELECT id, status, is_primary FROM tenant_users WHERE user_id=$1 AND tenant_id=$2"
+    before = dict(await db.fetchrow(row, deal.member, tenant))
+    assert before["status"] == "active"
+
+    for role_name in ("tenant_admin", "user"):
+        response = await _add_member(deal, monkeypatch, role_name)
+        assert response.status_code == 201, response.text
+        assert response.json()["role"]["name"] == role_name
+    assert dict(await db.fetchrow(row, deal.member, tenant)) == before
 
 
 # -- real routes over committed rows -----------------------------------------
@@ -345,6 +379,18 @@ async def test_starting_a_campaign_with_no_free_agent_slot_is_a_409(live, monkey
     assert response.json()["error"]["code"] == "deal_agents"
     assert dict(await live.owner.fetchrow(
         "SELECT status,started_at FROM campaigns WHERE id=$1", waiting)) == before
+    # It is refused before one call is prepared.
+    jobs = "SELECT status FROM dialer_jobs WHERE campaign_id=$1"
+    assert await live.owner.fetch(jobs, waiting) == []
+
+    # The slot was taken after that question: the calls already prepared are taken back.
+    async def not_asked(*_args):
+        return None
+
+    monkeypatch.setattr("app.domain.services.appsumo.admission.refuse_full_start", not_asked)
+    late = await live.request("POST", f"/campaigns/{waiting}/start")
+    assert (late.status_code, late.json()["error"]["code"]) == (409, "deal_agents")
+    assert [r["status"] for r in await live.owner.fetch(jobs, waiting)] == ["cancelled"] * contacts_waiting
 
 
 async def _inbound_route(live, campaign, status):

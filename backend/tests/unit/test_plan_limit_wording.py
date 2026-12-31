@@ -102,5 +102,6 @@ async def test_limits_for_an_unknown_partner_are_not_found(monkeypatch):
     monkeypatch.setattr(call_limits, "acquire_with_tenant", acquire)
     with pytest.raises(HTTPException) as refused:
         await call_limits.update_partner_limits(
-            uuid4(), call_limits.PartnerLimitsSchema(max_tenants=5), None, SimpleNamespace(pool=None), None)
+            uuid4(), call_limits.PartnerLimitsSchema(max_tenants=5), None, SimpleNamespace(pool=None),
+            SimpleNamespace(lock_transaction=AsyncMock()))
     assert (refused.value.status_code, refused.value.detail) == (404, "Partner not found")

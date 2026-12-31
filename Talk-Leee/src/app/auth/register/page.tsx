@@ -9,9 +9,11 @@ export const dynamic = "force-dynamic";
 
 export default function RegisterPage() {
     return (
-        <Suspense>
-            <RegisterClientPage />
-        </Suspense>
+        <main>
+            <Suspense>
+                <RegisterClientPage />
+            </Suspense>
+        </main>
     );
 }
 
