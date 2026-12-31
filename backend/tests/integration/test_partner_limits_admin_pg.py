@@ -1,4 +1,5 @@
 """Staff list partners and read and save their limits (PostgreSQL, over HTTP, restricted role)."""
+import json
 from uuid import uuid4
 
 import pytest
@@ -64,6 +65,36 @@ async def test_standard_values_then_a_save_and_the_same_body_saves_again(partner
     assert again.status_code == 200, again.text
     assert await db.owner.fetchval(
         "SELECT count(*) FROM partner_limits WHERE partner_id = $1", db.account) == 1
+
+
+async def test_every_save_is_recorded_with_the_old_and_the_new_values(partner_db):
+    db = partner_db
+    standard = (await _limits(db, "GET")).json()
+    for minute in (30, 45):
+        saved = await _limits(db, "PUT", json={**standard, "aggregate_calls_per_minute": minute})
+        assert saved.status_code == 200, saved.text
+    rows = await db.owner.fetch(
+        """SELECT actor_id, resource_type, before_state::text AS before, after_state::text AS after
+           FROM audit_logs WHERE tenant_id = $1 AND action = 'partner_limits_updated' ORDER BY created_at""",
+        db.account)
+    assert [(r["resource_type"], str(r["actor_id"])) for r in rows] == [
+        ("partner_limits", str(db.users["staff"]))] * 2
+    first, second = ((json.loads(r["before"] or "null"), json.loads(r["after"])) for r in rows)
+    assert first[0] is None and first[1]["aggregate_calls_per_minute"] == 30
+    assert (second[0]["aggregate_calls_per_minute"], second[1]["aggregate_calls_per_minute"]) == (30, 45)
+
+
+async def test_a_save_that_cannot_be_recorded_is_not_kept(partner_db, monkeypatch):
+    db = partner_db
+    standard = (await _limits(db, "GET")).json()
+
+    async def unavailable(*_args, **_kwargs):
+        raise RuntimeError("synthetic")
+
+    monkeypatch.setattr(call_limits.AuditLogger, "log_in_transaction", unavailable)
+    with pytest.raises(RuntimeError):
+        await _limits(db, "PUT", json={**standard, "aggregate_calls_per_minute": 30})
+    assert await db.owner.fetchval("SELECT count(*) FROM partner_limits WHERE partner_id = $1", db.account) == 0
 
 
 @pytest.mark.parametrize("link", ["child points to it", "marked as partner"])

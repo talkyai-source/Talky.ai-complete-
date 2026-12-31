@@ -5,6 +5,7 @@ import asyncio
 import uuid
 from contextlib import asynccontextmanager
 from types import SimpleNamespace
+from unittest.mock import AsyncMock
 
 import pytest
 from fastapi import HTTPException
@@ -14,6 +15,7 @@ from app.api.v1.endpoints import call_limits
 from app.api.v1.endpoints.call_limits import PartnerLimitsSchema, get_partner_limits, update_partner_limits
 
 ADMIN = SimpleNamespace(id=str(uuid.uuid4()), role="platform_admin")
+ROW = uuid.uuid4()
 
 
 class _Conn:
@@ -27,7 +29,7 @@ class _Conn:
             return {"business_name": "Synthetic workspace"}
         if sql.lstrip().startswith(("UPDATE", "INSERT")):
             self.writes.append(sql)
-            return {"partner_id": args[0]}
+            return {"id": ROW, "partner_id": args[0], **PartnerLimitsSchema().model_dump()}
         return self.row
 
     async def execute(self, sql, *args):
@@ -47,8 +49,9 @@ def _get(partner_id):
 
 
 def _put(partner_id):
+    audit = SimpleNamespace(lock_transaction=AsyncMock(), log_in_transaction=AsyncMock())
     return asyncio.run(update_partner_limits(
-        partner_id, PartnerLimitsSchema(), admin_user=ADMIN, db_client=SimpleNamespace(pool=None), audit_logger=None))
+        partner_id, PartnerLimitsSchema(), admin_user=ADMIN, db_client=SimpleNamespace(pool=None), audit_logger=audit))
 
 
 def test_an_unsaved_partner_gets_every_standard_value_and_the_flag(monkeypatch):
@@ -108,4 +111,4 @@ def test_a_cache_that_cannot_be_reached_does_not_fail_the_save(monkeypatch):
 
     monkeypatch.setattr(call_limits, "_redis_client", lambda: Redis())
     partner = uuid.uuid4()
-    assert _put(partner) == {"partner_id": partner}
+    assert _put(partner) == {"id": ROW, "partner_id": partner, **PartnerLimitsSchema().model_dump()}

@@ -338,6 +338,10 @@ def _redis_client():
     return container.redis if container.is_initialized and container.redis_enabled else None
 
 
+def _partner_limit_values(row) -> Optional[Dict[str, Any]]:
+    return {name: row[name] for name in PartnerLimitsSchema.model_fields} if row else None
+
+
 async def _forget_cached_partner_limits(partner_id: UUID) -> None:
     """The call guard keeps these for a minute; drop them so a save applies at once."""
     try:
@@ -416,6 +420,7 @@ async def update_partner_limits(
 
     # Partner administration is intentionally platform-wide.
     async with acquire_with_tenant(db_client.pool, None) as conn:
+        await audit_logger.lock_transaction(conn)
         # partner_limits has no unique key on partner_id, so the former
         # ON CONFLICT (partner_id) upsert failed on every save. Serialise saves
         # per partner and update-or-insert. The feature lists are text[]
@@ -426,6 +431,8 @@ async def update_partner_limits(
         )
         if not await conn.fetchrow(_PARTNER_WORKSPACE, partner_id):
             raise HTTPException(status_code=404, detail=_NOT_A_PARTNER)
+        before = await conn.fetchrow(
+            "SELECT * FROM partner_limits WHERE partner_id = $1 FOR UPDATE", partner_id)
         row = await conn.fetchrow(
             """
             UPDATE partner_limits SET
@@ -475,6 +482,19 @@ async def update_partner_limits(
                 )
             except ForeignKeyViolationError as exc:
                 raise HTTPException(status_code=404, detail=_NOT_A_PARTNER) from exc
+        # The save and its record are kept together or not at all.
+        await audit_logger.log_in_transaction(
+            conn,
+            event_type=AuditEvent.LIMITS_CHANGED,
+            action="partner_limits_updated",
+            actor_id=admin_user.id,
+            actor_role=admin_user.role,
+            tenant_id=partner_id,
+            resource_type="partner_limits",
+            resource_id=row["id"],
+            before_state=_partner_limit_values(before),
+            after_state=_partner_limit_values(row),
+        )
 
     await _forget_cached_partner_limits(partner_id)
     return dict(row)

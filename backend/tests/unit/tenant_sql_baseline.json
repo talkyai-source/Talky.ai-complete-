@@ -8383,23 +8383,6 @@
       "category": "system_retention"
     },
     {
-      "id": "145ad1bc0283ec94511b53517bdca0dc03e92070be663b086616217d9f36680f",
-      "file": "app/api/v1/endpoints/rbac/tenant_users.py",
-      "function": "update_tenant_user",
-      "line": 440,
-      "method": "fetchrow",
-      "tables": [
-        "tenant_users"
-      ],
-      "sql": "UPDATE tenant_users SET {Call(func=Attribute(value=Constant(value=', '), attr='join', ctx=Load()), args=[Name(id='updates', ctx=Load())], keywords=[])} WHERE id = ${branch} AND tenant_id = ${branch}{Constant(value=1)} RETURNING id, user_id, tenant_id, role_id, is_primary, status, invited_at, joined_at",
-      "scoped": false,
-      "unresolved": true,
-      "bypass": false,
-      "count": 1,
-      "reason": "Before-state membership SELECT binds authenticated tenant for every non-platform caller; only normalized PLATFORM_ADMIN supplies NULL for deliberate platform administration. The mutable membership is locked, and the later UPDATE repeats the selected tenant. roles is a shared role catalog. Parent exercised foreign-membership denial before read/lock. Exact reviewed operation: fetchrow; app/api/v1/endpoints/rbac/tenant_users.py:375.",
-      "category": "reviewed_tenant_scoped"
-    },
-    {
       "id": "36b7c287015e82f1a52ceb08aa85de37921b6f31a863c61da02526c1e8628e62",
       "file": "app/api/v1/endpoints/admin/health/incidents.py",
       "function": "get_incident",
@@ -13120,10 +13103,10 @@
       "reason": "Emergency requests belong to no workspace. The query only answers whether two staff members reset the second step of this one person within the last day."
     },
     {
-      "id": "c1587b893db635acb969269678b4dfcdb3ec703d630a8138adc849e17c07138f",
+      "id": "276ec7cbc5903837062fee57c13aaea7c6f58ccf790ada79cdf5de123659c2d6",
       "file": "app/api/v1/endpoints/call_limits.py",
       "function": "list_dnc_entries",
-      "line": 589,
+      "line": 609,
       "method": "fetch",
       "tables": [],
       "sql": "{branch} ORDER BY created_at DESC LIMIT ${Call(func=Name(id='len', ctx=Load()), args=[Name(id='params', ctx=Load())], keywords=[])}{Constant(value=1)}",
@@ -13132,6 +13115,22 @@
       "bypass": true,
       "count": 1,
       "reason": "Administrative DNC inventory intentionally includes customer and global suppressions; route requires platform_admin at line 485. Exact reviewed operation: fetch; app/api/v1/endpoints/call_limits.py:511."
+    },
+    {
+      "id": "2a0f55b0b45fffcfd2b47a6d851add83bfce562348198168e46184b3a6a423aa",
+      "file": "app/api/v1/endpoints/rbac/tenant_users.py",
+      "function": "update_tenant_user",
+      "line": 454,
+      "method": "fetchrow",
+      "tables": [
+        "tenant_users"
+      ],
+      "sql": "UPDATE tenant_users SET {Call(func=Attribute(value=Constant(value=', '), attr='join', ctx=Load()), args=[Name(id='updates', ctx=Load())], keywords=[])} WHERE id = ${branch} AND tenant_id = ${branch}{Constant(value=1)} RETURNING id, user_id, tenant_id, role_id, is_primary, status, invited_at, joined_at",
+      "scoped": false,
+      "unresolved": true,
+      "bypass": false,
+      "count": 1,
+      "reason": "Before-state membership SELECT binds authenticated tenant for every non-platform caller; only normalized PLATFORM_ADMIN supplies NULL for deliberate platform administration. The mutable membership is locked, and the later UPDATE repeats the selected tenant. roles is a shared role catalog. Parent exercised foreign-membership denial before read/lock. Exact reviewed operation: fetchrow; app/api/v1/endpoints/rbac/tenant_users.py:375."
     }
   ]
 }
