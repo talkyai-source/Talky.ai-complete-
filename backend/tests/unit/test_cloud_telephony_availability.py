@@ -507,6 +507,7 @@ async def test_explicit_config_correction_and_campaign_restart_can_retry_failed_
                                   tenant_id=calls.TENANT_ID, status="failed")
     conn = Conn("twilio")
     db.pool = Pool(conn)
+    monkeypatch.setattr("app.domain.services.appsumo.admission.refuse_full_start", AsyncMock())  # test_appsumo_day3_pg.py
     service = CampaignService(db, queue_service=queue)
     with pytest.raises(CampaignReadinessError):
         await service.start_campaign(calls.CAMPAIGN_ID, tenant_id=calls.TENANT_ID)

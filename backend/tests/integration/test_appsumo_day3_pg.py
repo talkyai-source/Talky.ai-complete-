@@ -379,9 +379,18 @@ async def test_starting_a_campaign_with_no_free_agent_slot_is_a_409(live, monkey
     assert response.json()["error"]["code"] == "deal_agents"
     assert dict(await live.owner.fetchrow(
         "SELECT status,started_at FROM campaigns WHERE id=$1", waiting)) == before
-    # Nothing waits to be dialled for a campaign that did not start.
-    assert [r["status"] for r in await live.owner.fetch(
-        "SELECT status FROM dialer_jobs WHERE campaign_id=$1", waiting)] == ["cancelled"] * contacts_waiting
+    # It is refused before one call is prepared.
+    jobs = "SELECT status FROM dialer_jobs WHERE campaign_id=$1"
+    assert await live.owner.fetch(jobs, waiting) == []
+
+    # The slot was taken after that question: the calls already prepared are taken back.
+    async def not_asked(*_args):
+        return None
+
+    monkeypatch.setattr("app.domain.services.appsumo.admission.refuse_full_start", not_asked)
+    late = await live.request("POST", f"/campaigns/{waiting}/start")
+    assert (late.status_code, late.json()["error"]["code"]) == (409, "deal_agents")
+    assert [r["status"] for r in await live.owner.fetch(jobs, waiting)] == ["cancelled"] * contacts_waiting
 
 
 async def _inbound_route(live, campaign, status):

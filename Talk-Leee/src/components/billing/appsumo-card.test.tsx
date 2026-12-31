@@ -120,7 +120,7 @@ test("above the tier in seats, agents or campaigns the card says new calls are p
 });
 
 test("open invitations are named under the seats, and nothing is said without them", () => {
-  const counts = { users: 1, agents: 0, campaigns: 1, calls: 0 };
+  const counts = { users: 1, agents: 0, campaigns: 0, calls: 0 };
   for (const [invitations, shown] of [[1, "1 open invitation also holds a seat."], [2, "2 open invitations also hold a seat each."]] as const) {
     show(<DealLimits plan={terms} counts={{ ...counts, invitations }} />);
     assert.ok(screen.getByText(shown));
