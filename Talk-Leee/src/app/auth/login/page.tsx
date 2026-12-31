@@ -9,9 +9,11 @@ export const dynamic = "force-dynamic";
 
 export default function LoginPage() {
     return (
-        <Suspense>
-            <LoginClientPage />
-        </Suspense>
+        <main>
+            <Suspense>
+                <LoginClientPage />
+            </Suspense>
+        </main>
     );
 }
 
