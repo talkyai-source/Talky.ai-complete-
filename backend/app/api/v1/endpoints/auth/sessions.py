@@ -27,6 +27,7 @@ from app.core.db_utils import acquire_with_tenant
 from app.core.postgres_adapter import Client
 from app.core.security.cookies import REFRESH_COOKIE_NAME, clear_auth_cookies
 from app.core.security.credential_issuance import lock_authenticated_credential_change
+from app.core.security.platform_admin_mfa import allow_without_second_step
 from app.core.security.refresh_tokens import revoke_family_by_token
 from app.core.security.sessions import (
     SESSION_COOKIE_NAME,
@@ -39,7 +40,7 @@ from ._shared import clear_session_cookie, limiter
 router = APIRouter(tags=["auth"])
 
 
-@router.post("/logout")
+@router.post("/logout", dependencies=[Depends(allow_without_second_step("sign_out"))])
 async def logout(
     request: Request,
     response: Response,

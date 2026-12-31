@@ -23,6 +23,7 @@ from pydantic import BaseModel, Field
 
 from app.api.v1.dependencies import CurrentUser, get_audit_logger, require_platform_admin
 from app.core.db_utils import acquire_with_tenant
+from app.domain.services.abuse_rules import rule_error
 from app.domain.services.audit_logger import AuditEvent, AuditLogger
 
 # PLATFORM-WIDE router — platform_admin only. This completes the follow-up the
@@ -128,6 +129,16 @@ def _rule_state(row):
         "id", "tenant_id", "rule_name", "rule_type", "parameters", "warn_threshold",
         "block_threshold", "action_on_trigger", "analysis_window_minutes", "priority", "is_active",
     )}
+
+
+def _require_enforceable(rule: "AbuseRuleSchema") -> None:
+    """Refuse a rule that no call would ever be checked against."""
+    problem = rule_error(
+        rule.rule_type, rule.action_on_trigger, rule.warn_threshold,
+        rule.block_threshold, rule.analysis_window_minutes, rule.parameters,
+    )
+    if problem:
+        raise HTTPException(status_code=400, detail=problem)
 
 
 def _resolution_state(row):
@@ -566,6 +577,8 @@ async def create_abuse_rule(
             detail=f"Invalid action_on_trigger. Must be one of: {valid_actions}"
         )
 
+    _require_enforceable(rule)
+
     # Creating a global rule (tenant_id=NULL) is a platform-internal write.
     async with acquire_with_tenant(
         db_pool, str(tenant_id) if tenant_id is not None else None
@@ -640,6 +653,10 @@ async def update_abuse_rule(
     audit_logger: AuditLogger = Depends(get_audit_logger),
 ):
     """Update an abuse detection rule."""
+
+    # An older rule that no longer passes can still be switched off.
+    if rule.is_active:
+        _require_enforceable(rule)
 
     # The platform-admin route resolves an ID before its tenant is known.
     async with acquire_with_tenant(db_pool, None) as conn:

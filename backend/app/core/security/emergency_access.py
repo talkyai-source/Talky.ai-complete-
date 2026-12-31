@@ -23,6 +23,31 @@ TOTP_VERIFICATION = "totp_step_up"
 APPROVAL_ATTEMPT_SOURCE = "emergency-access"
 
 
+# The only access an approved session can open. Anything else typed into a
+# request is a written record and opens nothing.
+SECOND_STEP_RESET = "second_step_reset"
+OPENABLE_ACCESS = {SECOND_STEP_RESET: "Reset a colleague's second sign-in step"}
+
+
+def reset_subject(scenario: str, requested_access: list[str]) -> Optional[UUID]:
+    """Whose second step this request resets, or None. The one place that reads
+    the stored "second_step_reset:<user id>" form."""
+    if scenario != "platform_admin_lockout" or len(requested_access) != 1:
+        return None
+    name, _, subject = requested_access[0].partition(":")
+    if name != SECOND_STEP_RESET:
+        return None
+    try:
+        return UUID(subject)
+    except ValueError:
+        return None
+
+
+def public_access(scenario: str, requested_access: list[str]) -> list[str]:
+    """The requested access as people and callers see it, without the stored user id."""
+    return [SECOND_STEP_RESET] if reset_subject(scenario, requested_access) else requested_access
+
+
 class EmergencyScenario(str, Enum):
     """Emergency access scenarios"""
     SECURITY_INCIDENT = "security_incident"
@@ -122,6 +147,7 @@ class EmergencyAccess:
         scenario: EmergencyScenario,
         justification: str,
         required_access: list[str],
+        subject_user_id: Optional[UUID] = None,
     ) -> EmergencyAccessRequest:
         """
         Request emergency break-glass access.
@@ -139,6 +165,12 @@ class EmergencyAccess:
         request_id = uuid4()
 
         approvers_required = self.APPROVER_REQUIREMENTS.get(scenario, 2)
+        if scenario == EmergencyScenario.PLATFORM_ADMIN_LOCKOUT or subject_user_id is not None:
+            # Imported here: that module builds on this one.
+            from app.core.security.second_step_reset import plan_reset_request
+
+            required_access, approvers_required = await plan_reset_request(
+                self.db_pool, scenario.value, requestor_uuid, required_access, subject_user_id)
 
         # Calculate expiration (approvals must happen within 1 hour)
         expires_at = datetime.now(timezone.utc) + timedelta(hours=1)
@@ -262,6 +294,8 @@ class EmergencyAccess:
                     # Check if approver is the requestor (can't approve own request)
                     if row["requestor_id"] == approver_uuid:
                         raise ValueError("Cannot approve your own emergency request")
+                    if approver_uuid == reset_subject(row["scenario"], row["requested_access"]):
+                        raise ValueError("Cannot approve the reset of your own second sign-in step")
 
                     # Load existing approvals. The pool's jsonb codec (app.core.db)
                     # already decodes this to a list; guard covers pools/paths
@@ -527,7 +561,7 @@ class EmergencyAccess:
         terminated_by: Optional[UUID | str] = None,
         reason: str = "Session completed",
     ) -> bool:
-        """Terminate an emergency session early"""
+        """End a started session early. False when there is no running session to end."""
         request_uuid = UUID(request_id) if isinstance(request_id, str) else request_id
         terminator_uuid = UUID(terminated_by) if isinstance(terminated_by, str) else terminated_by
 
@@ -537,6 +571,7 @@ class EmergencyAccess:
                 UPDATE emergency_access_requests
                 SET session_terminated_at = $1, actions_taken = actions_taken || $2::jsonb
                 WHERE request_id = $3
+                  AND session_created_at IS NOT NULL AND session_terminated_at IS NULL
                 """,
                 datetime.now(timezone.utc),
                 [{
@@ -583,7 +618,7 @@ class EmergencyAccess:
         reviewed_by: UUID | str,
         notes: str,
     ) -> bool:
-        """Complete post-incident review of emergency access"""
+        """Save the post-incident review. False when the request is still waiting."""
         request_uuid = UUID(request_id) if isinstance(request_id, str) else request_id
         reviewer_uuid = UUID(reviewed_by) if isinstance(reviewed_by, str) else reviewed_by
 
@@ -592,7 +627,7 @@ class EmergencyAccess:
                 """
                 UPDATE emergency_access_requests
                 SET reviewed_at = $1, reviewed_by = $2, review_notes = $3
-                WHERE request_id = $4
+                WHERE request_id = $4 AND status <> 'pending'
                 """,
                 datetime.now(timezone.utc), reviewer_uuid, notes, request_uuid
             )

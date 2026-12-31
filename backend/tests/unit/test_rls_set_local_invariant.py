@@ -659,10 +659,13 @@ def test_platform_emergency_exception_permission_admission_remains_narrow() -> N
         "complete_emergency_review": ["emergency:admin"],
     }
     routes = [node for node in endpoint.body if isinstance(node, ast.AsyncFunctionDef) and node.decorator_list]
-    assert {node.name for node in routes} == set(expected)
+    # The one action a session opens admits the platform-admin role itself, whatever permissions exist.
+    role_only = {"reset_colleague_second_step"}
+    assert {node.name for node in routes} == set(expected) | role_only
     for route in routes:
         defaults = dict(zip((arg.arg for arg in route.args.args[-len(route.args.defaults):]), route.args.defaults))
-        reviewed = ast.parse(f"Depends(require_permissions({expected[route.name]!r}))", mode="eval").body
+        gate = "require_platform_admin" if route.name in role_only else f"require_permissions({expected[route.name]!r})"
+        reviewed = ast.parse(f"Depends({gate})", mode="eval").body
         assert ast.dump(defaults["current_user"]) == ast.dump(reviewed)
     rbac = ast.parse((_APP_ROOT / "core/security/rbac.py").read_text(encoding="utf-8"))
     permission, = [node for node in rbac.body if isinstance(node, ast.ClassDef) and node.name == "Permission"]

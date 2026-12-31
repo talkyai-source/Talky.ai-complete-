@@ -2,6 +2,7 @@
 export const ADMIN_ROUTES = [
     { id: 'command-center', label: 'Command Center', path: '/', platformOnly: true },
     { id: 'tenants', label: 'Tenants', path: '/tenants', platformOnly: true },
+    { id: 'partners', label: 'Partners', path: '/partners', platformOnly: true },
     { id: 'enquiries', label: 'Website Enquiries', path: '/enquiries', platformOnly: true },
     { id: 'users', label: 'Users & Roles', path: '/users', platformOnly: true },
     { id: 'calls', label: 'Calls', path: '/calls', platformOnly: true },

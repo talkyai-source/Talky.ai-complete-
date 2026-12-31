@@ -19,7 +19,7 @@ import ipaddress
 from collections import deque
 from typing import Optional
 
-from fastapi import APIRouter, WebSocket, WebSocketDisconnect
+from fastapi import APIRouter, HTTPException, WebSocket, WebSocketDisconnect
 from fastapi.responses import Response
 
 from app.domain.services.ask_ai_session_config import (
@@ -198,14 +198,21 @@ async def get_greeting_audio():
         api_key = await resolver.resolve("cartesia", tenant_id=None)
 
         tts = CartesiaTTSProvider()
-        await tts.initialize(
-            {
-                "api_key": api_key,
-                "voice_id": ASK_AI_CONFIG["voice_id"],
-                "model_id": ASK_AI_CONFIG["model_id"],
-                "sample_rate": ASK_AI_CONFIG["sample_rate"],
-            }
-        )
+        try:
+            await tts.initialize(
+                {
+                    "api_key": api_key,
+                    "voice_id": ASK_AI_CONFIG["voice_id"],
+                    "model_id": ASK_AI_CONFIG["model_id"],
+                    "sample_rate": ASK_AI_CONFIG["sample_rate"],
+                }
+            )
+        except ValueError as exc:
+            # Raised when no key is set up; the reason names settings, so log only.
+            logger.warning("ask_ai_greeting_unavailable reason=%s", exc)
+            raise HTTPException(
+                status_code=503, detail="The spoken greeting is not available right now.",
+            ) from None
 
         try:
             chunks: list[bytes] = []

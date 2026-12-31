@@ -662,8 +662,8 @@ async def test_a_stop_between_the_services_read_and_its_write_leaves_it_stopped_
 
     assert db.tables["campaigns"][0]["status"] == "stopped"
     assert queue.enqueued == []                                   # no Redis payload
-    # the one job row inserted before the lost write stays 'pending' and inert
-    assert [r["status"] for r in db.tables["dialer_jobs"]] == ["pending"]
+    # the one job row inserted before the lost write is taken back; the contact itself stays to be called
+    assert [r["status"] for r in db.tables["dialer_jobs"]] == ["cancelled"]
 
 
 async def test_the_scoped_status_write_is_always_from_running(monkeypatch):

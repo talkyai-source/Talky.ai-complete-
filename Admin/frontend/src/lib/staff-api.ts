@@ -112,6 +112,9 @@ export const CALL_LIMIT_FIELDS = [
 export interface CallLimits {
     tenant_id: string;
     is_default?: boolean;
+    calls_per_minute: number;
+    calls_per_hour: number;
+    calls_per_day: number;
     max_concurrent_calls: number;
     max_call_duration_seconds: number;
     monthly_spend_cap: number | string | null;

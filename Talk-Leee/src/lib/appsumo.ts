@@ -25,6 +25,9 @@ const usage = z.object({
   purchased_minutes_left: count,
   included_minutes_left: count,
 });
+const counts = z.object({ users: count, agents: count, campaigns: count, calls: count,
+  // Open invitations hold a seat. Absent from an older server, null when they could not be read.
+  invitations: count.nullable().optional() });
 const account = z.object({
   enabled: z.literal(true),
   tenant_id: z.string().uuid(),
@@ -41,6 +44,8 @@ const account = z.object({
   usage: usage.nullable(),
   window_start: dateTime.nullable(),
   renews_at: dateTime.nullable(),
+  // Absent from a server older than the website.
+  counts: counts.nullable().optional(),
 });
 const schema = z.discriminatedUnion("enabled", [z.object({ enabled: z.literal(false) }), account]);
 

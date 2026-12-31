@@ -60,6 +60,23 @@ async def allowance_snapshot(conn, tenant_id: UUID):
     }
 
 
+# Each count repeats appsumo_enforce_limits (migration 0111), so "2 of 2" means the next is refused.
+_COUNTS = """
+    SELECT
+      (SELECT count(*) FROM tenant_users WHERE tenant_id=$1 AND status IN ('active','pending')) AS users,
+      (SELECT count(*) FROM campaigns WHERE tenant_id=$1 AND status IN ('running','scheduled')) AS agents,
+      (SELECT count(*) FROM campaigns WHERE tenant_id=$1 AND status <> 'deleted') AS campaigns
+"""
+# Kept apart so the tenant predicate on calls can be checked on its own.
+_LIVE_CALLS = """
+    SELECT count(*) FROM calls WHERE tenant_id=$1 AND is_test IS NOT TRUE
+      AND ((status <> ALL(ARRAY['ended','completed','failed','cancelled','canceled',
+                                'rejected','busy','no_answer'])
+            AND ended_at IS NULL AND duration_seconds IS NULL)
+           OR (direction='inbound' AND billing_status IN ('reserved','held')))
+"""
+
+
 async def account_view(conn, tenant_id: UUID, *, ticket: str | None = None):
     """Read no partner identity, ticket value, license number or cross-tenant account into a response."""
     # Add each elapsed month count to the original anchor, never to a shortened February.
@@ -94,7 +111,10 @@ async def account_view(conn, tenant_id: UUID, *, ticket: str | None = None):
                    or current["minutes"] != tenant["minutes_allocated"] or not tenant["renews_at"]):
         raise DealError("deal_unavailable")
     usage = await allowance_snapshot(conn, tenant_id) if active or paused else None
+    counts = ({**dict(await conn.fetchrow(_COUNTS, tenant_id)), "calls": await conn.fetchval(_LIVE_CALLS, tenant_id)}
+              if active else None)
     return {
+        "counts": counts,
         "tenant_id": str(tenant_id), "workspace": tenant["business_name"],
         "status": "active" if active else "paused" if paused else "none",
         "prepaid_resumed": plan == PAYG_PLAN_ID and await _prepaid_resumed(conn, tenant_id),

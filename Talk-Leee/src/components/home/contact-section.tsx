@@ -238,11 +238,11 @@ export function ContactSection({ sectionClassName }: ContactSectionProps = {}) {
                 whileHover={{ scale: 1.03, y: -6 }}
                 className="mx-auto w-full max-w-[560px] self-stretch rounded-2xl border border-border/70 bg-card/70 dark:bg-white/5 p-6 backdrop-blur-sm transition-[transform,box-shadow,border-color] duration-200 ease-out hover:border-border hover:shadow-xl md:p-8"
              >
-                <h3 className="text-2xl font-bold text-primary dark:text-foreground mb-8">Get in Touch</h3>
+                <h2 className="text-2xl font-bold text-primary dark:text-foreground mb-8">Get in Touch</h2>
                 
                 <div className="space-y-6">
                    <div>
-                      <h4 className="text-lg font-semibold text-primary dark:text-foreground mb-1">Email</h4>
+                      <h3 className="text-lg font-semibold text-primary dark:text-foreground mb-1">Email</h3>
                       <a href="mailto:support@talkleeai.com" className="text-gray-700 dark:text-muted-foreground hover:underline underline-offset-4">support@talkleeai.com</a>
                    </div>
                 </div>

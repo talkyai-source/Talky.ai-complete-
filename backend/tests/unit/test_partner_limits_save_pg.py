@@ -18,6 +18,7 @@ import re
 import uuid
 from pathlib import Path
 from types import SimpleNamespace
+from unittest.mock import AsyncMock
 
 import asyncpg
 import pytest
@@ -47,12 +48,21 @@ async def _run(admin_dsn):
             await conn.execute("CREATE FUNCTION public.uuid_generate_v4() RETURNS uuid "
                                "LANGUAGE sql AS $$ SELECT gen_random_uuid() $$")
             await conn.execute(ddl)
+            # Just what the "is this a partner's workspace?" check reads.
+            await conn.execute("CREATE TABLE tenants (id uuid PRIMARY KEY, business_name text, "
+                               "is_partner boolean, partner_id uuid)")
+            await conn.execute("CREATE TABLE white_label_partners (tenant_id uuid)")
         partner, client = uuid.uuid4(), SimpleNamespace(pool=pool)
+        async with pool.acquire() as conn:
+            await conn.execute("INSERT INTO tenants (id, business_name) VALUES ($1, 'Synthetic')", partner)
+            await conn.execute("INSERT INTO white_label_partners (tenant_id) VALUES ($1)", partner)
         admin_user = SimpleNamespace(id=str(uuid.uuid4()), role="platform_admin")
+        # The record itself is tested in tests/integration/test_partner_limits_admin_pg.py.
+        audit = SimpleNamespace(lock_transaction=AsyncMock(), log_in_transaction=AsyncMock())
         first = await update_partner_limits(partner, PartnerLimitsSchema(max_tenants=5),
-                                            admin_user=admin_user, db_client=client, audit_logger=None)
+                                            admin_user=admin_user, db_client=client, audit_logger=audit)
         second = await update_partner_limits(partner, PartnerLimitsSchema(max_tenants=7),
-                                             admin_user=admin_user, db_client=client, audit_logger=None)
+                                             admin_user=admin_user, db_client=client, audit_logger=audit)
         async with pool.acquire() as conn:
             rows = await conn.fetch("SELECT max_tenants FROM partner_limits WHERE partner_id = $1", partner)
         return first, second, [r["max_tenants"] for r in rows]

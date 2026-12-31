@@ -22,6 +22,7 @@ from app.services.meeting_service import (
     get_meeting_service,
     CalendarNotConnectedError
 )
+from app.api.v1.workspace_required import require_workspace
 
 logger = logging.getLogger(__name__)
 
@@ -177,6 +178,7 @@ async def get_availability(
     Returns time slots between 9 AM and 6 PM (in `timezone`, default UTC) that are
     free for the specified duration; slots are returned in that timezone.
     """
+    require_workspace(current_user)
     try:
         try:
             zone = ZoneInfo(tz)
@@ -239,6 +241,7 @@ async def create_meeting(
     
     Returns the meeting details including video conference join link if enabled.
     """
+    require_workspace(current_user)
     try:
         # Parse start time
         start_time = datetime.fromisoformat(request.start_time.replace("Z", "+00:00"))

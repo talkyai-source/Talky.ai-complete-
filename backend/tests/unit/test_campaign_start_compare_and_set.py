@@ -13,9 +13,11 @@ from __future__ import annotations
 import asyncio
 
 import pytest
+from asyncpg import CheckViolationError
 
 from app.domain.services.campaign_service import (
     CampaignDirectionError,
+    CampaignError,
     CampaignService,
     CampaignStateError,
     StartCampaignResult,
@@ -44,6 +46,12 @@ def _change_after_reading(service: CampaignService, change) -> None:
         return await original(campaign, campaign_id, tenant_id)
 
     service._evaluate_outbound_readiness = evaluate
+
+
+def _raising(error):
+    async def fail(*_args, **_kwargs):
+        raise error
+    return fail
 
 
 def _set_campaign(db: _DB, **fields):
@@ -155,6 +163,68 @@ async def test_a_campaign_deleted_while_it_was_starting_is_not_revived():
     assert "changed while it was starting" in refused.value.message
     assert queue.enqueued == []
     assert db.tables["campaigns"][0]["status"] == "deleted"
+
+
+@pytest.mark.parametrize("change", [{"status": "deleted"}, {"status": "stopped"}, {"direction": "inbound"}])
+async def test_a_refused_start_leaves_no_job_waiting_and_the_next_start_dials_everyone(change):
+    db, queue = _DB(lead_count=2), _Queue([True, True])
+    service = CampaignService(db, queue_service=queue)
+    _change_after_reading(service, _set_campaign(db, **change))
+    with pytest.raises((CampaignStateError, CampaignDirectionError)):
+        await service.start_campaign("campaign-1", tenant_id="tenant-1")
+    assert [job["status"] for job in db.tables["dialer_jobs"]] == ["cancelled"] * 2
+
+    db.tables["campaigns"][0].update(status="stopped", direction="outbound")
+    again = await CampaignService(db, queue_service=queue).start_campaign("campaign-1", tenant_id="tenant-1")
+    assert again.jobs_enqueued == 2
+
+
+async def test_a_plan_refusal_takes_the_jobs_back(monkeypatch):
+    db, queue = _DB(lead_count=2), _Queue([True, True])
+    service = CampaignService(db, queue_service=queue)
+    full = CheckViolationError("deal_agents")
+    full.message = "deal_agents"
+    monkeypatch.setattr(service, "_update_campaign_status", _raising(full))
+    with pytest.raises(CampaignError):
+        await service.start_campaign("campaign-1", tenant_id="tenant-1")
+    assert [job["status"] for job in db.tables["dialer_jobs"]] == ["cancelled"] * 2
+    assert queue.enqueued == []
+
+
+async def test_jobs_stay_when_another_start_won_or_the_write_only_failed(monkeypatch):
+    # Another start won: the campaign runs, so the rows are its work.
+    db = _DB(lead_count=2)
+    service = CampaignService(db, queue_service=_Queue([True, True]))
+    _change_after_reading(service, _set_campaign(db, status="running"))
+    with pytest.raises(CampaignStateError):
+        await service.start_campaign("campaign-1", tenant_id="tenant-1")
+    assert [job["status"] for job in db.tables["dialer_jobs"]] == ["pending"] * 2
+
+    # A failure is not a refusal: the campaign may be running, and a repeat Start replays the rows.
+    db = _DB(lead_count=2)
+    service = CampaignService(db, queue_service=_Queue([True, True]))
+    monkeypatch.setattr(service, "_update_campaign_status", _raising(ConnectionError("synthetic")))
+    with pytest.raises(CampaignError):
+        await service.start_campaign("campaign-1", tenant_id="tenant-1")
+    assert [job["status"] for job in db.tables["dialer_jobs"]] == ["pending"] * 2
+
+
+async def test_a_failed_take_back_does_not_hide_the_refusal(monkeypatch):
+    db = _DB(lead_count=2)
+    service = CampaignService(db, queue_service=_Queue([True, True]))
+    _change_after_reading(service, _set_campaign(db, status="deleted"))
+    read, reads = service.get_campaign, []
+
+    async def third_read_fails(*args, **kwargs):
+        reads.append(1)
+        if len(reads) == 3:  # the start, the refusal, then the take-back
+            raise ConnectionError("synthetic")
+        return await read(*args, **kwargs)
+
+    monkeypatch.setattr(service, "get_campaign", third_read_fails)
+    with pytest.raises(CampaignStateError) as refused:
+        await service.start_campaign("campaign-1", tenant_id="tenant-1")
+    assert len(reads) == 3 and "changed while it was starting" in refused.value.message
 
 
 async def test_a_direction_change_while_starting_is_still_the_direction_error():

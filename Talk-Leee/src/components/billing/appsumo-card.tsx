@@ -26,24 +26,46 @@ export function useDealAccount(scope: string | undefined) {
   });
 }
 
-export function DealLimits({ plan }: { plan: DealTerms }) {
+export function DealLimits({ plan, counts }: { plan: DealTerms; counts?: DealAccount["counts"] }) {
   const lines = [
-    { icon: Users, title: "Seats", value: plan.users },
-    { icon: Bot, title: "Active agents", value: plan.agents },
-    { icon: Megaphone, title: "Campaigns", value: plan.campaigns },
-    { icon: PhoneCall, title: "Calls at once", value: plan.concurrent_calls },
+    { icon: Users, title: "Seats", value: plan.users, used: counts?.users },
+    { icon: Bot, title: "Active agents", value: plan.agents, used: counts?.agents },
+    { icon: Megaphone, title: "Campaigns", value: plan.campaigns, used: counts?.campaigns },
+    { icon: PhoneCall, title: "Calls at once", value: plan.concurrent_calls, used: counts?.calls },
   ];
-  return (
+  // The server refuses new calls while seats, agents or campaigns are above the tier. Calls at once is not one of them.
+  const invited = counts?.invitations ?? 0;
+  const above = Boolean(counts && (counts.users > plan.users || counts.agents > plan.agents
+    || counts.campaigns > plan.campaigns));
+  const list = (
     <dl className="grid grid-cols-2 gap-x-5 gap-y-4 border-y border-border/70 py-5 sm:grid-cols-4">
-      {lines.map(({ icon: Icon, title, value }) => (
+      {lines.map(({ icon: Icon, title, value, used }) => (
         <div key={title} className="min-w-0">
           <dt className="flex items-center gap-1.5 text-xs leading-5 text-muted-foreground">
             <Icon aria-hidden className="size-3.5 shrink-0" />{title}
           </dt>
-          <dd className="mt-1 text-xl font-semibold tracking-tight tabular-nums">{format.format(value)}</dd>
+          <dd className="mt-1 text-xl font-semibold tracking-tight tabular-nums">
+            {used === undefined ? format.format(value) : `${format.format(used)} of ${format.format(value)}`}
+          </dd>
         </div>
       ))}
     </dl>
+  );
+  if (!above && !invited) return list;
+  return (
+    <div className="space-y-3">
+      {list}
+      {invited > 0 && (
+        <p className="text-sm leading-6 text-muted-foreground">
+          {invited === 1 ? "1 open invitation also holds a seat." : `${format.format(invited)} open invitations also hold a seat each.`}
+        </p>
+      )}
+      {above && (
+        <p className="text-sm leading-6 text-amber-800 dark:text-amber-300">
+          New calls are paused because you use more than your tier includes. Remove what you do not need, or change your tier in AppSumo.
+        </p>
+      )}
+    </div>
   );
 }
 
@@ -98,7 +120,7 @@ export function DealBillingPanel({ account, topupSlot }: { account: DealAccount;
             {paused ? "License ended" : "Active"}
           </span>
         </header>
-        {current && <DealLimits plan={current} />}
+        {current && <DealLimits plan={current} counts={account.counts} />}
         <DealBalance account={account} />
         <p className="text-sm leading-6 text-muted-foreground">
           {paused

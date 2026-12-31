@@ -29,6 +29,7 @@ from app.domain.services.transcript_service import conversation_turns, transcrip
 from app.domain.services.caller_identity import caller_identity_projection
 from app.domain.services.call_history_cursor import history_scope, encode_history_cursor, decode_history_cursor
 from app.domain.services.call_outcomes import FAILED_OUTCOME_LIST
+from app.api.v1.workspace_required import require_workspace
 
 logger = logging.getLogger(__name__)
 
@@ -1369,6 +1370,7 @@ async def list_calls(
         - from: Start date filter
         - to: End date filter
     """
+    require_workspace(current_user)
     cursor_mode = pagination == "cursor" or cursor is not None
     if changed_since is not None and cursor_mode:
         raise HTTPException(422, "changed_since cannot be combined with cursor pagination")
@@ -1967,6 +1969,7 @@ async def get_call_transcript(
         JSON format: {"turns": [...], "metadata": {...}}
         Text format: Plain text transcript
     """
+    require_workspace(current_user)
     try:
         async with acquire_with_tenant(db_client.pool, str(current_user.tenant_id)) as conn:
             # The current owned calls snapshot wins over historical child rows.
@@ -2069,6 +2072,7 @@ async def get_call_events(
         - limit: Max events to return (default 100, max 200)
         - event_type: Filter by type (state_change, transcript, etc.)
     """
+    require_workspace(current_user)
     try:
         # Verify call belongs to tenant
         if not verify_tenant_access(db_client, "calls", call_id, current_user.tenant_id):
@@ -2110,6 +2114,7 @@ async def get_call_legs(
     Returns all legs (PSTN, WebSocket, SIP, etc.) with their status
     and timing information.
     """
+    require_workspace(current_user)
     try:
         # Verify call belongs to tenant
         if not verify_tenant_access(db_client, "calls", call_id, current_user.tenant_id):

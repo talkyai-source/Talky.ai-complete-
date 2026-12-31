@@ -1690,22 +1690,6 @@
       "reason": "Existing unresolved debt; tenant-scoping review required."
     },
     {
-      "id": "ccce735c942ef4c3fba99ff2322a8aa5edeb50960283879d5a5dbdfe0941077b",
-      "file": "app/api/v1/endpoints/abuse_monitoring.py",
-      "function": "get_abuse_statistics",
-      "line": 436,
-      "method": "fetchval",
-      "tables": [
-        "abuse_events"
-      ],
-      "sql": "SELECT COUNT(*) FROM abuse_events WHERE severity IN ('high', 'critical') AND resolved_at IS NULL {IfExp(test=Name(id='tenant_id', ctx=Load()), body=Constant(value='AND tenant_id = $1'), orelse=Constant(value=''))}",
-      "scoped": false,
-      "unresolved": true,
-      "bypass": null,
-      "count": 1,
-      "reason": "Existing unresolved debt; tenant-scoping review required."
-    },
-    {
       "id": "3b6bc04c963d0e93bbb9e8175299c19eeb12d4264a404cbd23638b715490546c",
       "file": "app/api/v1/endpoints/admin/user_operations.py",
       "function": "_list",
@@ -1717,38 +1701,6 @@
       "sql": "SELECT p.event_id,p.event_time,p.actor_id,p.action,p.resource_type,p.resource_id,p.metadata FROM audit_logs p WHERE p.actor_id=$1::uuid AND p.action='user_operation_prepared' AND p.resource_type='user' AND p.metadata->'user_operation_version'='1'::jsonb AND ($2::timestamptz IS NULL OR (p.event_time,p.event_id)<($2,$3::uuid)) AND ($4='all' OR ($4='terminal')=EXISTS(SELECT 1 FROM audit_logs t WHERE t.actor_id=p.actor_id AND t.metadata->'user_operation_version'='1'::jsonb AND t.action=ANY($5::text[]) AND t.resource_type='user' AND t.metadata ? 'user_operation_id' AND t.metadata->>'user_operation_id'=p.event_id::text)) ORDER BY p.event_time DESC,p.event_id DESC LIMIT $6",
       "scoped": false,
       "unresolved": false,
-      "bypass": null,
-      "count": 1,
-      "reason": "Existing unresolved debt; tenant-scoping review required."
-    },
-    {
-      "id": "37c461d6ec8cc184f49078d6e14ae085013bba85bac3b6cccd4a0dc1820eff9d",
-      "file": "app/api/v1/endpoints/abuse_monitoring.py",
-      "function": "get_abuse_statistics",
-      "line": 414,
-      "method": "fetch",
-      "tables": [
-        "abuse_events"
-      ],
-      "sql": "SELECT severity, COUNT(*) as count FROM abuse_events WHERE created_at > NOW() - INTERVAL '{hours} hours' {IfExp(test=Name(id='tenant_id', ctx=Load()), body=Constant(value='AND tenant_id = $1'), orelse=Constant(value=''))} GROUP BY severity",
-      "scoped": false,
-      "unresolved": true,
-      "bypass": null,
-      "count": 1,
-      "reason": "Existing unresolved debt; tenant-scoping review required."
-    },
-    {
-      "id": "7ce71ba6c314bbc085fb68a652843d9acb4c33c24a82f22a603c2d718d92feb5",
-      "file": "app/api/v1/endpoints/abuse_monitoring.py",
-      "function": "get_abuse_statistics",
-      "line": 404,
-      "method": "fetchval",
-      "tables": [
-        "abuse_events"
-      ],
-      "sql": "SELECT COUNT(*) FROM abuse_events WHERE created_at > NOW() - INTERVAL '{hours} hours' {IfExp(test=Name(id='tenant_id', ctx=Load()), body=Constant(value='AND tenant_id = $1'), orelse=Constant(value=''))}",
-      "scoped": false,
-      "unresolved": true,
       "bypass": null,
       "count": 1,
       "reason": "Existing unresolved debt; tenant-scoping review required."
@@ -1862,24 +1814,6 @@
       "sql": "SELECT id, tenant_id, minutes, price_cents, currency, status FROM topup_orders WHERE ($2::text IS NOT NULL AND provider_session_id = $2 AND ($1::text IS NULL OR provider_payment_id = $1 OR provider_payment_id IS NULL)) OR ($2::text IS NULL AND $1::text IS NOT NULL AND provider_payment_id = $1) FOR UPDATE",
       "scoped": false,
       "unresolved": false,
-      "bypass": null,
-      "count": 1,
-      "reason": "Existing unresolved debt; tenant-scoping review required."
-    },
-    {
-      "id": "0d2f07e65f8b2af92fc46c44150197fb5fc2f4197d445e90d52afcb38d5eb3d6",
-      "file": "app/api/v1/endpoints/calls.py",
-      "function": "list_call_issues",
-      "line": 1220,
-      "method": "fetch",
-      "tables": [
-        "calls",
-        "campaigns",
-        "dialer_jobs"
-      ],
-      "sql": "SELECT DISTINCT ON (dj.phone_number) dj.id, dj.phone_number, dj.campaign_id, dj.lead_id, dj.status, dj.last_outcome, dj.last_error, dj.failure_category, dj.failure_reason, dj.attempt_number, dj.updated_at, camp.name AS campaign_name, camp.status AS campaign_status, camp.calling_config AS calling_config FROM dialer_jobs dj LEFT JOIN campaigns camp ON camp.id = dj.campaign_id AND camp.tenant_id = dj.tenant_id WHERE dj.tenant_id = $1 AND dj.updated_at >= NOW() - make_interval(mins => $2) AND dj.status NOT IN ('completed', 'goal_achieved') AND (dj.failure_reason IS NOT NULL OR dj.last_error IS NOT NULL) AND COALESCE(dj.failure_reason, dj.last_error, '') NOT IN ('call_gap', 'batch_capacity', 'tenant_gap', 'platform_gap', 'platform_at_capacity', 'call_guard_throttled', 'call_guard_queued', 'destination_busy', 'deal_concurrency', 'contact_permission_missing') AND NOT EXISTS ( SELECT 1 FROM calls c2 WHERE c2.lead_id = dj.lead_id AND c2.tenant_id = dj.tenant_id AND c2.created_at > dj.updated_at ) {branch} ORDER BY dj.phone_number, dj.updated_at DESC",
-      "scoped": false,
-      "unresolved": true,
       "bypass": null,
       "count": 1,
       "reason": "Existing unresolved debt; tenant-scoping review required."
@@ -2141,22 +2075,6 @@
       "scoped": false,
       "unresolved": false,
       "bypass": true,
-      "count": 1,
-      "reason": "Existing unresolved debt; tenant-scoping review required."
-    },
-    {
-      "id": "271770d97992e6e9cdbc9be1f3c94594b04be83476318cedaadc28d146b1ed71",
-      "file": "app/api/v1/endpoints/abuse_monitoring.py",
-      "function": "get_abuse_statistics",
-      "line": 448,
-      "method": "fetchval",
-      "tables": [
-        "abuse_events"
-      ],
-      "sql": "SELECT COUNT(*) FROM abuse_events WHERE created_at BETWEEN NOW() - INTERVAL '{BinOp(left=Name(id='hours', ctx=Load()), op=Mult(), right=Constant(value=2))} hours' AND NOW() - INTERVAL '{hours} hours' {IfExp(test=Name(id='tenant_id', ctx=Load()), body=Constant(value='AND tenant_id = $1'), orelse=Constant(value=''))}",
-      "scoped": false,
-      "unresolved": true,
-      "bypass": null,
       "count": 1,
       "reason": "Existing unresolved debt; tenant-scoping review required."
     },
@@ -2924,22 +2842,6 @@
       "reason": "Existing unresolved debt; tenant-scoping review required."
     },
     {
-      "id": "1704e09e738a86aa004420ac5e6f21a821b631413dc174a2a29ccb34775f7c16",
-      "file": "app/api/v1/endpoints/abuse_monitoring.py",
-      "function": "get_abuse_statistics",
-      "line": 425,
-      "method": "fetch",
-      "tables": [
-        "abuse_events"
-      ],
-      "sql": "SELECT event_type, COUNT(*) as count FROM abuse_events WHERE created_at > NOW() - INTERVAL '{hours} hours' {IfExp(test=Name(id='tenant_id', ctx=Load()), body=Constant(value='AND tenant_id = $1'), orelse=Constant(value=''))} GROUP BY event_type",
-      "scoped": false,
-      "unresolved": true,
-      "bypass": null,
-      "count": 1,
-      "reason": "Existing unresolved debt; tenant-scoping review required."
-    },
-    {
       "id": "67742285206eb3abd4e4922ddd001080eafa0072fcfa37af69d73bbea2519161",
       "file": "app/api/v1/endpoints/admin/actions.py",
       "function": "_recorded_recovery",
@@ -3244,20 +3146,6 @@
       "reason": "Existing unresolved debt; tenant-scoping review required."
     },
     {
-      "id": "2d61381e6a1487795c7b9a43d6554c7c270b792c2152def1fe971d7d21a33095",
-      "file": "app/api/v1/endpoints/abuse_monitoring.py",
-      "function": "list_abuse_events",
-      "line": 205,
-      "method": "fetch",
-      "tables": [],
-      "sql": "{branch} ORDER BY e.created_at DESC LIMIT ${Call(func=Name(id='len', ctx=Load()), args=[Name(id='params', ctx=Load())], keywords=[])}",
-      "scoped": false,
-      "unresolved": true,
-      "bypass": null,
-      "count": 1,
-      "reason": "Existing unresolved debt; tenant-scoping review required."
-    },
-    {
       "id": "6f5dad83c54e159e006b42d5361e5d764f6e0fcaa9ca6bea8528a6d968cd546e",
       "file": "app/domain/services/suspension_service.py",
       "function": "SuspensionService._hold_account_members",
@@ -3397,20 +3285,6 @@
         "support_conversations"
       ],
       "sql": "SELECT id, tenant_id, user_id, status, page_context, not_solved_count, escalation, ticket_id, created_at, updated_at, ended_at FROM support_conversations WHERE id = $1 AND tenant_id = $2{IfExp(test=Name(id='for_update', ctx=Load()), body=Constant(value=' FOR UPDATE'), orelse=Constant(value=''))}",
-      "scoped": false,
-      "unresolved": true,
-      "bypass": null,
-      "count": 1,
-      "reason": "Existing unresolved debt; tenant-scoping review required."
-    },
-    {
-      "id": "aa5f23866bc66521df59b81001b4e7d2ecac4a79e867692e66b4ffe3409c3976",
-      "file": "app/api/v1/endpoints/abuse_monitoring.py",
-      "function": "get_abuse_alerts",
-      "line": 789,
-      "method": "fetch",
-      "tables": [],
-      "sql": "{branch} ORDER BY e.created_at DESC LIMIT ${Call(func=Name(id='len', ctx=Load()), args=[Name(id='params', ctx=Load())], keywords=[])}",
       "scoped": false,
       "unresolved": true,
       "bypass": null,
@@ -3676,22 +3550,6 @@
       "bypass": null,
       "count": 1,
       "reason": "Existing unresolved debt; tenant-scoping review required."
-    },
-    {
-      "id": "22790aa059272dc807679530f8320943cad7d0fb7d5a5b4bbc0e3f472cb880ef",
-      "file": "app/workers/dialer_worker.py",
-      "function": "DialerWorker._update_lead_status",
-      "line": 4280,
-      "method": "execute",
-      "tables": [
-        "leads"
-      ],
-      "sql": "UPDATE leads SET status = $1{IfExp(test=Compare(left=Name(id='status', ctx=Load()), ops=[In()], comparators=[Tuple(elts=[Constant(value='pending'), Constant(value='calling')], ctx=Load())]), body=Constant(value=''), orelse=Constant(value=', last_called_at = NOW()'))} WHERE id = $2::uuid AND tenant_id = $3::uuid AND campaign_id = $4::uuid AND status NOT IN ('dnc', 'deleted')",
-      "scoped": false,
-      "unresolved": true,
-      "bypass": null,
-      "count": 1,
-      "reason": "Existing unresolved debt; tenant-scoping review required. Item19 review: only entry-point init_sentry import/call changed this module AST; SQL, parameters and existing debt classification are unchanged."
     },
     {
       "id": "7d57110ee8cf98f1615cd92b7116bf0fc15e16a0ef33b2e55c0dc0c16f94187c",
@@ -4483,20 +4341,6 @@
         "assistant_actions"
       ],
       "sql": "SELECT COUNT(*) FROM assistant_actions WHERE {Call(func=Attribute(value=Constant(value=' AND '), attr='join', ctx=Load()), args=[Name(id='predicates', ctx=Load())], keywords=[])}",
-      "scoped": false,
-      "unresolved": true,
-      "bypass": null,
-      "count": 1,
-      "reason": "Existing unresolved debt; tenant-scoping review required."
-    },
-    {
-      "id": "f55c21f5257265db0f417321e1a9512794542107900d0cabb6e13db899726aff",
-      "file": "app/api/v1/endpoints/abuse_monitoring.py",
-      "function": "list_abuse_rules",
-      "line": 510,
-      "method": "fetch",
-      "tables": [],
-      "sql": "{branch} ORDER BY priority ASC, created_at DESC",
       "scoped": false,
       "unresolved": true,
       "bypass": null,
@@ -5564,24 +5408,6 @@
       "reason": "Existing unresolved debt; tenant-scoping review required."
     },
     {
-      "id": "0e0ea72bd4e4670d90301be6521c20abd9987709ef3230d50c21d059a447e6e4",
-      "file": "app/api/v1/endpoints/calls.py",
-      "function": "list_rejected_inbound_calls",
-      "line": 1090,
-      "method": "fetch",
-      "tables": [
-        "calls",
-        "campaigns",
-        "inbound_rejections"
-      ],
-      "sql": "WITH rejected AS ( SELECT r.id, 'pre_row'::text AS source, r.occurred_at, 'denied'::text AS status, r.reason, r.provider, r.provider_call_id, r.caller_ani, r.caller_ani_private, r.called_did, r.campaign_id, camp.name AS campaign_name, r.inbound_config_id, r.assignment_id FROM inbound_rejections r LEFT JOIN campaigns camp ON camp.id=r.campaign_id AND camp.tenant_id=r.tenant_id WHERE r.tenant_id=$1 AND r.retention_until >= NOW() UNION ALL SELECT c.id, 'call'::text AS source, COALESCE(c.ended_at, c.updated_at, c.created_at) AS occurred_at, CASE WHEN c.admission_reason='after_hours_closed' THEN 'after_hours' ELSE 'denied' END AS status, COALESCE(c.admission_reason, 'admission_denied') AS reason, c.provider, c.provider_call_id, c.caller_ani, c.caller_ani_private, c.called_did, c.campaign_id, camp.name AS campaign_name, NULL::uuid AS inbound_config_id, c.assignment_id FROM calls c LEFT JOIN campaigns camp ON camp.id=c.campaign_id AND camp.tenant_id=c.tenant_id WHERE c.tenant_id=$1 AND c.direction='inbound' AND ( c.admission_status='denied' OR c.admission_reason='after_hours_closed' ) ) SELECT rejected.*, COUNT(*) OVER() AS total_rows FROM rejected {branch} ORDER BY rejected.occurred_at DESC, rejected.id LIMIT ${BinOp(left=Call(func=Name(id='len', ctx=Load()), args=[Name(id='params', ctx=Load())], keywords=[]), op=Sub(), right=Constant(value=1))} OFFSET ${Call(func=Name(id='len', ctx=Load()), args=[Name(id='params', ctx=Load())], keywords=[])}",
-      "scoped": false,
-      "unresolved": true,
-      "bypass": false,
-      "count": 1,
-      "reason": "Existing unresolved debt; tenant-scoping review required."
-    },
-    {
       "id": "387d75314048421fee1867fc3a9bb0d537aa05ca653f5437920ac4f0d1bd15b0",
       "file": "app/domain/services/inbound_campaign_service.py",
       "function": "InboundCampaignService.set_lifecycle",
@@ -6224,22 +6050,6 @@
       "reason": "Existing unresolved debt; tenant-scoping review required."
     },
     {
-      "id": "e7f4b4b32c29903dafe5a8852fcbe874c9d71718076aae72120e120489a7e19f",
-      "file": "app/workers/dialer_worker.py",
-      "function": "DialerWorker._release_intent_line_not_ready",
-      "line": 3959,
-      "method": "execute",
-      "tables": [
-        "calls"
-      ],
-      "sql": "UPDATE calls SET status = 'cancelled', failure_reason = '{IfExp(test=Compare(left=Name(id='reason', ctx=Load()), ops=[In()], comparators=[Tuple(elts=[Constant(value='telephony_unavailable'), Constant(value='platform_at_capacity')], ctx=Load())]), body=Name(id='reason', ctx=Load()), orelse=Constant(value='line_not_ready'))}', ended_at = COALESCE(ended_at, NOW()), terminal_settled_at = COALESCE(terminal_settled_at, NOW()), dialer_attempt_number = NULL, updated_at = NOW() WHERE id = $1::uuid AND tenant_id = $2::uuid AND dialer_job_id = $3::uuid AND dialer_attempt_number = $4 AND direction = 'outbound' AND provider_call_id IS NULL AND external_call_uuid IS NULL AND status IN ('queued', 'initiated', 'termination_pending')",
-      "scoped": false,
-      "unresolved": true,
-      "bypass": null,
-      "count": 1,
-      "reason": "Existing unresolved debt; tenant-scoping review required. Item19 review: only entry-point init_sentry import/call changed this module AST; SQL, parameters and existing debt classification are unchanged. 21 Nov 2026: the status list gained 'termination_pending' (a reaped call row that the phone side never claimed); the tenant, job and attempt predicates and both provider-id-NULL checks are unchanged."
-    },
-    {
       "id": "d715ba8304f393ca434b900f9b6fe3234a0ffce9c11bbd43912502a639cc310c",
       "file": "app/domain/services/support/bot/diagnostics.py",
       "function": "ToolExecutor._get_call_details",
@@ -6558,23 +6368,6 @@
       "scoped": false,
       "unresolved": true,
       "bypass": null,
-      "count": 1,
-      "reason": "Existing unresolved debt; tenant-scoping review required."
-    },
-    {
-      "id": "93fede56dc25b6fc9b53c86f9818f102363307f0eaf962d41509d264ce09c2a5",
-      "file": "app/api/v1/endpoints/calls.py",
-      "function": "_list_inbound_call_issues",
-      "line": 482,
-      "method": "fetch",
-      "tables": [
-        "calls",
-        "campaigns"
-      ],
-      "sql": "SELECT c.id, CASE WHEN c.caller_ani_private THEN COALESCE(c.called_did, '') ELSE COALESCE(NULLIF(c.caller_ani, ''), c.called_did, '') END AS phone_number, c.campaign_id, camp.name AS campaign_name, COALESCE(c.status, 'failed') AS status, c.processing_status, c.outcome, COALESCE(c.ended_at, c.updated_at, c.created_at) AS updated_at FROM calls c LEFT JOIN campaigns camp ON camp.id=c.campaign_id AND camp.tenant_id=c.tenant_id WHERE c.tenant_id=$1 AND c.direction='inbound' AND c.admission_status='allowed' AND (c.processing_status='failed' OR c.outcome='failed') AND COALESCE(c.admission_reason, '') <> 'after_hours_closed' AND COALESCE(c.ended_at, c.updated_at, c.created_at) >= NOW() - make_interval(mins => $2) {branch} ORDER BY updated_at DESC, c.id LIMIT 50",
-      "scoped": false,
-      "unresolved": true,
-      "bypass": false,
       "count": 1,
       "reason": "Existing unresolved debt; tenant-scoping review required."
     },
@@ -7186,24 +6979,6 @@
       "reason": "Existing unresolved debt; tenant-scoping review required."
     },
     {
-      "id": "2af4ec837fb1724e1be772a2f0191554b65c0d5261ce4e881a6de967ac929606",
-      "file": "app/api/v1/endpoints/calls.py",
-      "function": "list_live_calls",
-      "line": 943,
-      "method": "fetch",
-      "tables": [
-        "call_legs",
-        "calls",
-        "campaigns"
-      ],
-      "sql": "SELECT c.id, c.talklee_call_id, c.phone_number AS to_number, c.status, c.started_at, c.answered_at, c.ended_at, c.duration_seconds, c.outcome, c.campaign_id, c.lead_id, camp.name AS campaign_name, (SELECT leg.from_number FROM call_legs leg WHERE leg.call_id = c.id AND leg.direction = 'outbound' AND NULLIF(BTRIM(leg.from_number), '') IS NOT NULL ORDER BY leg.created_at, leg.id LIMIT 1) AS caller_id, c.direction, c.caller_ani, c.caller_ani_private, c.called_did, c.admission_status, c.consent_status, c.processing_status, c.updated_at FROM calls c LEFT JOIN campaigns camp ON camp.id = c.campaign_id AND camp.tenant_id = c.tenant_id WHERE c.tenant_id = ${Call(func=Name(id='len', ctx=Load()), args=[Name(id='_LIVE_STATUSES', ctx=Load())], keywords=[])}{Constant(value=1)} AND c.is_test IS NOT TRUE AND ( (c.status IN ({Call(func=Attribute(value=Constant(value=', '), attr='join', ctx=Load()), args=[GeneratorExp(elt=JoinedStr(values=[Constant(value='$'), FormattedValue(value=BinOp(left=Name(id='i', ctx=Load()), op=Add(), right=Constant(value=1)), conversion=-1)]), generators=[comprehension(target=Name(id='i', ctx=Store()), iter=Call(func=Name(id='range', ctx=Load()), args=[Call(func=Name(id='len', ctx=Load()), args=[Name(id='_LIVE_STATUSES', ctx=Load())], keywords=[])], keywords=[]), ifs=[], is_async=0)])], keywords=[])}) AND COALESCE(c.started_at, c.created_at) >= NOW() - make_interval(mins => {Constant(value=30)})) OR (c.ended_at IS NOT NULL AND c.ended_at >= NOW() - make_interval(secs => ${Call(func=Name(id='len', ctx=Load()), args=[Name(id='_LIVE_STATUSES', ctx=Load())], keywords=[])}{Constant(value=2)})) ) {Call(func=Attribute(value=Constant(value=''), attr='join', ctx=Load()), args=[GeneratorExp(elt=JoinedStr(values=[Constant(value=' AND '), FormattedValue(value=Name(id='condition', ctx=Load()), conversion=-1)]), generators=[comprehension(target=Name(id='condition', ctx=Store()), iter=Name(id='extra_filters', ctx=Load()), ifs=[], is_async=0)])], keywords=[])} ORDER BY COALESCE(c.started_at, c.created_at) DESC LIMIT 100",
-      "scoped": false,
-      "unresolved": true,
-      "bypass": false,
-      "count": 1,
-      "reason": "Existing unresolved debt; tenant-scoping review required."
-    },
-    {
       "id": "ff4501907e5e16fb8e34e388022e2266d252c2ebc38102347953ea41e6fda608",
       "file": "app/domain/services/inbound_campaign_service.py",
       "function": "InboundCampaignService.create_reassignment_request",
@@ -7326,6 +7101,231 @@
         "security_events"
       ],
       "sql": "UPDATE security_events SET {Call(func=Attribute(value=Constant(value=', '), attr='join', ctx=Load()), args=[Name(id='assignments', ctx=Load())], keywords=[])} {branch} RETURNING *",
+      "scoped": false,
+      "unresolved": true,
+      "bypass": false,
+      "count": 1,
+      "reason": "Existing unresolved debt; tenant-scoping review required."
+    },
+    {
+      "id": "024514c7c7b989c55056c94d4e6022f00662b6afd00a68010bc6d0087d0d13a9",
+      "file": "app/api/v1/endpoints/calls.py",
+      "function": "list_call_issues",
+      "line": 1222,
+      "method": "fetch",
+      "tables": [
+        "calls",
+        "campaigns",
+        "dialer_jobs"
+      ],
+      "sql": "SELECT DISTINCT ON (dj.phone_number) dj.id, dj.phone_number, dj.campaign_id, dj.lead_id, dj.status, dj.last_outcome, dj.last_error, dj.failure_category, dj.failure_reason, dj.attempt_number, dj.updated_at, camp.name AS campaign_name, camp.status AS campaign_status, camp.calling_config AS calling_config FROM dialer_jobs dj LEFT JOIN campaigns camp ON camp.id = dj.campaign_id AND camp.tenant_id = dj.tenant_id WHERE dj.tenant_id = $1 AND dj.updated_at >= NOW() - make_interval(mins => $2) AND dj.status NOT IN ('completed', 'goal_achieved') AND (dj.failure_reason IS NOT NULL OR dj.last_error IS NOT NULL) AND COALESCE(dj.failure_reason, dj.last_error, '') NOT IN ('call_gap', 'batch_capacity', 'tenant_gap', 'platform_gap', 'platform_at_capacity', 'call_guard_throttled', 'call_guard_queued', 'destination_busy', 'deal_concurrency', 'contact_permission_missing') AND NOT EXISTS ( SELECT 1 FROM calls c2 WHERE c2.lead_id = dj.lead_id AND c2.tenant_id = dj.tenant_id AND c2.created_at > dj.updated_at ) {branch} ORDER BY dj.phone_number, dj.updated_at DESC",
+      "scoped": false,
+      "unresolved": true,
+      "bypass": null,
+      "count": 1,
+      "reason": "Existing unresolved debt; tenant-scoping review required."
+    },
+    {
+      "id": "23a06cfa64934e961984aa2e6217ec9e939b73cccf431fc90e003ffcaf58d0c4",
+      "file": "app/workers/dialer_worker.py",
+      "function": "DialerWorker._release_intent_line_not_ready",
+      "line": 3972,
+      "method": "execute",
+      "tables": [
+        "calls"
+      ],
+      "sql": "UPDATE calls SET status = 'cancelled', failure_reason = '{IfExp(test=Compare(left=Name(id='reason', ctx=Load()), ops=[In()], comparators=[Tuple(elts=[Constant(value='telephony_unavailable'), Constant(value='platform_at_capacity')], ctx=Load())]), body=Name(id='reason', ctx=Load()), orelse=Constant(value='line_not_ready'))}', ended_at = COALESCE(ended_at, NOW()), terminal_settled_at = COALESCE(terminal_settled_at, NOW()), dialer_attempt_number = NULL, updated_at = NOW() WHERE id = $1::uuid AND tenant_id = $2::uuid AND dialer_job_id = $3::uuid AND dialer_attempt_number = $4 AND direction = 'outbound' AND provider_call_id IS NULL AND external_call_uuid IS NULL AND status IN ('queued', 'initiated', 'termination_pending')",
+      "scoped": false,
+      "unresolved": true,
+      "bypass": null,
+      "count": 1,
+      "reason": "Existing unresolved debt; tenant-scoping review required. Item19 review: only entry-point init_sentry import/call changed this module AST; SQL, parameters and existing debt classification are unchanged. 21 Nov 2026: the status list gained 'termination_pending' (a reaped call row that the phone side never claimed); the tenant, job and attempt predicates and both provider-id-NULL checks are unchanged."
+    },
+    {
+      "id": "28838366f8abae849932826ca4d98def9104b781bc819a5c5f3359c9552e269f",
+      "file": "app/api/v1/endpoints/abuse_monitoring.py",
+      "function": "list_abuse_rules",
+      "line": 521,
+      "method": "fetch",
+      "tables": [],
+      "sql": "{branch} ORDER BY priority ASC, created_at DESC",
+      "scoped": false,
+      "unresolved": true,
+      "bypass": null,
+      "count": 1,
+      "reason": "Existing unresolved debt; tenant-scoping review required."
+    },
+    {
+      "id": "4533cb945831cc8ec1c17d70d749a635e25b599198f777eb3eed6316f6b09d04",
+      "file": "app/api/v1/endpoints/abuse_monitoring.py",
+      "function": "get_abuse_statistics",
+      "line": 459,
+      "method": "fetchval",
+      "tables": [
+        "abuse_events"
+      ],
+      "sql": "SELECT COUNT(*) FROM abuse_events WHERE created_at BETWEEN NOW() - INTERVAL '{BinOp(left=Name(id='hours', ctx=Load()), op=Mult(), right=Constant(value=2))} hours' AND NOW() - INTERVAL '{hours} hours' {IfExp(test=Name(id='tenant_id', ctx=Load()), body=Constant(value='AND tenant_id = $1'), orelse=Constant(value=''))}",
+      "scoped": false,
+      "unresolved": true,
+      "bypass": null,
+      "count": 1,
+      "reason": "Existing unresolved debt; tenant-scoping review required."
+    },
+    {
+      "id": "4fced6b7d78ba09463581286a2d584d5510267a5b2febb135d32a4ed0c94a1b2",
+      "file": "app/api/v1/endpoints/abuse_monitoring.py",
+      "function": "get_abuse_statistics",
+      "line": 425,
+      "method": "fetch",
+      "tables": [
+        "abuse_events"
+      ],
+      "sql": "SELECT severity, COUNT(*) as count FROM abuse_events WHERE created_at > NOW() - INTERVAL '{hours} hours' {IfExp(test=Name(id='tenant_id', ctx=Load()), body=Constant(value='AND tenant_id = $1'), orelse=Constant(value=''))} GROUP BY severity",
+      "scoped": false,
+      "unresolved": true,
+      "bypass": null,
+      "count": 1,
+      "reason": "Existing unresolved debt; tenant-scoping review required."
+    },
+    {
+      "id": "7dc734e79ca559c6b6f18458cc9ce9ed6727744a89b9435639688cd57663b942",
+      "file": "app/api/v1/endpoints/calls.py",
+      "function": "list_live_calls",
+      "line": 944,
+      "method": "fetch",
+      "tables": [
+        "call_legs",
+        "calls",
+        "campaigns"
+      ],
+      "sql": "SELECT c.id, c.talklee_call_id, c.phone_number AS to_number, c.status, c.started_at, c.answered_at, c.ended_at, c.duration_seconds, c.outcome, c.campaign_id, c.lead_id, camp.name AS campaign_name, (SELECT leg.from_number FROM call_legs leg WHERE leg.call_id = c.id AND leg.direction = 'outbound' AND NULLIF(BTRIM(leg.from_number), '') IS NOT NULL ORDER BY leg.created_at, leg.id LIMIT 1) AS caller_id, c.direction, c.caller_ani, c.caller_ani_private, c.called_did, c.admission_status, c.consent_status, c.processing_status, c.updated_at FROM calls c LEFT JOIN campaigns camp ON camp.id = c.campaign_id AND camp.tenant_id = c.tenant_id WHERE c.tenant_id = ${Call(func=Name(id='len', ctx=Load()), args=[Name(id='_LIVE_STATUSES', ctx=Load())], keywords=[])}{Constant(value=1)} AND c.is_test IS NOT TRUE AND ( (c.status IN ({Call(func=Attribute(value=Constant(value=', '), attr='join', ctx=Load()), args=[GeneratorExp(elt=JoinedStr(values=[Constant(value='$'), FormattedValue(value=BinOp(left=Name(id='i', ctx=Load()), op=Add(), right=Constant(value=1)), conversion=-1)]), generators=[comprehension(target=Name(id='i', ctx=Store()), iter=Call(func=Name(id='range', ctx=Load()), args=[Call(func=Name(id='len', ctx=Load()), args=[Name(id='_LIVE_STATUSES', ctx=Load())], keywords=[])], keywords=[]), ifs=[], is_async=0)])], keywords=[])}) AND COALESCE(c.started_at, c.created_at) >= NOW() - make_interval(mins => {Constant(value=30)})) OR (c.ended_at IS NOT NULL AND c.ended_at >= NOW() - make_interval(secs => ${Call(func=Name(id='len', ctx=Load()), args=[Name(id='_LIVE_STATUSES', ctx=Load())], keywords=[])}{Constant(value=2)})) ) {Call(func=Attribute(value=Constant(value=''), attr='join', ctx=Load()), args=[GeneratorExp(elt=JoinedStr(values=[Constant(value=' AND '), FormattedValue(value=Name(id='condition', ctx=Load()), conversion=-1)]), generators=[comprehension(target=Name(id='condition', ctx=Store()), iter=Name(id='extra_filters', ctx=Load()), ifs=[], is_async=0)])], keywords=[])} ORDER BY COALESCE(c.started_at, c.created_at) DESC LIMIT 100",
+      "scoped": false,
+      "unresolved": true,
+      "bypass": false,
+      "count": 1,
+      "reason": "Existing unresolved debt; tenant-scoping review required."
+    },
+    {
+      "id": "94f2bece2963d44fc81b6e27bee8e77dad425bbfc20fcc9d0247d706083a8b6b",
+      "file": "app/api/v1/endpoints/abuse_monitoring.py",
+      "function": "get_abuse_statistics",
+      "line": 447,
+      "method": "fetchval",
+      "tables": [
+        "abuse_events"
+      ],
+      "sql": "SELECT COUNT(*) FROM abuse_events WHERE severity IN ('high', 'critical') AND resolved_at IS NULL {IfExp(test=Name(id='tenant_id', ctx=Load()), body=Constant(value='AND tenant_id = $1'), orelse=Constant(value=''))}",
+      "scoped": false,
+      "unresolved": true,
+      "bypass": null,
+      "count": 1,
+      "reason": "Existing unresolved debt; tenant-scoping review required."
+    },
+    {
+      "id": "b3962c120f360243813fddef37b2f99173bd37b5ee6171ef601b2f0311287fb0",
+      "file": "app/api/v1/endpoints/calls.py",
+      "function": "_list_inbound_call_issues",
+      "line": 483,
+      "method": "fetch",
+      "tables": [
+        "calls",
+        "campaigns"
+      ],
+      "sql": "SELECT c.id, CASE WHEN c.caller_ani_private THEN COALESCE(c.called_did, '') ELSE COALESCE(NULLIF(c.caller_ani, ''), c.called_did, '') END AS phone_number, c.campaign_id, camp.name AS campaign_name, COALESCE(c.status, 'failed') AS status, c.processing_status, c.outcome, COALESCE(c.ended_at, c.updated_at, c.created_at) AS updated_at FROM calls c LEFT JOIN campaigns camp ON camp.id=c.campaign_id AND camp.tenant_id=c.tenant_id WHERE c.tenant_id=$1 AND c.direction='inbound' AND c.admission_status='allowed' AND (c.processing_status='failed' OR c.outcome='failed') AND COALESCE(c.admission_reason, '') <> 'after_hours_closed' AND COALESCE(c.ended_at, c.updated_at, c.created_at) >= NOW() - make_interval(mins => $2) {branch} ORDER BY updated_at DESC, c.id LIMIT 50",
+      "scoped": false,
+      "unresolved": true,
+      "bypass": false,
+      "count": 1,
+      "reason": "Existing unresolved debt; tenant-scoping review required."
+    },
+    {
+      "id": "b602242b46bb1917506b915bec6f6eb1baaff3574a017e08af4c7b115abf77b2",
+      "file": "app/api/v1/endpoints/abuse_monitoring.py",
+      "function": "get_abuse_statistics",
+      "line": 415,
+      "method": "fetchval",
+      "tables": [
+        "abuse_events"
+      ],
+      "sql": "SELECT COUNT(*) FROM abuse_events WHERE created_at > NOW() - INTERVAL '{hours} hours' {IfExp(test=Name(id='tenant_id', ctx=Load()), body=Constant(value='AND tenant_id = $1'), orelse=Constant(value=''))}",
+      "scoped": false,
+      "unresolved": true,
+      "bypass": null,
+      "count": 1,
+      "reason": "Existing unresolved debt; tenant-scoping review required."
+    },
+    {
+      "id": "b6889e6cf23422ce91745f76ace32f41fcb2f98f71d39f2b74a58ce1c7045bff",
+      "file": "app/api/v1/endpoints/abuse_monitoring.py",
+      "function": "list_abuse_events",
+      "line": 216,
+      "method": "fetch",
+      "tables": [],
+      "sql": "{branch} ORDER BY e.created_at DESC LIMIT ${Call(func=Name(id='len', ctx=Load()), args=[Name(id='params', ctx=Load())], keywords=[])}",
+      "scoped": false,
+      "unresolved": true,
+      "bypass": null,
+      "count": 1,
+      "reason": "Existing unresolved debt; tenant-scoping review required."
+    },
+    {
+      "id": "bc612d444b9f73c3f329872b0842afc8c295a43104784322b437408144199e3c",
+      "file": "app/workers/dialer_worker.py",
+      "function": "DialerWorker._update_lead_status",
+      "line": 4293,
+      "method": "execute",
+      "tables": [
+        "leads"
+      ],
+      "sql": "UPDATE leads SET status = $1{IfExp(test=Compare(left=Name(id='status', ctx=Load()), ops=[In()], comparators=[Tuple(elts=[Constant(value='pending'), Constant(value='calling')], ctx=Load())]), body=Constant(value=''), orelse=Constant(value=', last_called_at = NOW()'))} WHERE id = $2::uuid AND tenant_id = $3::uuid AND campaign_id = $4::uuid AND status NOT IN ('dnc', 'deleted')",
+      "scoped": false,
+      "unresolved": true,
+      "bypass": null,
+      "count": 1,
+      "reason": "Existing unresolved debt; tenant-scoping review required. Item19 review: only entry-point init_sentry import/call changed this module AST; SQL, parameters and existing debt classification are unchanged."
+    },
+    {
+      "id": "f40731dcdd9aec23474aea4d589cd3172a8d9e50f9b77d53c7da28f016e2128a",
+      "file": "app/api/v1/endpoints/abuse_monitoring.py",
+      "function": "get_abuse_statistics",
+      "line": 436,
+      "method": "fetch",
+      "tables": [
+        "abuse_events"
+      ],
+      "sql": "SELECT event_type, COUNT(*) as count FROM abuse_events WHERE created_at > NOW() - INTERVAL '{hours} hours' {IfExp(test=Name(id='tenant_id', ctx=Load()), body=Constant(value='AND tenant_id = $1'), orelse=Constant(value=''))} GROUP BY event_type",
+      "scoped": false,
+      "unresolved": true,
+      "bypass": null,
+      "count": 1,
+      "reason": "Existing unresolved debt; tenant-scoping review required."
+    },
+    {
+      "id": "fb09eb32e560e10de657e4917f81dc45e629bd870b5780f7e47d9f5c69f99384",
+      "file": "app/api/v1/endpoints/abuse_monitoring.py",
+      "function": "get_abuse_alerts",
+      "line": 806,
+      "method": "fetch",
+      "tables": [],
+      "sql": "{branch} ORDER BY e.created_at DESC LIMIT ${Call(func=Name(id='len', ctx=Load()), args=[Name(id='params', ctx=Load())], keywords=[])}",
+      "scoped": false,
+      "unresolved": true,
+      "bypass": null,
+      "count": 1,
+      "reason": "Existing unresolved debt; tenant-scoping review required."
+    },
+    {
+      "id": "fb6d4a2212223c4d986993ea250e3d606be1a1355aa239611239621e889b3d7e",
+      "file": "app/api/v1/endpoints/calls.py",
+      "function": "list_rejected_inbound_calls",
+      "line": 1091,
+      "method": "fetch",
+      "tables": [
+        "calls",
+        "campaigns",
+        "inbound_rejections"
+      ],
+      "sql": "WITH rejected AS ( SELECT r.id, 'pre_row'::text AS source, r.occurred_at, 'denied'::text AS status, r.reason, r.provider, r.provider_call_id, r.caller_ani, r.caller_ani_private, r.called_did, r.campaign_id, camp.name AS campaign_name, r.inbound_config_id, r.assignment_id FROM inbound_rejections r LEFT JOIN campaigns camp ON camp.id=r.campaign_id AND camp.tenant_id=r.tenant_id WHERE r.tenant_id=$1 AND r.retention_until >= NOW() UNION ALL SELECT c.id, 'call'::text AS source, COALESCE(c.ended_at, c.updated_at, c.created_at) AS occurred_at, CASE WHEN c.admission_reason='after_hours_closed' THEN 'after_hours' ELSE 'denied' END AS status, COALESCE(c.admission_reason, 'admission_denied') AS reason, c.provider, c.provider_call_id, c.caller_ani, c.caller_ani_private, c.called_did, c.campaign_id, camp.name AS campaign_name, NULL::uuid AS inbound_config_id, c.assignment_id FROM calls c LEFT JOIN campaigns camp ON camp.id=c.campaign_id AND camp.tenant_id=c.tenant_id WHERE c.tenant_id=$1 AND c.direction='inbound' AND ( c.admission_status='denied' OR c.admission_reason='after_hours_closed' ) ) SELECT rejected.*, COUNT(*) OVER() AS total_rows FROM rejected {branch} ORDER BY rejected.occurred_at DESC, rejected.id LIMIT ${BinOp(left=Call(func=Name(id='len', ctx=Load()), args=[Name(id='params', ctx=Load())], keywords=[]), op=Sub(), right=Constant(value=1))} OFFSET ${Call(func=Name(id='len', ctx=Load()), args=[Name(id='params', ctx=Load())], keywords=[])}",
       "scoped": false,
       "unresolved": true,
       "bypass": false,
@@ -7790,23 +7790,6 @@
       "category": "operator_billing_reconciliation"
     },
     {
-      "id": "9a292aa3b51e0b5a33abe016cd63f194e049cd41a54392ba51074d0e5ba16712",
-      "file": "app/api/v1/endpoints/admin/partners.py",
-      "function": "list_partners",
-      "line": 71,
-      "method": "fetchval",
-      "tables": [
-        "white_label_partners"
-      ],
-      "sql": "SELECT count(*) FROM white_label_partners p{IfExp(test=Name(id='predicates', ctx=Load()), body=BinOp(left=Constant(value=' WHERE '), op=Add(), right=Call(func=Attribute(value=Constant(value=' AND '), attr='join', ctx=Load()), args=[Name(id='predicates', ctx=Load())], keywords=[])), orelse=Constant(value=''))}",
-      "scoped": false,
-      "unresolved": true,
-      "bypass": true,
-      "count": 1,
-      "reason": "Platform partner directory and counts are guarded by require_platform_admin at line 44; partner identities are platform resources, not owned by the requesting tenant. Exact reviewed operation: fetchval; app/api/v1/endpoints/admin/partners.py:69.",
-      "category": "platform_admin"
-    },
-    {
       "id": "1846025583512433d09ef99f948578dace84585b45124423beb174ff69b90cb5",
       "file": "app/api/v1/endpoints/admin/media.py",
       "function": "list_admin_recordings",
@@ -7943,29 +7926,6 @@
       "bypass": true,
       "count": 1,
       "reason": "Parent call selection binds c.id=$1 and c.tenant_id=$2 from authentication. Recording/campaign/billing children bind c.tenant_id; nullable transcripts require the owned call and NULL or matching tenant. Tenantless call_legs is fetched only after that parent is authorized. Parent ran foreign-child, legacy-NULL and foreign-parent regressions. Exact reviewed operation: fetch; app/api/v1/endpoints/calls.py:1827.",
-      "category": "reviewed_tenant_scoped"
-    },
-    {
-      "id": "bd3bb7cc8becd8984bab425d91d035b33f041b5c7e3b81a2515f2a5e070004a4",
-      "file": "app/api/v1/endpoints/calls.py",
-      "function": "get_call",
-      "line": 1770,
-      "method": "fetchrow",
-      "tables": [
-        "call_legs",
-        "calls",
-        "campaigns",
-        "inbound_usage_transactions",
-        "leads",
-        "recordings_s3",
-        "transcripts"
-      ],
-      "sql": "SELECT c.*, camp.name AS campaign_name, ld.best_time_to_call AS best_time_to_call, {Call(func=Name(id='_captured_contact_rows_sql', ctx=Load()), args=[], keywords=[])} AS captured_contact_rows, (SELECT tr.full_text FROM transcripts tr WHERE tr.call_id=c.id AND (tr.tenant_id=c.tenant_id OR tr.tenant_id IS NULL) ORDER BY tr.created_at DESC LIMIT 1) AS persisted_transcript, EXISTS (SELECT 1 FROM transcripts tr WHERE tr.call_id=c.id AND (tr.tenant_id=c.tenant_id OR tr.tenant_id IS NULL) AND COALESCE(tr.full_text, '') <> '') AS has_transcript, (SELECT r.id FROM recordings_s3 r WHERE r.call_id=c.id AND r.tenant_id=c.tenant_id ORDER BY r.created_at DESC LIMIT 1) AS recording_id, (SELECT r.status FROM recordings_s3 r WHERE r.call_id=c.id AND r.tenant_id=c.tenant_id ORDER BY r.created_at DESC LIMIT 1) AS recording_status, (SELECT r.notice_state FROM recordings_s3 r WHERE r.call_id=c.id AND r.tenant_id=c.tenant_id AND r.status = 'uploaded' ORDER BY r.created_at DESC LIMIT 1) AS recording_notice, (SELECT r.transfer_part FROM recordings_s3 r WHERE r.call_id=c.id AND r.tenant_id=c.tenant_id AND r.status = 'uploaded' ORDER BY r.created_at DESC LIMIT 1) AS recording_transfer_part, (SELECT NULLIF(u.policy_snapshot->>'actual_seconds', '')::int FROM inbound_usage_transactions u WHERE u.call_id=c.id AND u.tenant_id=c.tenant_id AND u.call_leg_id IS NULL AND u.transaction_type IN ('finalize','release','reverse') ORDER BY u.created_at DESC LIMIT 1) AS billed_duration_seconds, (SELECT leg.from_number FROM call_legs leg WHERE leg.call_id = c.id AND leg.direction = 'outbound' AND NULLIF(BTRIM(leg.from_number), '') IS NOT NULL ORDER BY leg.created_at, leg.id LIMIT 1) AS outbound_from_number, to_jsonb(c)->'summary_json' AS persisted_summary_json FROM calls c LEFT JOIN campaigns camp ON camp.id=c.campaign_id AND camp.tenant_id=c.tenant_id LEFT JOIN leads ld ON ld.id = c.lead_id AND ld.tenant_id = c.tenant_id WHERE c.id=$1 AND c.tenant_id=$2",
-      "scoped": false,
-      "unresolved": true,
-      "bypass": true,
-      "count": 1,
-      "reason": "Parent call selection binds c.id=$1 and c.tenant_id=$2 from authentication. Recording/campaign/billing children bind c.tenant_id; nullable transcripts require the owned call and NULL or matching tenant. Tenantless call_legs is fetched only after that parent is authorized. Parent ran foreign-child, legacy-NULL and foreign-parent regressions. Exact reviewed operation: fetchrow; app/api/v1/endpoints/calls.py:1582. Day 5 (D5-22): the call's own lead is joined on ld.id = c.lead_id AND ld.tenant_id = c.tenant_id, so only a lead of the call's own tenant can supply best_time_to_call. 18 Nov 2026: two more recordings_s3 sub-selects were added (notice_state and transfer_part of the newest uploaded row); each binds r.call_id to c.id and r.tenant_id to c.tenant_id like the existing recording sub-selects. 20 Nov 2026: the captured-contact sub-select that list_calls already uses (_captured_contact_rows_sql) was added; it binds d.call_id to c.id and d.tenant_id to c.tenant_id.",
       "category": "reviewed_tenant_scoped"
     },
     {
@@ -8423,23 +8383,6 @@
       "category": "system_retention"
     },
     {
-      "id": "145ad1bc0283ec94511b53517bdca0dc03e92070be663b086616217d9f36680f",
-      "file": "app/api/v1/endpoints/rbac/tenant_users.py",
-      "function": "update_tenant_user",
-      "line": 440,
-      "method": "fetchrow",
-      "tables": [
-        "tenant_users"
-      ],
-      "sql": "UPDATE tenant_users SET {Call(func=Attribute(value=Constant(value=', '), attr='join', ctx=Load()), args=[Name(id='updates', ctx=Load())], keywords=[])} WHERE id = ${branch} AND tenant_id = ${branch}{Constant(value=1)} RETURNING id, user_id, tenant_id, role_id, is_primary, status, invited_at, joined_at",
-      "scoped": false,
-      "unresolved": true,
-      "bypass": false,
-      "count": 1,
-      "reason": "Before-state membership SELECT binds authenticated tenant for every non-platform caller; only normalized PLATFORM_ADMIN supplies NULL for deliberate platform administration. The mutable membership is locked, and the later UPDATE repeats the selected tenant. roles is a shared role catalog. Parent exercised foreign-membership denial before read/lock. Exact reviewed operation: fetchrow; app/api/v1/endpoints/rbac/tenant_users.py:375.",
-      "category": "reviewed_tenant_scoped"
-    },
-    {
       "id": "36b7c287015e82f1a52ceb08aa85de37921b6f31a863c61da02526c1e8628e62",
       "file": "app/api/v1/endpoints/admin/health/incidents.py",
       "function": "get_incident",
@@ -8657,21 +8600,6 @@
       "category": "not_database_sql"
     },
     {
-      "id": "7906c736fe60d84f406de55591f4f756c71efe2ee69ae5aef96a4b3b5f2bfaa0",
-      "file": "app/api/v1/endpoints/campaigns.py",
-      "function": "start_campaign",
-      "line": 1341,
-      "method": "_update_owned_outbound_campaign",
-      "tables": [],
-      "sql": "update campaign pacing",
-      "scoped": false,
-      "unresolved": true,
-      "bypass": null,
-      "count": 1,
-      "reason": "This create/update/delete phrase is an operation label consumed by authorization/configuration/error handling. The actual database statements are separately inventoried. Exact reviewed operation: _update_owned_outbound_campaign; app/api/v1/endpoints/campaigns.py:1050.",
-      "category": "not_database_sql"
-    },
-    {
       "id": "4200a977699ac044001d6fb4bd1a312705036a437b95414e31c8aac1e8ce7511",
       "file": "app/domain/services/audit_logger.py",
       "function": "AuditLogger._flush_locked",
@@ -8821,21 +8749,6 @@
       "count": 1,
       "reason": "Delegated SQL goes to _read_media_deletions, which rechecks current platform administrator authority inside the transaction. These are administrator deletion-receipt list/detail reads spanning customer tenants; the exact delegated query and module are pinned. Exact reviewed operation: _read_media_deletions; app/api/v1/endpoints/admin/media.py:277.",
       "category": "platform_admin"
-    },
-    {
-      "id": "301650af0d9e0e4840a9e36b09b22b20f308f3ce9788b2ec050a1709df7a8e2f",
-      "file": "app/api/v1/endpoints/campaigns.py",
-      "function": "create_campaign",
-      "line": 889,
-      "method": "_pinned_tts_provider",
-      "tables": [],
-      "sql": "create",
-      "scoped": false,
-      "unresolved": true,
-      "bypass": null,
-      "count": 1,
-      "reason": "This create/update/delete phrase is an operation label consumed by authorization/configuration/error handling. The actual database statements are separately inventoried. Exact reviewed operation: _pinned_tts_provider; app/api/v1/endpoints/campaigns.py:682.",
-      "category": "not_database_sql"
     },
     {
       "id": "4a38d87d342b89497c27b26f6519ff3cf5a4a38be1475aad52d84bb928f84cd4",
@@ -9359,21 +9272,6 @@
       "category": "platform_admin"
     },
     {
-      "id": "f92a97484ce85dabe806699f165984a24bb2635eefdcdb16afa97549a76fc325",
-      "file": "app/api/v1/endpoints/campaigns.py",
-      "function": "delete_campaign",
-      "line": 1717,
-      "method": "_update_owned_outbound_campaign",
-      "tables": [],
-      "sql": "delete campaign",
-      "scoped": false,
-      "unresolved": true,
-      "bypass": null,
-      "count": 1,
-      "reason": "This create/update/delete phrase is an operation label consumed by authorization/configuration/error handling. The actual database statements are separately inventoried. Exact reviewed operation: _update_owned_outbound_campaign; app/api/v1/endpoints/campaigns.py:1415.",
-      "category": "not_database_sql"
-    },
-    {
       "id": "6608d4353a0a0f24f8a0b7c648719cb06a31525fc304c82244be23ee2075c7ef",
       "file": "app/api/v1/endpoints/admin/supplier_evidence.py",
       "function": "review_statement",
@@ -9639,21 +9537,6 @@
       "category": "system_support_scheduler"
     },
     {
-      "id": "013dba2a415866f8a2f3fd39340e758f0c0b2aa92e0e9e6cb0f30c011529938f",
-      "file": "app/api/v1/endpoints/campaigns.py",
-      "function": "update_contact_in_campaign",
-      "line": 2477,
-      "method": "_require_contact_write",
-      "tables": [],
-      "sql": "update",
-      "scoped": false,
-      "unresolved": true,
-      "bypass": null,
-      "count": 1,
-      "reason": "This create/update/delete phrase is an operation label consumed by authorization/configuration/error handling. The actual database statements are separately inventoried. Exact reviewed operation: _require_contact_write; app/api/v1/endpoints/campaigns.py:2057.",
-      "category": "not_database_sql"
-    },
-    {
       "id": "75284a6d110acda9c2f031f4d7c39fbc5ba17b669084520c63fdd1174bb2bcc5",
       "file": "app/domain/services/contact_enquiry_service.py",
       "function": "update_enquiry_status",
@@ -9810,21 +9693,6 @@
       "category": "system_retention_discovery"
     },
     {
-      "id": "7a300eab7eaf753bdfe078b39ba202dbf175ea26760895314ab19b69a654e295",
-      "file": "app/api/v1/endpoints/campaigns.py",
-      "function": "update_campaign",
-      "line": 1168,
-      "method": "_update_owned_outbound_campaign",
-      "tables": [],
-      "sql": "update campaign",
-      "scoped": false,
-      "unresolved": true,
-      "bypass": null,
-      "count": 1,
-      "reason": "This create/update/delete phrase is an operation label consumed by authorization/configuration/error handling. The actual database statements are separately inventoried. Exact reviewed operation: _update_owned_outbound_campaign; app/api/v1/endpoints/campaigns.py:881.",
-      "category": "not_database_sql"
-    },
-    {
       "id": "27d4f72b45af1e545ad1ed3f8074aeb08a9c3fde74adde153bddd3ba58bee2d7",
       "file": "app/domain/services/dialer/opt_out.py",
       "function": "purge_lead_on_opt_out",
@@ -9905,21 +9773,6 @@
       "bypass": null,
       "count": 1,
       "reason": "This SQL-looking English text is a validation/status/error message supplied to the named exception/log/response constructor, not a database call. Exact reviewed operation: error; app/infrastructure/connectors/calendar/outlook_calendar.py:249.",
-      "category": "not_database_sql"
-    },
-    {
-      "id": "5a5a527bc7c61d4c97cfbefb267da6b629872a03b48805e6a131223a04b5d650",
-      "file": "app/api/v1/endpoints/campaigns.py",
-      "function": "add_contact_to_campaign",
-      "line": 2311,
-      "method": "_require_contact_write",
-      "tables": [],
-      "sql": "create",
-      "scoped": false,
-      "unresolved": true,
-      "bypass": null,
-      "count": 1,
-      "reason": "This create/update/delete phrase is an operation label consumed by authorization/configuration/error handling. The actual database statements are separately inventoried. Exact reviewed operation: _require_contact_write; app/api/v1/endpoints/campaigns.py:1921.",
       "category": "not_database_sql"
     },
     {
@@ -10074,22 +9927,6 @@
       "count": 1,
       "reason": "Delegated SQL goes to _read_media_deletions, which rechecks current platform administrator authority inside the transaction. These are administrator deletion-receipt list/detail reads spanning customer tenants; the exact delegated query and module are pinned. Exact reviewed operation: _read_media_deletions; app/api/v1/endpoints/admin/media.py:261.",
       "category": "platform_admin"
-    },
-    {
-      "id": "8afe61a291468b2ed6b0eec01736f6840e5fa367fa5d6b72c045574680751c29",
-      "file": "app/core/security/emergency_access.py",
-      "function": "EmergencyAccess.complete_review",
-      "line": 590,
-      "method": "execute",
-      "tables": [
-        "emergency_access_requests"
-      ],
-      "sql": "UPDATE emergency_access_requests SET reviewed_at = $1, reviewed_by = $2, review_notes = $3 WHERE request_id = $4",
-      "scoped": false,
-      "unresolved": false,
-      "bypass": null,
-      "count": 1,
-      "reason": "Inherited platform break-glass query newly discovered by 0087 schema inventory; table has no tenant_id. Current endpoint:277â€“285 requires emergency admin, resolved as platform-admin admission; stores post-incident review for one platform request. Reviewer may differ from requestor by design."
     },
     {
       "id": "8b306ca2296c4b569131c5edd05350f56861b9a089bded22612486c62f03df3a",
@@ -10502,23 +10339,6 @@
       "count": 1,
       "reason": "Platform support metrics call require_current_platform_admin (line278) before cross-tenant aggregates; no customer record body is returned. Exact reviewed operation: fetchrow; app/domain/services/support/staff_service.py:279.",
       "category": "platform_admin"
-    },
-    {
-      "id": "bddaa4ea6ebf82bfd3e197846c5992119d867ff858b73901f3fab1593cf5079f",
-      "file": "app/api/v1/endpoints/calls.py",
-      "function": "list_calls",
-      "line": 1584,
-      "method": "fetchval",
-      "tables": [
-        "calls"
-      ],
-      "sql": "SELECT COUNT(*) FROM calls c WHERE {Call(func=Attribute(value=Constant(value=' AND '), attr='join', ctx=Load()), args=[Name(id='conditions', ctx=Load())], keywords=[])}",
-      "scoped": false,
-      "unresolved": true,
-      "bypass": true,
-      "count": 1,
-      "reason": "The conditions builder always starts with c.tenant_id=$1 from authenticated current_user. All tenant-bearing media/campaign/feedback projections bind c.tenant_id; nullable legacy transcripts require the owned call and NULL or matching tenant. _captured_contact_rows_sql binds details to c.tenant_id; tenantless call_legs derives ownership through c.id. The count uses the same mandatory conditions. Parent ran the real-projection route regressions. Exact reviewed operation: fetchval; app/api/v1/endpoints/calls.py:1406.",
-      "category": "reviewed_tenant_scoped"
     },
     {
       "id": "a1d5512f15021cea51b45aef541d56e6ead4faa077db0fdfb9ae0cd767980811",
@@ -11241,22 +11061,6 @@
       "category": "operator_billing_reconciliation"
     },
     {
-      "id": "d568125b94e71f8885ecf5524e94a6037b7cd74d57b4d930a01f3e4ab48bc837",
-      "file": "app/core/security/emergency_access.py",
-      "function": "EmergencyAccess.terminate_session",
-      "line": 534,
-      "method": "execute",
-      "tables": [
-        "emergency_access_requests"
-      ],
-      "sql": "UPDATE emergency_access_requests SET session_terminated_at = $1, actions_taken = actions_taken || $2::jsonb WHERE request_id = $3",
-      "scoped": false,
-      "unresolved": false,
-      "bypass": null,
-      "count": 1,
-      "reason": "Inherited platform break-glass query newly discovered by 0087 schema inventory; table has no tenant_id. Current HTTP caller endpoint:176â€“185 is platform-admin admitted; revokes one platform request/session and records the terminating identity. Deliberate platform revocation across requestors, not tenant row access."
-    },
-    {
       "id": "d67624825fa5e26422d83fc0e90c487d10e7b867b5d7521b74761bcbcc9f6791",
       "file": "app/api/v1/endpoints/admin/users.py",
       "function": "delete_user",
@@ -11306,29 +11110,6 @@
       "count": 1,
       "reason": "The propagation-status route requires platform_admin (suspensions.py:362). A repeatable-read snapshot follows the selected durable hold and its captured tenant/user cohort; a partner hold intentionally includes multiple tenants. Audit linkage and partner identity are platform relationships, not customer-supplied tenant authorization. Exact reviewed operation: fetchrow; app/domain/services/formal_enforcement.py:556.",
       "category": "platform_admin"
-    },
-    {
-      "id": "96f18a12adb9832ab43abc39f92e391aec74cf9608b58ffa68b03242b89dd0a1",
-      "file": "app/api/v1/endpoints/calls.py",
-      "function": "list_calls",
-      "line": 1530,
-      "method": "fetch",
-      "tables": [
-        "call_feedback",
-        "call_legs",
-        "calls",
-        "campaigns",
-        "leads",
-        "recordings_s3",
-        "transcripts"
-      ],
-      "sql": "SELECT c.id, c.talklee_call_id, c.created_at, c.phone_number, c.status, c.duration_seconds, c.outcome, c.campaign_id, c.summary, c.transcript_save_state, c.transcript_json, to_jsonb(c)->'summary_json'->>'outcome' AS lead_outcome, c.direction, c.caller_ani, c.caller_ani_private, c.called_did, c.assignment_id, c.route_version, c.config_version, c.route_snapshot, c.admission_status, c.admission_reason, c.consent_status, c.processing_status, c.billing_status, c.billing_hold_reason, camp.name AS campaign_name, ld.best_time_to_call AS best_time_to_call, (SELECT leg.from_number FROM call_legs leg WHERE leg.call_id = c.id AND leg.direction = 'outbound' AND NULLIF(BTRIM(leg.from_number), '') IS NOT NULL ORDER BY leg.created_at, leg.id LIMIT 1) AS outbound_from_number, (SELECT r.id FROM recordings_s3 r WHERE r.call_id = c.id AND r.tenant_id = c.tenant_id AND r.status = 'uploaded' ORDER BY r.created_at DESC LIMIT 1) AS recording_id, (SELECT r.status FROM recordings_s3 r WHERE r.call_id = c.id AND r.tenant_id = c.tenant_id ORDER BY r.created_at DESC LIMIT 1) AS recording_status, (SELECT r.notice_state FROM recordings_s3 r WHERE r.call_id = c.id AND r.tenant_id = c.tenant_id AND r.status = 'uploaded' ORDER BY r.created_at DESC LIMIT 1) AS recording_notice, (SELECT r.transfer_part FROM recordings_s3 r WHERE r.call_id = c.id AND r.tenant_id = c.tenant_id AND r.status = 'uploaded' ORDER BY r.created_at DESC LIMIT 1) AS recording_transfer_part, ((c.transcript IS NOT NULL AND BTRIM(c.transcript) <> '') OR EXISTS (SELECT 1 FROM transcripts tr WHERE tr.call_id = c.id AND (tr.tenant_id = c.tenant_id OR tr.tenant_id IS NULL) AND COALESCE(tr.full_text, '') <> '')) AS has_transcript, EXISTS (SELECT 1 FROM call_feedback f WHERE f.call_id = c.id AND f.tenant_id = c.tenant_id) AS has_feedback, {Call(func=Name(id='_captured_contact_rows_sql', ctx=Load()), args=[], keywords=[])} AS captured_contact_rows FROM calls c LEFT JOIN campaigns camp ON camp.id = c.campaign_id AND camp.tenant_id = c.tenant_id LEFT JOIN leads ld ON ld.id = c.lead_id AND ld.tenant_id = c.tenant_id WHERE {Call(func=Attribute(value=Constant(value=' AND '), attr='join', ctx=Load()), args=[Name(id='conditions', ctx=Load())], keywords=[])} {IfExp(test=Compare(left=Name(id='changed_since', ctx=Load()), ops=[IsNot()], comparators=[Constant(value=None)]), body=Constant(value='ORDER BY c.updated_at DESC NULLS LAST, c.id DESC'), orelse=Constant(value='ORDER BY c.created_at DESC NULLS FIRST, c.id DESC'))} {IfExp(test=Name(id='cursor_mode', ctx=Load()), body=JoinedStr(values=[Constant(value='LIMIT $'), FormattedValue(value=Name(id='idx', ctx=Load()), conversion=-1)]), orelse=JoinedStr(values=[Constant(value='LIMIT $'), FormattedValue(value=Name(id='idx', ctx=Load()), conversion=-1), Constant(value=' OFFSET $'), FormattedValue(value=BinOp(left=Name(id='idx', ctx=Load()), op=Add(), right=Constant(value=1)), conversion=-1)]))}",
-      "scoped": false,
-      "unresolved": true,
-      "bypass": true,
-      "count": 1,
-      "reason": "The conditions builder always starts with c.tenant_id=$1 from authenticated current_user. All tenant-bearing media/campaign/feedback projections bind c.tenant_id; nullable legacy transcripts require the owned call and NULL or matching tenant. _captured_contact_rows_sql binds details to c.tenant_id; tenantless call_legs derives ownership through c.id. The count uses the same mandatory conditions. Parent ran the real-projection route regressions. Exact reviewed operation: fetch; app/api/v1/endpoints/calls.py:1361. Day 5 (D5-22): the call's own lead is joined on ld.id = c.lead_id AND ld.tenant_id = c.tenant_id, so only a lead of the call's own tenant can supply best_time_to_call. Day 5 (D5-6): the leads/issues filter and the captured-contact search read call_lead_details only through EXISTS subqueries bound by call_id = c.id AND tenant_id = c.tenant_id; every search term is one bound parameter; changed_since adds c.updated_at >= $n to the same conditions list that starts with c.tenant_id = $1. 18 Nov 2026: two more recordings_s3 sub-selects were added (notice_state and transfer_part of the newest uploaded row); each binds r.call_id to c.id and r.tenant_id to c.tenant_id like the existing recording sub-selects.",
-      "category": "reviewed_tenant_scoped"
     },
     {
       "id": "d98fc009729a7629cf069299277197f2f7a75f74a13ee1edc9105020990de0ca",
@@ -11582,23 +11363,6 @@
       "count": 1,
       "reason": "Deployment-wide existence checks determine whether authoritative RBAC/membership seed data exists; only booleans are returned, not membership contents. An individual tenant subset cannot determine the deployment bootstrap state. Exact reviewed operation: fetchrow; app/core/security/rbac.py:715.",
       "category": "system_bootstrap"
-    },
-    {
-      "id": "d890061865b48fc037a4d82c9880b04e545a064b3882892bdf72701d22013842",
-      "file": "app/api/v1/endpoints/admin/partners.py",
-      "function": "list_partners",
-      "line": 72,
-      "method": "fetch",
-      "tables": [
-        "white_label_partners"
-      ],
-      "sql": "SELECT p.id,p.company_name AS name,COALESCE(p.status,'unknown') AS status, p.suspended_at,p.updated_at, (SELECT count(*) FROM tenants t WHERE t.white_label_partner_id=p.id) AS tenant_count FROM white_label_partners p{IfExp(test=Name(id='predicates', ctx=Load()), body=BinOp(left=Constant(value=' WHERE '), op=Add(), right=Call(func=Attribute(value=Constant(value=' AND '), attr='join', ctx=Load()), args=[Name(id='predicates', ctx=Load())], keywords=[])), orelse=Constant(value=''))} ORDER BY p.company_name,p.id LIMIT ${Call(func=Name(id='len', ctx=Load()), args=[Name(id='values', ctx=Load())], keywords=[])}{Constant(value=1)} OFFSET ${Call(func=Name(id='len', ctx=Load()), args=[Name(id='values', ctx=Load())], keywords=[])}{Constant(value=2)}",
-      "scoped": false,
-      "unresolved": true,
-      "bypass": true,
-      "count": 1,
-      "reason": "Platform partner directory and counts are guarded by require_platform_admin at line 44; partner identities are platform resources, not owned by the requesting tenant. Exact reviewed operation: fetch; app/api/v1/endpoints/admin/partners.py:70.",
-      "category": "platform_admin"
     },
     {
       "id": "f0663e2f1dc12645885bb3e02324807c29b0de94bc6f014efd0dd909a5dabfee",
@@ -12812,20 +12576,6 @@
       "reason": "The staff list of calls whose minutes wait for a decision covers every workspace on purpose. It returns the workspace, time, length and cause, and never the phone number."
     },
     {
-      "id": "2687032cd406207f9a6efe1dacdeda3a291261c9e4f7418acdec3b9771bcd7df",
-      "file": "app/api/v1/endpoints/call_limits.py",
-      "function": "list_dnc_entries",
-      "line": 553,
-      "method": "fetch",
-      "tables": [],
-      "sql": "{branch} ORDER BY created_at DESC LIMIT ${Call(func=Name(id='len', ctx=Load()), args=[Name(id='params', ctx=Load())], keywords=[])}{Constant(value=1)}",
-      "scoped": false,
-      "unresolved": true,
-      "bypass": true,
-      "count": 1,
-      "reason": "Administrative DNC inventory intentionally includes customer and global suppressions; route requires platform_admin at line 485. Exact reviewed operation: fetch; app/api/v1/endpoints/call_limits.py:511."
-    },
-    {
       "id": "3e930d9d98f9ce223ec997ae8d9a9692b566c019ba983b44d1871410fdc3de10",
       "file": "app/domain/services/dsar_service.py",
       "function": "DsarService._collect.read",
@@ -12902,6 +12652,485 @@
       "bypass": false,
       "count": 1,
       "reason": "resolve_tenant_scope refuses tenantless/non-owner ordinary callers and appends tenant_id=$3 to the UPDATE. Only PLATFORM_ADMIN may resolve a NULL scope and deliberately administer events across tenants. New fingerprint preserves the literal newline bytes in the escalation note; no scope was removed. Exact reviewed operation: fetchrow; app/api/v1/endpoints/security_events.py:518."
+    },
+    {
+      "id": "223c1230e33c4bb7bdeddc182d4b327831b9934d23201e43b26386c6dbe0f357",
+      "file": "app/core/security/second_step_reset.py",
+      "function": "subject_details",
+      "line": 80,
+      "method": "fetch",
+      "tables": [
+        "user_profiles"
+      ],
+      "sql": "SELECT id, name, email FROM user_profiles WHERE id = ANY($1::uuid[])",
+      "scoped": false,
+      "unresolved": false,
+      "bypass": true,
+      "count": 1,
+      "reason": "Reads the name and e-mail of the staff members named in emergency requests, by their ids. Staff belong to no workspace; the routes need an emergency permission."
+    },
+    {
+      "id": "23360fa69f65f51037dd921ea6eadda5c82fde7f97ac97b8b0c6950c780bfcdb",
+      "file": "app/api/v1/endpoints/calls.py",
+      "function": "list_calls",
+      "line": 1586,
+      "method": "fetchval",
+      "tables": [
+        "calls"
+      ],
+      "sql": "SELECT COUNT(*) FROM calls c WHERE {Call(func=Attribute(value=Constant(value=' AND '), attr='join', ctx=Load()), args=[Name(id='conditions', ctx=Load())], keywords=[])}",
+      "scoped": false,
+      "unresolved": true,
+      "bypass": true,
+      "count": 1,
+      "reason": "The conditions builder always starts with c.tenant_id=$1 from authenticated current_user. All tenant-bearing media/campaign/feedback projections bind c.tenant_id; nullable legacy transcripts require the owned call and NULL or matching tenant. _captured_contact_rows_sql binds details to c.tenant_id; tenantless call_legs derives ownership through c.id. The count uses the same mandatory conditions. Parent ran the real-projection route regressions. Exact reviewed operation: fetchval; app/api/v1/endpoints/calls.py:1406."
+    },
+    {
+      "id": "28912b83d618b1cf29143094696737e78405c3e322567992e2314764f54d9d52",
+      "file": "app/api/v1/endpoints/campaigns.py",
+      "function": "add_contact_to_campaign",
+      "line": 2313,
+      "method": "_require_contact_write",
+      "tables": [],
+      "sql": "create",
+      "scoped": false,
+      "unresolved": true,
+      "bypass": null,
+      "count": 1,
+      "reason": "This create/update/delete phrase is an operation label consumed by authorization/configuration/error handling. The actual database statements are separately inventoried. Exact reviewed operation: _require_contact_write; app/api/v1/endpoints/campaigns.py:1921."
+    },
+    {
+      "id": "31f3782b30c8cbdc5d6251c28cb74f4b55b8334b174b867a26b6c6e4cc3e15ef",
+      "file": "app/api/v1/endpoints/campaigns.py",
+      "function": "create_campaign",
+      "line": 890,
+      "method": "_pinned_tts_provider",
+      "tables": [],
+      "sql": "create",
+      "scoped": false,
+      "unresolved": true,
+      "bypass": null,
+      "count": 1,
+      "reason": "This create/update/delete phrase is an operation label consumed by authorization/configuration/error handling. The actual database statements are separately inventoried. Exact reviewed operation: _pinned_tts_provider; app/api/v1/endpoints/campaigns.py:682."
+    },
+    {
+      "id": "3dfac1a114e8d1a852046c25481e978d8f76eee7658c2a5488f277f34cff7083",
+      "file": "app/core/security/second_step_reset.py",
+      "function": "reset_second_step",
+      "line": 96,
+      "method": "fetchrow",
+      "tables": [
+        "emergency_access_requests"
+      ],
+      "sql": "SELECT * FROM emergency_access_requests WHERE request_id = $1 FOR UPDATE",
+      "scoped": false,
+      "unresolved": false,
+      "bypass": null,
+      "count": 1,
+      "reason": "Emergency requests and staff accounts belong to no workspace. Each statement names one request or one person by id, inside a transaction that has checked the caller's staff role, the approvals and the session."
+    },
+    {
+      "id": "3e4f2505290e832b6770c2e7091495c9ee670fc39bfde9dea037eb798efc9942",
+      "file": "app/api/v1/endpoints/admin/partners.py",
+      "function": "list_partners",
+      "line": 74,
+      "method": "fetch",
+      "tables": [
+        "white_label_partners"
+      ],
+      "sql": "SELECT p.id,p.tenant_id AS account_id,p.company_name AS name,COALESCE(p.status,'unknown') AS status, p.suspended_at,p.updated_at, (SELECT count(*) FROM tenants t WHERE t.white_label_partner_id=p.id) AS tenant_count FROM white_label_partners p{IfExp(test=Name(id='predicates', ctx=Load()), body=BinOp(left=Constant(value=' WHERE '), op=Add(), right=Call(func=Attribute(value=Constant(value=' AND '), attr='join', ctx=Load()), args=[Name(id='predicates', ctx=Load())], keywords=[])), orelse=Constant(value=''))} ORDER BY p.company_name,p.id LIMIT ${Call(func=Name(id='len', ctx=Load()), args=[Name(id='values', ctx=Load())], keywords=[])}{Constant(value=1)} OFFSET ${Call(func=Name(id='len', ctx=Load()), args=[Name(id='values', ctx=Load())], keywords=[])}{Constant(value=2)}",
+      "scoped": false,
+      "unresolved": true,
+      "bypass": true,
+      "count": 1,
+      "reason": "The staff list of partners covers all partners on purpose; the route needs the platform administrator role."
+    },
+    {
+      "id": "4067192743d4165b5606f423aca08ad5d305db7f920925579a09fd7599d6d994",
+      "file": "app/domain/services/call_volume_limits.py",
+      "function": "_partner_over",
+      "line": 115,
+      "method": "fetch",
+      "tables": [
+        "tenant_telephony_concurrency_leases"
+      ],
+      "sql": "SELECT DISTINCT tenant_id FROM tenant_telephony_concurrency_leases WHERE tenant_id = ANY($1::uuid[]) AND lease_kind = 'call' AND state IN ('active', 'releasing', 'expired')",
+      "scoped": false,
+      "unresolved": false,
+      "bypass": true,
+      "count": 1,
+      "reason": "A partner's call limits are totals over all of its workspaces. The first query lists exactly the workspaces of this partner, the others count only in that list, and nothing but numbers leaves the function."
+    },
+    {
+      "id": "40e6823d34f7b222fe13abdae945f4fe4349196a8191773acf41854e5129771b",
+      "file": "app/api/v1/endpoints/campaigns.py",
+      "function": "delete_campaign",
+      "line": 1718,
+      "method": "_update_owned_outbound_campaign",
+      "tables": [],
+      "sql": "delete campaign",
+      "scoped": false,
+      "unresolved": true,
+      "bypass": null,
+      "count": 1,
+      "reason": "This create/update/delete phrase is an operation label consumed by authorization/configuration/error handling. The actual database statements are separately inventoried. Exact reviewed operation: _update_owned_outbound_campaign; app/api/v1/endpoints/campaigns.py:1415."
+    },
+    {
+      "id": "58891139e9dc9e25c6c2f8c42e4c23e298e03a6dcd2ee50058dc7cf0bc9cfed0",
+      "file": "app/api/v1/endpoints/call_limits.py",
+      "function": "get_partner_limits",
+      "line": 364,
+      "method": "fetchrow",
+      "tables": [
+        "white_label_partners"
+      ],
+      "sql": "SELECT t.business_name FROM tenants t WHERE t.id = $1 AND ( t.is_partner OR EXISTS (SELECT 1 FROM white_label_partners p WHERE p.tenant_id = t.id) OR EXISTS (SELECT 1 FROM tenants c WHERE c.partner_id = t.id) )",
+      "scoped": false,
+      "unresolved": false,
+      "bypass": true,
+      "count": 1,
+      "reason": "Platform staff name one workspace by id. The query only answers whether it is a partner's own workspace, and its name."
+    },
+    {
+      "id": "6006f66324c2994cda26f90402bb96cf2b7225b4b72ca7e3cfc3ab3db0749b4c",
+      "file": "app/core/security/emergency_access.py",
+      "function": "EmergencyAccess.complete_review",
+      "line": 626,
+      "method": "execute",
+      "tables": [
+        "emergency_access_requests"
+      ],
+      "sql": "UPDATE emergency_access_requests SET reviewed_at = $1, reviewed_by = $2, review_notes = $3 WHERE request_id = $4 AND status <> 'pending'",
+      "scoped": false,
+      "unresolved": false,
+      "bypass": null,
+      "count": 1,
+      "reason": "Emergency requests belong to no workspace. The statement names one request by id and refuses one that still waits; the route needs the emergency administrator permission."
+    },
+    {
+      "id": "629bbab9d2ff5a8c7451b57ac0c2fb07399f022ee8c91af382cfbe6f9953b52d",
+      "file": "app/api/v1/endpoints/calls.py",
+      "function": "get_call",
+      "line": 1772,
+      "method": "fetchrow",
+      "tables": [
+        "call_legs",
+        "calls",
+        "campaigns",
+        "inbound_usage_transactions",
+        "leads",
+        "recordings_s3",
+        "transcripts"
+      ],
+      "sql": "SELECT c.*, camp.name AS campaign_name, ld.best_time_to_call AS best_time_to_call, {Call(func=Name(id='_captured_contact_rows_sql', ctx=Load()), args=[], keywords=[])} AS captured_contact_rows, (SELECT tr.full_text FROM transcripts tr WHERE tr.call_id=c.id AND (tr.tenant_id=c.tenant_id OR tr.tenant_id IS NULL) ORDER BY tr.created_at DESC LIMIT 1) AS persisted_transcript, EXISTS (SELECT 1 FROM transcripts tr WHERE tr.call_id=c.id AND (tr.tenant_id=c.tenant_id OR tr.tenant_id IS NULL) AND COALESCE(tr.full_text, '') <> '') AS has_transcript, (SELECT r.id FROM recordings_s3 r WHERE r.call_id=c.id AND r.tenant_id=c.tenant_id ORDER BY r.created_at DESC LIMIT 1) AS recording_id, (SELECT r.status FROM recordings_s3 r WHERE r.call_id=c.id AND r.tenant_id=c.tenant_id ORDER BY r.created_at DESC LIMIT 1) AS recording_status, (SELECT r.notice_state FROM recordings_s3 r WHERE r.call_id=c.id AND r.tenant_id=c.tenant_id AND r.status = 'uploaded' ORDER BY r.created_at DESC LIMIT 1) AS recording_notice, (SELECT r.transfer_part FROM recordings_s3 r WHERE r.call_id=c.id AND r.tenant_id=c.tenant_id AND r.status = 'uploaded' ORDER BY r.created_at DESC LIMIT 1) AS recording_transfer_part, (SELECT NULLIF(u.policy_snapshot->>'actual_seconds', '')::int FROM inbound_usage_transactions u WHERE u.call_id=c.id AND u.tenant_id=c.tenant_id AND u.call_leg_id IS NULL AND u.transaction_type IN ('finalize','release','reverse') ORDER BY u.created_at DESC LIMIT 1) AS billed_duration_seconds, (SELECT leg.from_number FROM call_legs leg WHERE leg.call_id = c.id AND leg.direction = 'outbound' AND NULLIF(BTRIM(leg.from_number), '') IS NOT NULL ORDER BY leg.created_at, leg.id LIMIT 1) AS outbound_from_number, to_jsonb(c)->'summary_json' AS persisted_summary_json FROM calls c LEFT JOIN campaigns camp ON camp.id=c.campaign_id AND camp.tenant_id=c.tenant_id LEFT JOIN leads ld ON ld.id = c.lead_id AND ld.tenant_id = c.tenant_id WHERE c.id=$1 AND c.tenant_id=$2",
+      "scoped": false,
+      "unresolved": true,
+      "bypass": true,
+      "count": 1,
+      "reason": "Parent call selection binds c.id=$1 and c.tenant_id=$2 from authentication. Recording/campaign/billing children bind c.tenant_id; nullable transcripts require the owned call and NULL or matching tenant. Tenantless call_legs is fetched only after that parent is authorized. Parent ran foreign-child, legacy-NULL and foreign-parent regressions. Exact reviewed operation: fetchrow; app/api/v1/endpoints/calls.py:1582. Day 5 (D5-22): the call's own lead is joined on ld.id = c.lead_id AND ld.tenant_id = c.tenant_id, so only a lead of the call's own tenant can supply best_time_to_call. 18 Nov 2026: two more recordings_s3 sub-selects were added (notice_state and transfer_part of the newest uploaded row); each binds r.call_id to c.id and r.tenant_id to c.tenant_id like the existing recording sub-selects. 20 Nov 2026: the captured-contact sub-select that list_calls already uses (_captured_contact_rows_sql) was added; it binds d.call_id to c.id and d.tenant_id to c.tenant_id."
+    },
+    {
+      "id": "6a4cda0db0c2b78bbf7a1678f963d2b1f5d8043d2127c595717f4498970fb579",
+      "file": "app/domain/services/call_volume_limits.py",
+      "function": "_partner_over",
+      "line": 106,
+      "method": "fetch",
+      "tables": [
+        "white_label_partners"
+      ],
+      "sql": "SELECT t.id FROM tenants t LEFT JOIN white_label_partners w ON w.id = t.white_label_partner_id WHERE COALESCE(w.tenant_id, t.partner_id) = $1",
+      "scoped": false,
+      "unresolved": false,
+      "bypass": true,
+      "count": 1,
+      "reason": "A partner's call limits are totals over all of its workspaces. The first query lists exactly the workspaces of this partner, the others count only in that list, and nothing but numbers leaves the function."
+    },
+    {
+      "id": "6cd935ed9ef8bda33048f67459d5d45429ee42770b9c4b94033aaf1c2755327c",
+      "file": "app/domain/services/appsumo/account.py",
+      "function": "account_view",
+      "line": 114,
+      "method": "fetchrow",
+      "tables": [
+        "campaigns",
+        "tenant_users"
+      ],
+      "sql": "SELECT (SELECT count(*) FROM tenant_users WHERE tenant_id=$1 AND status IN ('active','pending')) AS users, (SELECT count(*) FROM campaigns WHERE tenant_id=$1 AND status IN ('running','scheduled')) AS agents, (SELECT count(*) FROM campaigns WHERE tenant_id=$1 AND status <> 'deleted') AS campaigns",
+      "scoped": false,
+      "unresolved": false,
+      "bypass": null,
+      "count": 1,
+      "reason": "Every count inside this statement names the one workspace the signed-in person belongs to; the outer select has no table of its own."
+    },
+    {
+      "id": "6e828560d1353ce66fde53cec64f560d7cc3c69b6bbced3959184677c133ab9b",
+      "file": "app/api/v1/endpoints/campaigns.py",
+      "function": "start_campaign",
+      "line": 1342,
+      "method": "_update_owned_outbound_campaign",
+      "tables": [],
+      "sql": "update campaign pacing",
+      "scoped": false,
+      "unresolved": true,
+      "bypass": null,
+      "count": 1,
+      "reason": "This create/update/delete phrase is an operation label consumed by authorization/configuration/error handling. The actual database statements are separately inventoried. Exact reviewed operation: _update_owned_outbound_campaign; app/api/v1/endpoints/campaigns.py:1050."
+    },
+    {
+      "id": "6f45aed2d063ad1d6a8cb41495a5f12b31bfc7bb019c6f674dc4ab61862d9f38",
+      "file": "app/domain/services/call_volume_limits.py",
+      "function": "_partner_over",
+      "line": 110,
+      "method": "fetchrow",
+      "tables": [
+        "calls"
+      ],
+      "sql": "SELECT COUNT(*) FILTER (WHERE created_at > NOW() - INTERVAL '60 seconds') AS calls_per_minute, COUNT(*) FILTER (WHERE created_at > NOW() - INTERVAL '3600 seconds') AS calls_per_hour, COUNT(*) AS calls_per_day FROM calls WHERE tenant_id = ANY($1::uuid[]) AND direction = 'outbound' AND NOT is_test AND created_at > NOW() - INTERVAL '86400 seconds' AND ($2::text IS NULL OR (id::text <> $2 AND talklee_call_id IS DISTINCT FROM $2))",
+      "scoped": false,
+      "unresolved": false,
+      "bypass": true,
+      "count": 1,
+      "reason": "A partner's call limits are totals over all of its workspaces. The first query lists exactly the workspaces of this partner, the others count only in that list, and nothing but numbers leaves the function."
+    },
+    {
+      "id": "772992443cc601e553a28ef2a9c265cb8f0b37b703575f5ffe91d63cf0a99be9",
+      "file": "app/domain/services/call_volume_limits.py",
+      "function": "_partner_over",
+      "line": 111,
+      "method": "fetchval",
+      "tables": [
+        "calls"
+      ],
+      "sql": "SELECT EXTRACT(EPOCH FROM (created_at + make_interval(secs => $3) - NOW())) FROM calls WHERE tenant_id = ANY($1::uuid[]) AND direction = 'outbound' AND NOT is_test AND created_at > NOW() - make_interval(secs => $3) AND ($2::text IS NULL OR (id::text <> $2 AND talklee_call_id IS DISTINCT FROM $2)) ORDER BY created_at DESC OFFSET $4 LIMIT 1",
+      "scoped": false,
+      "unresolved": false,
+      "bypass": true,
+      "count": 1,
+      "reason": "A partner's call limits are totals over all of its workspaces. The first query lists exactly the workspaces of this partner, the others count only in that list, and nothing but numbers leaves the function."
+    },
+    {
+      "id": "773e7f82d475c2537da64f1517b9d2404d32c261c9ba3df69bda0cb12eb95632",
+      "file": "app/domain/services/call_guard.py",
+      "function": "CallGuard._get_partner_id",
+      "line": 1801,
+      "method": "fetchrow",
+      "tables": [
+        "white_label_partners"
+      ],
+      "sql": "SELECT COALESCE(w.tenant_id, t.partner_id) AS partner_id FROM tenants t LEFT JOIN white_label_partners w ON w.id = t.white_label_partner_id WHERE t.id = $1",
+      "scoped": false,
+      "unresolved": false,
+      "bypass": true,
+      "count": 1,
+      "reason": "Reads one workspace by its id. The partner record it joins belongs to the partner's own workspace, so the read needs the platform scope; only the partner's id is returned."
+    },
+    {
+      "id": "98519e97677a4ecf346b6ec267b43f8102ea2c69a0554a5e607f76dc5e8a683e",
+      "file": "app/core/security/emergency_access.py",
+      "function": "EmergencyAccess.terminate_session",
+      "line": 569,
+      "method": "execute",
+      "tables": [
+        "emergency_access_requests"
+      ],
+      "sql": "UPDATE emergency_access_requests SET session_terminated_at = $1, actions_taken = actions_taken || $2::jsonb WHERE request_id = $3 AND session_created_at IS NOT NULL AND session_terminated_at IS NULL",
+      "scoped": false,
+      "unresolved": false,
+      "bypass": null,
+      "count": 1,
+      "reason": "Emergency requests belong to no workspace. The statement names one request by id and only ends a session that is running; the route needs an emergency permission."
+    },
+    {
+      "id": "b87adcd194200f4ca13f2f7a2bda6362e1be1c3ca45f3928d2c9935f2851d7c2",
+      "file": "app/core/security/second_step_reset.py",
+      "function": "plan_reset_request",
+      "line": 65,
+      "method": "fetchval",
+      "tables": [
+        "user_profiles"
+      ],
+      "sql": "SELECT count(*) FROM user_profiles up JOIN user_mfa m ON m.user_id = up.id AND m.enabled WHERE up.role = 'platform_admin' AND up.is_active AND up.is_verified AND up.id <> $1 AND up.id <> $2",
+      "scoped": false,
+      "unresolved": false,
+      "bypass": true,
+      "count": 1,
+      "reason": "Counts platform staff who could approve. Staff belong to no workspace, and the query returns only a number."
+    },
+    {
+      "id": "b8b5b5ed425858375c7c4c8f0940fded4e265627d8ed4b074c48e7b2e4591bb0",
+      "file": "app/api/v1/endpoints/call_limits.py",
+      "function": "update_partner_limits",
+      "line": 427,
+      "method": "fetchrow",
+      "tables": [
+        "white_label_partners"
+      ],
+      "sql": "SELECT t.business_name FROM tenants t WHERE t.id = $1 AND ( t.is_partner OR EXISTS (SELECT 1 FROM white_label_partners p WHERE p.tenant_id = t.id) OR EXISTS (SELECT 1 FROM tenants c WHERE c.partner_id = t.id) )",
+      "scoped": false,
+      "unresolved": false,
+      "bypass": true,
+      "count": 1,
+      "reason": "Platform staff name one workspace by id. The query only answers whether it is a partner's own workspace; the change after it names the same id."
+    },
+    {
+      "id": "bc9ab3cf3033be2f85e1372ef7e30c7775409c0a474ff55d8c3ed276fe8cc557",
+      "file": "app/api/v1/endpoints/campaigns.py",
+      "function": "update_contact_in_campaign",
+      "line": 2479,
+      "method": "_require_contact_write",
+      "tables": [],
+      "sql": "update",
+      "scoped": false,
+      "unresolved": true,
+      "bypass": null,
+      "count": 1,
+      "reason": "This create/update/delete phrase is an operation label consumed by authorization/configuration/error handling. The actual database statements are separately inventoried. Exact reviewed operation: _require_contact_write; app/api/v1/endpoints/campaigns.py:2057."
+    },
+    {
+      "id": "bcc30850a709f2807c9564e5ca34e30eebcb07e80b3778d6ae218a5454d31091",
+      "file": "app/core/security/second_step_reset.py",
+      "function": "reset_second_step",
+      "line": 125,
+      "method": "execute",
+      "tables": [
+        "emergency_access_requests"
+      ],
+      "sql": "UPDATE emergency_access_requests SET session_terminated_at = $1, actions_taken = actions_taken || $2::jsonb WHERE request_id = $3",
+      "scoped": false,
+      "unresolved": false,
+      "bypass": null,
+      "count": 1,
+      "reason": "Emergency requests and staff accounts belong to no workspace. Each statement names one request or one person by id, inside a transaction that has checked the caller's staff role, the approvals and the session."
+    },
+    {
+      "id": "c0b814191678c4c974f03017d50c3cac65c52e68cabc53e16b2d81b706c89395",
+      "file": "app/api/v1/endpoints/calls.py",
+      "function": "list_calls",
+      "line": 1532,
+      "method": "fetch",
+      "tables": [
+        "call_feedback",
+        "call_legs",
+        "calls",
+        "campaigns",
+        "leads",
+        "recordings_s3",
+        "transcripts"
+      ],
+      "sql": "SELECT c.id, c.talklee_call_id, c.created_at, c.phone_number, c.status, c.duration_seconds, c.outcome, c.campaign_id, c.summary, c.transcript_save_state, c.transcript_json, to_jsonb(c)->'summary_json'->>'outcome' AS lead_outcome, c.direction, c.caller_ani, c.caller_ani_private, c.called_did, c.assignment_id, c.route_version, c.config_version, c.route_snapshot, c.admission_status, c.admission_reason, c.consent_status, c.processing_status, c.billing_status, c.billing_hold_reason, camp.name AS campaign_name, ld.best_time_to_call AS best_time_to_call, (SELECT leg.from_number FROM call_legs leg WHERE leg.call_id = c.id AND leg.direction = 'outbound' AND NULLIF(BTRIM(leg.from_number), '') IS NOT NULL ORDER BY leg.created_at, leg.id LIMIT 1) AS outbound_from_number, (SELECT r.id FROM recordings_s3 r WHERE r.call_id = c.id AND r.tenant_id = c.tenant_id AND r.status = 'uploaded' ORDER BY r.created_at DESC LIMIT 1) AS recording_id, (SELECT r.status FROM recordings_s3 r WHERE r.call_id = c.id AND r.tenant_id = c.tenant_id ORDER BY r.created_at DESC LIMIT 1) AS recording_status, (SELECT r.notice_state FROM recordings_s3 r WHERE r.call_id = c.id AND r.tenant_id = c.tenant_id AND r.status = 'uploaded' ORDER BY r.created_at DESC LIMIT 1) AS recording_notice, (SELECT r.transfer_part FROM recordings_s3 r WHERE r.call_id = c.id AND r.tenant_id = c.tenant_id AND r.status = 'uploaded' ORDER BY r.created_at DESC LIMIT 1) AS recording_transfer_part, ((c.transcript IS NOT NULL AND BTRIM(c.transcript) <> '') OR EXISTS (SELECT 1 FROM transcripts tr WHERE tr.call_id = c.id AND (tr.tenant_id = c.tenant_id OR tr.tenant_id IS NULL) AND COALESCE(tr.full_text, '') <> '')) AS has_transcript, EXISTS (SELECT 1 FROM call_feedback f WHERE f.call_id = c.id AND f.tenant_id = c.tenant_id) AS has_feedback, {Call(func=Name(id='_captured_contact_rows_sql', ctx=Load()), args=[], keywords=[])} AS captured_contact_rows FROM calls c LEFT JOIN campaigns camp ON camp.id = c.campaign_id AND camp.tenant_id = c.tenant_id LEFT JOIN leads ld ON ld.id = c.lead_id AND ld.tenant_id = c.tenant_id WHERE {Call(func=Attribute(value=Constant(value=' AND '), attr='join', ctx=Load()), args=[Name(id='conditions', ctx=Load())], keywords=[])} {IfExp(test=Compare(left=Name(id='changed_since', ctx=Load()), ops=[IsNot()], comparators=[Constant(value=None)]), body=Constant(value='ORDER BY c.updated_at DESC NULLS LAST, c.id DESC'), orelse=Constant(value='ORDER BY c.created_at DESC NULLS FIRST, c.id DESC'))} {IfExp(test=Name(id='cursor_mode', ctx=Load()), body=JoinedStr(values=[Constant(value='LIMIT $'), FormattedValue(value=Name(id='idx', ctx=Load()), conversion=-1)]), orelse=JoinedStr(values=[Constant(value='LIMIT $'), FormattedValue(value=Name(id='idx', ctx=Load()), conversion=-1), Constant(value=' OFFSET $'), FormattedValue(value=BinOp(left=Name(id='idx', ctx=Load()), op=Add(), right=Constant(value=1)), conversion=-1)]))}",
+      "scoped": false,
+      "unresolved": true,
+      "bypass": true,
+      "count": 1,
+      "reason": "The conditions builder always starts with c.tenant_id=$1 from authenticated current_user. All tenant-bearing media/campaign/feedback projections bind c.tenant_id; nullable legacy transcripts require the owned call and NULL or matching tenant. _captured_contact_rows_sql binds details to c.tenant_id; tenantless call_legs derives ownership through c.id. The count uses the same mandatory conditions. Parent ran the real-projection route regressions. Exact reviewed operation: fetch; app/api/v1/endpoints/calls.py:1361. Day 5 (D5-22): the call's own lead is joined on ld.id = c.lead_id AND ld.tenant_id = c.tenant_id, so only a lead of the call's own tenant can supply best_time_to_call. Day 5 (D5-6): the leads/issues filter and the captured-contact search read call_lead_details only through EXISTS subqueries bound by call_id = c.id AND tenant_id = c.tenant_id; every search term is one bound parameter; changed_since adds c.updated_at >= $n to the same conditions list that starts with c.tenant_id = $1. 18 Nov 2026: two more recordings_s3 sub-selects were added (notice_state and transfer_part of the newest uploaded row); each binds r.call_id to c.id and r.tenant_id to c.tenant_id like the existing recording sub-selects."
+    },
+    {
+      "id": "e86c62db5239b6b79424383568418acadad23fa844f4f6dfef108601638aa043",
+      "file": "app/api/v1/endpoints/campaigns.py",
+      "function": "update_campaign",
+      "line": 1169,
+      "method": "_update_owned_outbound_campaign",
+      "tables": [],
+      "sql": "update campaign",
+      "scoped": false,
+      "unresolved": true,
+      "bypass": null,
+      "count": 1,
+      "reason": "This create/update/delete phrase is an operation label consumed by authorization/configuration/error handling. The actual database statements are separately inventoried. Exact reviewed operation: _update_owned_outbound_campaign; app/api/v1/endpoints/campaigns.py:881."
+    },
+    {
+      "id": "f39b13bc8759dd9adb6c53089281e0ec1fa87c331c68a7a8305d5038f08a9992",
+      "file": "app/domain/services/abuse_rules.py",
+      "function": "check_abuse_rules",
+      "line": 216,
+      "method": "fetch",
+      "tables": [
+        "abuse_detection_rules"
+      ],
+      "sql": "SELECT id, tenant_id, rule_name, rule_type, parameters, warn_threshold, block_threshold, action_on_trigger, analysis_window_minutes FROM abuse_detection_rules WHERE is_active AND (tenant_id = $1 OR tenant_id IS NULL) ORDER BY priority ASC NULLS LAST, created_at ASC",
+      "scoped": false,
+      "unresolved": false,
+      "bypass": true,
+      "count": 1,
+      "reason": "Fraud rules that hold for every workspace carry no workspace id, so the read needs the platform scope. It returns only those and the rules of the one workspace whose call is judged."
+    },
+    {
+      "id": "f5f98f4adcdacf9257be1f11cf5b442da2f93f4124bd4cf65c248ea758ee1101",
+      "file": "app/core/security/second_step_reset.py",
+      "function": "reset_second_step",
+      "line": 113,
+      "method": "execute",
+      "tables": [
+        "user_profiles"
+      ],
+      "sql": "UPDATE user_profiles SET mfa_enabled = FALSE WHERE id = $1",
+      "scoped": false,
+      "unresolved": false,
+      "bypass": null,
+      "count": 1,
+      "reason": "Emergency requests and staff accounts belong to no workspace. Each statement names one request or one person by id, inside a transaction that has checked the caller's staff role, the approvals and the session."
+    },
+    {
+      "id": "fb0c7925a8ae7952a3c7af3fa6bd6cda4d84de03b2e147c7ca64fd3dbe98a844",
+      "file": "app/api/v1/endpoints/admin/partners.py",
+      "function": "list_partners",
+      "line": 73,
+      "method": "fetchval",
+      "tables": [
+        "white_label_partners"
+      ],
+      "sql": "SELECT count(*) FROM white_label_partners p{IfExp(test=Name(id='predicates', ctx=Load()), body=BinOp(left=Constant(value=' WHERE '), op=Add(), right=Call(func=Attribute(value=Constant(value=' AND '), attr='join', ctx=Load()), args=[Name(id='predicates', ctx=Load())], keywords=[])), orelse=Constant(value=''))}",
+      "scoped": false,
+      "unresolved": true,
+      "bypass": true,
+      "count": 1,
+      "reason": "Platform partner directory and counts are guarded by require_platform_admin at line 44; partner identities are platform resources, not owned by the requesting tenant. Exact reviewed operation: fetchval; app/api/v1/endpoints/admin/partners.py:69."
+    },
+    {
+      "id": "274c6a8ee7b16dc9fd5e96e4ff2ed9ee7710a719e702ec24a3fcdacd56b0f8ad",
+      "file": "app/core/security/second_step_reset.py",
+      "function": "setup_is_open",
+      "line": 147,
+      "method": "fetchval",
+      "tables": [
+        "emergency_access_requests"
+      ],
+      "sql": "SELECT EXISTS(SELECT 1 FROM emergency_access_requests WHERE scenario = $1 AND requested_access = ARRAY[$2::text]::text[] AND EXISTS(SELECT 1 FROM jsonb_array_elements(actions_taken) done WHERE done->>'action' = $3) AND session_terminated_at > NOW() - make_interval(hours => $4))",
+      "scoped": false,
+      "unresolved": false,
+      "bypass": null,
+      "count": 1,
+      "reason": "Emergency requests belong to no workspace. The query only answers whether two staff members reset the second step of this one person within the last day."
+    },
+    {
+      "id": "276ec7cbc5903837062fee57c13aaea7c6f58ccf790ada79cdf5de123659c2d6",
+      "file": "app/api/v1/endpoints/call_limits.py",
+      "function": "list_dnc_entries",
+      "line": 609,
+      "method": "fetch",
+      "tables": [],
+      "sql": "{branch} ORDER BY created_at DESC LIMIT ${Call(func=Name(id='len', ctx=Load()), args=[Name(id='params', ctx=Load())], keywords=[])}{Constant(value=1)}",
+      "scoped": false,
+      "unresolved": true,
+      "bypass": true,
+      "count": 1,
+      "reason": "Administrative DNC inventory intentionally includes customer and global suppressions; route requires platform_admin at line 485. Exact reviewed operation: fetch; app/api/v1/endpoints/call_limits.py:511."
+    },
+    {
+      "id": "2a0f55b0b45fffcfd2b47a6d851add83bfce562348198168e46184b3a6a423aa",
+      "file": "app/api/v1/endpoints/rbac/tenant_users.py",
+      "function": "update_tenant_user",
+      "line": 454,
+      "method": "fetchrow",
+      "tables": [
+        "tenant_users"
+      ],
+      "sql": "UPDATE tenant_users SET {Call(func=Attribute(value=Constant(value=', '), attr='join', ctx=Load()), args=[Name(id='updates', ctx=Load())], keywords=[])} WHERE id = ${branch} AND tenant_id = ${branch}{Constant(value=1)} RETURNING id, user_id, tenant_id, role_id, is_primary, status, invited_at, joined_at",
+      "scoped": false,
+      "unresolved": true,
+      "bypass": false,
+      "count": 1,
+      "reason": "Before-state membership SELECT binds authenticated tenant for every non-platform caller; only normalized PLATFORM_ADMIN supplies NULL for deliberate platform administration. The mutable membership is locked, and the later UPDATE repeats the selected tenant. roles is a shared role catalog. Parent exercised foreign-membership denial before read/lock. Exact reviewed operation: fetchrow; app/api/v1/endpoints/rbac/tenant_users.py:375."
     }
   ]
 }

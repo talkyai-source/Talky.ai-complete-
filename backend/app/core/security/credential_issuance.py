@@ -64,6 +64,7 @@ async def lock_authenticated_credential_change(conn, request, current_user):
     request authenticated with a now-revoked session.
     """
     from fastapi import HTTPException
+    from app.core.security.platform_admin_mfa import is_exempt, policy_enabled
     from app.core.security.principal import load_session_principal
 
     try:
@@ -75,7 +76,7 @@ async def lock_authenticated_credential_change(conn, request, current_user):
             "sub": str(current_user.id),
             "sid": getattr(state, "authenticated_session_id", None),
             "tenant_id": current_user.tenant_id,
-        })
+        }, second_step_exempt=policy_enabled() and await is_exempt(conn, request, current_user.id))
         return {**dict(profile), "role": principal["role"]}
     except PrincipalUnavailable as exc:
         raise HTTPException(401, "Your login session has ended. Please sign in again.") from exc

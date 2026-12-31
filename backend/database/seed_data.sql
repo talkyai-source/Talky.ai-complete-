@@ -55,14 +55,14 @@ ALTER TABLE public.tenants ENABLE TRIGGER ALL;
 ALTER TABLE public.abuse_detection_rules DISABLE TRIGGER ALL;
 
 COPY public.abuse_detection_rules (id, tenant_id, rule_name, rule_type, parameters, warn_threshold, block_threshold, action_on_trigger, analysis_window_minutes, is_active, priority, created_at, updated_at, created_by, updated_by) FROM stdin;
-202b8e41-f3de-4a64-8edc-b04296f9a6b3	\N	Global Velocity Spike Detection	velocity_spike	{"spike_multiplier": 3.0, "min_baseline_calls": 10, "comparison_window_hours": 24}	2	5	throttle	60	t	10	2026-04-27 20:17:38.152889+05	2026-04-27 20:17:38.152889+05	\N	\N
-9c3a8299-8abb-4760-ab5f-1384cf06a509	\N	Global Short Duration Pattern	short_duration_pattern	{"window_minutes": 60, "min_calls_in_window": 10, "duration_threshold_seconds": 10}	5	10	block	60	t	20	2026-04-27 20:17:38.152889+05	2026-04-27 20:17:38.152889+05	\N	\N
-989a542e-0748-471f-b320-b09f60c76049	\N	Global Repeat Number Detection	repeat_number	{"window_minutes": 60, "max_calls_per_number": 3}	2	3	block	60	t	30	2026-04-27 20:17:38.152889+05	2026-04-27 20:17:38.152889+05	\N	\N
-d3a4b19c-f8c7-45ce-905b-60d3d2f3e123	\N	Global Sequential Dialing Detection	sequential_dialing	{"window_minutes": 30, "sequence_length": 5, "digit_variance_threshold": 2}	1	2	block	30	t	40	2026-04-27 20:17:38.152889+05	2026-04-27 20:17:38.152889+05	\N	\N
-b0524041-b175-48ba-a4ec-b14aa538c00b	\N	Global Premium Rate Protection	premium_rate	{"alert_on_first": true, "blocked_prefixes": ["+1900", "+4487", "+339", "+809"]}	1	3	block	1440	t	50	2026-04-27 20:17:38.152889+05	2026-04-27 20:17:38.152889+05	\N	\N
-e7075583-72af-4564-ba32-e1fd4f1d285a	\N	Global International Spike	international_spike	{"spike_multiplier": 5.0, "high_risk_countries": ["PK", "BD", "NG", "VN", "ID"], "comparison_window_hours": 24}	3	5	throttle	60	t	60	2026-04-27 20:17:38.152889+05	2026-04-27 20:17:38.152889+05	\N	\N
-e6ba46af-332e-47f4-8290-badb18d74798	\N	Global After Hours Detection	after_hours	{"allow_emergency": true}	10	20	warn	1440	t	100	2026-04-27 20:17:38.152889+05	2026-04-27 20:17:38.152889+05	\N	\N
-8e3af136-ecae-416d-8d6c-2a4a06a88e84	\N	Global Toll Fraud Protection	toll_fraud	{"known_fraud_patterns": ["wangiri", "irs_fraud"], "block_high_risk_destinations": true}	1	2	block	60	t	5	2026-04-27 20:17:38.152889+05	2026-04-27 20:17:38.152889+05	\N	\N
+202b8e41-f3de-4a64-8edc-b04296f9a6b3	\N	Global Velocity Spike Detection	velocity_spike	{"spike_multiplier": 3.0, "min_baseline_calls": 10, "comparison_window_hours": 24}	1000	\N	flag	60	t	10	2026-04-27 20:17:38.152889+05	2026-04-27 20:17:38.152889+05	\N	\N
+9c3a8299-8abb-4760-ab5f-1384cf06a509	\N	Global Short Duration Pattern	short_duration_pattern	{"window_minutes": 60, "min_calls_in_window": 10, "duration_threshold_seconds": 10}	50	\N	flag	60	t	20	2026-04-27 20:17:38.152889+05	2026-04-27 20:17:38.152889+05	\N	\N
+989a542e-0748-471f-b320-b09f60c76049	\N	Global Repeat Number Detection	repeat_number	{"window_minutes": 60, "max_calls_per_number": 3}	5	\N	flag	60	t	30	2026-04-27 20:17:38.152889+05	2026-04-27 20:17:38.152889+05	\N	\N
+d3a4b19c-f8c7-45ce-905b-60d3d2f3e123	\N	Global Sequential Dialing Detection	sequential_dialing	{"window_minutes": 30, "sequence_length": 5, "digit_variance_threshold": 2}	5	\N	flag	30	t	40	2026-04-27 20:17:38.152889+05	2026-04-27 20:17:38.152889+05	\N	\N
+b0524041-b175-48ba-a4ec-b14aa538c00b	\N	Global Premium Rate Protection	premium_rate	{"alert_on_first": true, "blocked_prefixes": ["+1900", "+4487", "+339", "+809"]}	1	\N	flag	1440	f	50	2026-04-27 20:17:38.152889+05	2026-04-27 20:17:38.152889+05	\N	\N
+e7075583-72af-4564-ba32-e1fd4f1d285a	\N	Global International Spike	international_spike	{"spike_multiplier": 5.0, "high_risk_countries": ["PK", "BD", "NG", "VN", "ID"], "comparison_window_hours": 24}	5	\N	flag	60	t	60	2026-04-27 20:17:38.152889+05	2026-04-27 20:17:38.152889+05	\N	\N
+e6ba46af-332e-47f4-8290-badb18d74798	\N	Global After Hours Detection	after_hours	{"allow_emergency": true}	10	\N	flag	1440	f	100	2026-04-27 20:17:38.152889+05	2026-04-27 20:17:38.152889+05	\N	\N
+8e3af136-ecae-416d-8d6c-2a4a06a88e84	\N	Global Toll Fraud Protection	toll_fraud	{"known_fraud_patterns": ["wangiri", "irs_fraud"], "block_high_risk_destinations": true}	5	\N	flag	60	t	5	2026-04-27 20:17:38.152889+05	2026-04-27 20:17:38.152889+05	\N	\N
 \.
 
 

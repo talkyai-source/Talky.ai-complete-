@@ -25,3 +25,4 @@
 .ops-field .search-input { padding: 10px 12px; border: 1px solid var(--border-color); border-radius: var(--border-radius); background: var(--bg-card); }
 .ops-field .search-input:focus { border-color: var(--accent-blue); }
 .ops-page .data-table td { overflow-wrap: anywhere; min-width: 90px; }
+.ops-page .data-table td .btn { overflow-wrap: normal; white-space: nowrap; }

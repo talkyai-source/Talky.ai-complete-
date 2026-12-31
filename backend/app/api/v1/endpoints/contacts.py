@@ -39,6 +39,7 @@ from app.domain.services.dialer.bulk_ingest import (
     log_import_row_errors,
     phone_failure_code,
 )
+from app.api.v1.workspace_required import require_workspace
 
 logger = logging.getLogger(__name__)
 
@@ -761,6 +762,7 @@ async def bulk_import_contacts(
     If campaign_id is provided, contacts are added as leads to that campaign.
     Otherwise, they're added to the clients table.
     """
+    require_workspace(current_user)
     if not file.filename.endswith('.csv'):
         raise HTTPException(
             status_code=400,

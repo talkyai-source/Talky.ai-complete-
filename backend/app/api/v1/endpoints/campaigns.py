@@ -207,6 +207,7 @@ from app.core.security.idempotency import (
     store_idempotent_response, 
     release_idempotency_lock
 )
+from app.api.v1.workspace_required import require_workspace
 import json
 
 router = APIRouter(prefix="/campaigns", tags=["campaigns"])
@@ -1800,6 +1801,7 @@ async def get_minutes_status(
     never says "go" when the backend will say "out of minutes". A static
     two-segment path so it can't be shadowed by ``/{campaign_id}``.
     """
+    require_workspace(current_user)
     from app.domain.services.minutes_quota import tenant_minutes_status
     tenant_id = current_user.tenant_id
     status = await tenant_minutes_status(tenant_id) if tenant_id else None
@@ -2543,6 +2545,7 @@ async def list_campaign_contacts(
     Returns:
         Paginated list of contacts with their call status
     """
+    require_workspace(current_user)
     offset = pagination_offset(page, page_size)
     try:
         # 1. Validate campaign exists. RLS scopes to the current tenant

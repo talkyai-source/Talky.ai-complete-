@@ -24,7 +24,8 @@ from app.domain.services.appsumo import codes, delivery_health, oidc, webhook
 from app.domain.services.appsumo.account import account_view, fresh_session
 from app.domain.services.appsumo.catalog import UnmappedPlan
 from app.domain.services.appsumo.licenses import (
-    DealError, apply_change, claim, fingerprint, issue_ticket, require_invite_capacity, resume_prepaid,
+    DealError, apply_change, claim, fingerprint, invited_emails, issue_ticket, require_invite_capacity,
+    resume_prepaid,
 )
 from app.domain.services.appsumo.messages import MESSAGES
 
@@ -80,6 +81,7 @@ async def receive_event(request: Request, settings: Settings = Depends(partner_s
         raise HTTPException(404, "Not found.", headers=_NO_STORE)
     signed = request.headers.getlist("x-appsumo-timestamp"), request.headers.getlist("x-appsumo-signature")
     marks = []
+    ref = ""  # start of the stored key digest: support can match it, nobody can rebuild the key from it
     try:
         async with asyncio.timeout(8):
             raw = await _body(request)
@@ -88,9 +90,10 @@ async def receive_event(request: Request, settings: Settings = Depends(partner_s
             delivery = webhook.parse_delivery(raw, settings.appsumo_product_id)
             if delivery.change is not None:
                 marks.append(delivery.change.receipt())
+                ref = " ref=" + delivery.change.fingerprint.hex()[:8]
                 async with acquire_with_tenant(pool, None, timeout=3) as conn:
                     result = await apply_change(conn, delivery.change)
-                logger.info("AppSumo event=%s result=%s", delivery.event, result)
+                logger.info("AppSumo event=%s result=%s%s", delivery.event, result, ref)
     except HTTPException:
         raise
     except webhook.BadSignature:
@@ -99,7 +102,7 @@ async def receive_event(request: Request, settings: Settings = Depends(partner_s
         raise HTTPException(401, "Event authentication failed.", headers=_NO_STORE) from None
     except (UnmappedPlan, DealError) as exc:
         reason = "unmapped_plan" if isinstance(exc, UnmappedPlan) else str(exc)
-        logger.warning("AppSumo event not applied reason=%s", reason)
+        logger.warning("AppSumo event not applied reason=%s%s", reason, ref)
         await delivery_health.note_failed(_delivery_store(), marks[-1])
         if reason in {"invalid_payload", "invalid_reference", "invalid_change", "wrong_product"}:
             raise HTTPException(400, "Invalid license event.", headers=_NO_STORE) from None
@@ -389,6 +392,14 @@ async def review_code(body: CodeSubmission, request: Request, response: Response
     return {"result": "review"}
 
 
+async def _open_invitations(tenant_id: UUID) -> int | None:
+    """They only explain the seat count, so the page never fails without them."""
+    try:
+        return len(await invited_emails(_delivery_store(), tenant_id))
+    except Exception:
+        return None
+
+
 @router.get("/billing/appsumo", response_model=BuyerResponse)
 async def license_overview(request: Request, response: Response, user: CurrentUser = Depends(read_billing),
                            settings: Settings = Depends(get_settings), pool=Depends(get_db_pool)):
@@ -402,6 +413,8 @@ async def license_overview(request: Request, response: Response, user: CurrentUs
         async with acquire_with_tenant(pool, None) as conn:
             view = await account_view(conn, tenant_id, ticket=ticket)
             recent = admin and await fresh_session(conn, session_id, user_id)
+        if view["counts"]:
+            view["counts"]["invitations"] = await _open_invitations(tenant_id)
         if not settings.appsumo_enabled and view["status"] == "none" and not view["prepaid_resumed"]:
             return {"enabled": False}
         return {"enabled": True, "owner": admin, "recent_sign_in": recent, "intake_open": _intake_open(settings),

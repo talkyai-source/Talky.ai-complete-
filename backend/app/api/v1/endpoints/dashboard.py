@@ -15,6 +15,7 @@ from app.utils.tenant_filter import apply_tenant_filter
 from app.domain.services.reporting_time import (
     ReportingTimeUnavailable, local_month_range, resolve_reporting_zone,
 )
+from app.api.v1.workspace_required import require_workspace
 
 
 def _start_of_current_month_utc() -> str:
@@ -119,6 +120,7 @@ async def get_dashboard_summary(
         - Minutes usage
         - Active campaigns count
     """
+    require_workspace(current_user)
     try:
         # 1. Total calls count (uses PostgreSQL count, no rows transferred)
         try:

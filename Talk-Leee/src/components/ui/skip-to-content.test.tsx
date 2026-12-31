@@ -37,3 +37,10 @@ test("it is the first thing in every page, and the signed-in layout names its ma
     const dashboard = readFileSync(path.join(process.cwd(), "src/components/layout/dashboard-layout.tsx"), "utf8");
     assert.match(dashboard, /<main id="main-content"/);
 });
+
+test("the sign-in, sign-up, reset and not-allowed pages have one main area", () => {
+    for (const page of ["auth/login", "auth/register", "auth/forgot-password", "403"]) {
+        const source = readFileSync(path.join(process.cwd(), `src/app/${page}/page.tsx`), "utf8");
+        assert.equal(source.match(/<main\b/g)?.length, 1, page);
+    }
+});

@@ -127,11 +127,12 @@ class TenantCallLimitsSchema(BaseModel):
 
 class PartnerLimitsSchema(BaseModel):
     """Schema for partner aggregate limits."""
-    max_tenants: int = Field(default=10, ge=1)
-    aggregate_calls_per_minute: int = Field(default=600, ge=1)
-    aggregate_calls_per_hour: int = Field(default=10000, ge=1)
-    aggregate_calls_per_day: int = Field(default=100000, ge=1)
-    aggregate_concurrent_calls: int = Field(default=100, ge=1)
+    # The columns are 32-bit integers: a larger number failed in the database.
+    max_tenants: int = Field(default=10, ge=1, le=1_000_000_000)
+    aggregate_calls_per_minute: int = Field(default=600, ge=1, le=1_000_000_000)
+    aggregate_calls_per_hour: int = Field(default=10000, ge=1, le=1_000_000_000)
+    aggregate_calls_per_day: int = Field(default=100000, ge=1, le=1_000_000_000)
+    aggregate_concurrent_calls: int = Field(default=100, ge=1, le=1_000_000_000)
     revenue_share_percent: float = Field(default=20.0, ge=0, le=100)
     min_billing_amount: float = Field(default=100.0, ge=0)
     max_billing_amount: Optional[float] = Field(default=None, ge=0)
@@ -139,6 +140,14 @@ class PartnerLimitsSchema(BaseModel):
     feature_blacklist: List[str] = Field(default_factory=list)
     fraud_detection_sensitivity: int = Field(default=50, ge=0, le=100)
     is_active: bool = True
+
+    @model_validator(mode="after")
+    def _ordered_periods(self) -> PartnerLimitsSchema:
+        if self.aggregate_calls_per_hour < self.aggregate_calls_per_minute:
+            raise ValueError("The hourly limit cannot be below the per-minute limit.")
+        if self.aggregate_calls_per_day < self.aggregate_calls_per_hour:
+            raise ValueError("The daily limit cannot be below the hourly limit.")
+        return self
 
 
 class DncEntrySchema(BaseModel):
@@ -308,6 +317,40 @@ async def update_tenant_call_limits(
 # Partner Limits Endpoints
 # ---------------------------------------------------------------------------
 
+# A partner's limits are kept under its own workspace. A workspace is one when the
+# white-label list names it, another workspace points to it, or it is marked so.
+_PARTNER_WORKSPACE = """
+    SELECT t.business_name
+    FROM tenants t
+    WHERE t.id = $1 AND (
+        t.is_partner
+        OR EXISTS (SELECT 1 FROM white_label_partners p WHERE p.tenant_id = t.id)
+        OR EXISTS (SELECT 1 FROM tenants c WHERE c.partner_id = t.id)
+    )
+"""
+_NOT_A_PARTNER = "Partner not found"
+
+
+def _redis_client():
+    from app.core.container import get_container
+
+    container = get_container()
+    return container.redis if container.is_initialized and container.redis_enabled else None
+
+
+def _partner_limit_values(row) -> Optional[Dict[str, Any]]:
+    return {name: row[name] for name in PartnerLimitsSchema.model_fields} if row else None
+
+
+async def _forget_cached_partner_limits(partner_id: UUID) -> None:
+    """The call guard keeps these for a minute; drop them so a save applies at once."""
+    try:
+        redis = _redis_client()
+        if redis is not None:
+            await redis.delete(f"callguard:limits:partner:{partner_id}")
+    except Exception as exc:  # noqa: BLE001 - the save is done; the old copy expires by itself
+        logger.warning("partner limits cache not cleared: %s", type(exc).__name__)
+
 @router.get(
     "/partners/{partner_id}/limits",
     response_model=Dict[str, Any],
@@ -322,6 +365,9 @@ async def get_partner_limits(
     """Get aggregate limits for a partner. Requires admin privileges."""
     # Partner administration is intentionally platform-wide.
     async with acquire_with_tenant(db_client.pool, None) as conn:
+        partner = await conn.fetchrow(_PARTNER_WORKSPACE, partner_id)
+        if not partner:
+            raise HTTPException(status_code=404, detail=_NOT_A_PARTNER)
         row = await conn.fetchrow(
             """
             SELECT pl.*, t.business_name AS partner_name
@@ -333,21 +379,10 @@ async def get_partner_limits(
         )
 
     if not row:
-        # Get partner name and return defaults
-        async with acquire_with_tenant(db_client.pool, None) as conn:
-            tenant = await conn.fetchrow(
-                "SELECT business_name FROM tenants WHERE id = $1",
-                partner_id,
-            )
-
         return {
             "partner_id": str(partner_id),
-            "partner_name": tenant["business_name"] if tenant else "Unknown",
-            "max_tenants": 10,
-            "aggregate_calls_per_minute": 600,
-            "aggregate_calls_per_hour": 10000,
-            "aggregate_calls_per_day": 100000,
-            "aggregate_concurrent_calls": 100,
+            "partner_name": partner["business_name"],
+            **PartnerLimitsSchema().model_dump(mode="json"),
             "is_default": True,
         }
 
@@ -380,10 +415,12 @@ async def update_partner_limits(
         limits.feature_whitelist,
         limits.feature_blacklist,
         limits.fraud_detection_sensitivity,
+        limits.is_active,
     )
 
     # Partner administration is intentionally platform-wide.
     async with acquire_with_tenant(db_client.pool, None) as conn:
+        await audit_logger.lock_transaction(conn)
         # partner_limits has no unique key on partner_id, so the former
         # ON CONFLICT (partner_id) upsert failed on every save. Serialise saves
         # per partner and update-or-insert. The feature lists are text[]
@@ -392,6 +429,10 @@ async def update_partner_limits(
             "SELECT pg_advisory_xact_lock(hashtext('partner_limits:' || $1::text))",
             str(partner_id),
         )
+        if not await conn.fetchrow(_PARTNER_WORKSPACE, partner_id):
+            raise HTTPException(status_code=404, detail=_NOT_A_PARTNER)
+        before = await conn.fetchrow(
+            "SELECT * FROM partner_limits WHERE partner_id = $1 FOR UPDATE", partner_id)
         row = await conn.fetchrow(
             """
             UPDATE partner_limits SET
@@ -406,6 +447,7 @@ async def update_partner_limits(
                 feature_whitelist = $10,
                 feature_blacklist = $11,
                 fraud_detection_sensitivity = $12,
+                is_active = $13,
                 updated_at = NOW()
             WHERE partner_id = $1
             RETURNING *
@@ -432,15 +474,29 @@ async def update_partner_limits(
                         fraud_detection_sensitivity,
                         is_active
                     )
-                    VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, TRUE)
+                    VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
                     RETURNING *
                     """,
                     partner_id,
                     *values,
                 )
             except ForeignKeyViolationError as exc:
-                raise HTTPException(status_code=404, detail="Partner not found") from exc
+                raise HTTPException(status_code=404, detail=_NOT_A_PARTNER) from exc
+        # The save and its record are kept together or not at all.
+        await audit_logger.log_in_transaction(
+            conn,
+            event_type=AuditEvent.LIMITS_CHANGED,
+            action="partner_limits_updated",
+            actor_id=admin_user.id,
+            actor_role=admin_user.role,
+            tenant_id=partner_id,
+            resource_type="partner_limits",
+            resource_id=row["id"],
+            before_state=_partner_limit_values(before),
+            after_state=_partner_limit_values(row),
+        )
 
+    await _forget_cached_partner_limits(partner_id)
     return dict(row)
 
 
