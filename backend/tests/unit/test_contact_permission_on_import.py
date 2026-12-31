@@ -28,7 +28,6 @@ from app.domain.services.contact_permission import (
     validate_contact_permission,
 )
 
-TODAY = datetime.now(timezone.utc).date()
 
 GOOD = {
     "basis": "express_consent",
@@ -707,6 +706,7 @@ def test_salesforce_callback_records_the_system_confirmation(monkeypatch, switch
             "id": cid, "tenant_id": tenant_id, "direction": "outbound",
             "status": "paused", "name": "Callbacks", "script_config": {}},
     )
+    before = datetime.now(timezone.utc).date()
     out = _run(sf._enqueue_callback(
         db, tenant_id="t1", config={"callback_campaign_id": "c1"},
         payload=sf.CallbackRequest(phone="+442079460123"),
@@ -716,7 +716,8 @@ def test_salesforce_callback_records_the_system_confirmation(monkeypatch, switch
     assert row["name"] == sf.CALLBACK_LIST_NAME
     assert row["consent_basis"] == "made_an_enquiry"
     assert row["consent_source"] == "Callback request received through the Salesforce callback endpoint"
-    assert str(row["consent_permission_date"]) == TODAY.isoformat()
+    # Today in UTC. The run itself may cross midnight.
+    assert str(row["consent_permission_date"]) in {before.isoformat(), datetime.now(timezone.utc).date().isoformat()}
     assert row["consent_statement_version"] == "system-callback-v1"
     assert row["consent_confirmed_by"] is None
     assert row["consent_confirmed_at"]
