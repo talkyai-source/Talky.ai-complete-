@@ -192,6 +192,48 @@ async def test_a_tier_change_for_an_ended_license_is_never_confirmed(deal):
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("claimed", [True, False], ids=["claimed", "not claimed"])
+async def test_refund_that_arrives_before_the_missed_upgrade_ends_the_old_key_too(deal, claimed):
+    """We miss the upgrade, the buyer refunds the new key, then the upgrade is sent again."""
+    db = deal.conn
+    ticket = await _prepare(deal)
+    if claimed:
+        await claim(db, ticket, deal.a, deal.admin)
+        await db.execute("INSERT INTO billing_ledger(tenant_id,kind,minutes_delta) VALUES($1,'topup',7)", deal.a)
+    assert await apply_change(db, _event("deactivate", 9, 2, ref="two")) == "applied"
+    upgrade = _event("upgrade", 5, 2, old="one", ref="two")
+    assert await apply_change(db, upgrade) == "applied"
+    assert await apply_change(db, upgrade) == "duplicate"
+    # AppSumo ends the old key once the upgrade is accepted; nothing is left to end.
+    assert await apply_change(db, _event("deactivate", 10)) == "stale"
+    assert await read_grant(db, deal.a) is None
+    assert await db.fetchval("SELECT count(*) FROM appsumo_licenses WHERE state<>'deactivated'") == 0
+    for ref in ("one", "two"):
+        with pytest.raises(DealError, match="inactive_license"):
+            await issue_ticket(db, fingerprint(ref), "synthetic owner", 2, issued_at=200)
+    if claimed:
+        after = await compute_minutes_status(db, str(deal.a))
+        assert (after.allocated, after.remaining_minutes) == (7, 7)
+    else:
+        with pytest.raises(DealError):
+            await claim(db, ticket, deal.a, deal.admin)
+
+
+@pytest.mark.asyncio
+async def test_upgrade_to_a_key_another_workspace_uses_changes_nothing(deal):
+    db = deal.conn
+    await _bind(deal)
+    await apply_change(db, _event("purchase", 1, 2, ref="two"))
+    await apply_change(db, _event("activate", 2, 2, ref="two"))
+    other = await issue_ticket(db, fingerprint("two"), "second synthetic owner", 2, issued_at=100)
+    await claim(db, other, deal.b, deal.other)
+    assert await apply_change(db, _event("deactivate", 6, 2, ref="two")) == "applied"
+    with pytest.raises(DealError, match="key_conflict"):
+        await apply_change(db, _event("upgrade", 5, 2, old="one", ref="two"))
+    assert (await read_grant(db, deal.a))["tier"] == 1
+
+
+@pytest.mark.asyncio
 async def test_refund_revokes_grant_keeps_paid_balance_and_cannot_be_undone_by_delayed_activation(deal):
     db = deal.conn
     await _bind(deal)

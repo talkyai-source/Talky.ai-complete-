@@ -352,6 +352,27 @@ def parse_bridge_error(body_text: str | None) -> tuple[Optional[str], Optional[s
     return None, None
 
 
+def blocked_only_by_abuse_checks(body_text: str | None) -> bool:
+    """True when a ``call_blocked`` refusal names only the abuse checks.
+
+    Those look at a sliding window and clear by themselves, unlike the
+    do-not-call and compliance blocks that share the code.
+    """
+    try:
+        import json
+        parsed: Any = json.loads(body_text or "")
+    except (ValueError, TypeError):
+        return False
+    if not isinstance(parsed, dict):
+        return False
+    error, detail = parsed.get("error"), parsed.get("detail")
+    for container in (error.get("details") if isinstance(error, dict) else None, detail, parsed):
+        reasons = container.get("reasons") if isinstance(container, dict) else None
+        if isinstance(reasons, list) and reasons:
+            return all(isinstance(r, str) and r.startswith(("abuse_rule:", "recent_abuse_events:")) for r in reasons)
+    return False
+
+
 def parse_bridge_reason(body_text: str | None) -> Optional[str]:
     """The machine ``reason`` the bridge attached to a refusal, if any.
 

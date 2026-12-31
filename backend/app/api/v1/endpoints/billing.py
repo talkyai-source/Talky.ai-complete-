@@ -31,6 +31,7 @@ from app.domain.services.call_outcomes import (
     ANSWERED_OUTCOME_LIST,
     FAILED_OUTCOME_LIST,
 )
+from app.api.v1.workspace_required import require_workspace
 
 logger = logging.getLogger(__name__)
 
@@ -199,6 +200,7 @@ async def create_checkout_session(
     """
     Create a Stripe Checkout Session for subscribing to a plan.
     """
+    require_workspace(current_user)
     _require_checkout_permitted_in_test_mode(current_user)
     try:
         result = await billing.create_checkout_session(
@@ -268,6 +270,7 @@ async def get_checkout_attempt(
     current_user: CurrentUser = Depends(get_current_user),
     billing: BillingService = Depends(get_billing_service),
 ):
+    require_workspace(current_user)
     from app.domain.services.billing_checkout import CheckoutError
 
     try:
@@ -357,6 +360,7 @@ async def get_subscription(
     - Billing period dates
     - Minutes usage
     """
+    require_workspace(current_user)
     try:
         subscription = await billing.get_subscription(current_user.tenant_id)
         try:
@@ -467,6 +471,7 @@ async def create_portal_session(
     """
     Create a Stripe Customer Portal session.
     """
+    require_workspace(current_user)
     try:
         from app.domain.services.billing_checkout import billing_return_urls
 
@@ -515,6 +520,7 @@ async def cancel_subscription(
     """
     Cancel the current subscription.
     """
+    require_workspace(current_user)
     from app.domain.services.billing_checkout import CheckoutError
     from app.domain.services.paypal_subscriptions import PayPalSubscriptionService
 
@@ -573,6 +579,7 @@ async def get_usage_summary(
     Current calendar-month settled usage and actual tenant allowance, including
     recorded top-ups. This is not an invoice-period or monetary projection.
     """
+    require_workspace(current_user)
     try:
         result = await billing.get_usage_summary(
             tenant_id=current_user.tenant_id, usage_type=usage_type
@@ -597,6 +604,7 @@ async def list_invoices(
     """
     List invoices for the current tenant.
     """
+    require_workspace(current_user)
     try:
         from app.domain.services.paypal_subscriptions import PayPalSubscriptionService
 
@@ -643,6 +651,7 @@ async def get_daily_usage(
     `ended` call, and then derived `failed` from `status NOT IN (...)` — a
     count the outer WHERE made structurally impossible to be anything but 0.
     """
+    require_workspace(current_user)
     days = max(1, min(int(days), 90))
     try:
         tenant_uuid = UUID(str(current_user.tenant_id))
@@ -853,6 +862,7 @@ async def get_invoice(
     """
     Single invoice detail, tenant-scoped.
     """
+    require_workspace(current_user)
     try:
         inv_uuid = UUID(invoice_id)
         tenant_uuid = UUID(str(current_user.tenant_id))
@@ -898,6 +908,7 @@ async def get_overage_alerts(
     Current settled usage above the tenant's actual allowance. Without an
     approved monetary overage policy, this reports usage only, never a charge.
     """
+    require_workspace(current_user)
     try:
         usage = await billing.get_usage_summary(current_user.tenant_id)
     except Exception as e:
@@ -937,6 +948,7 @@ async def get_adjustments(
     """
     Existing signed top-up movements, with no invented invoice relationship.
     """
+    require_workspace(current_user)
     from app.domain.services.topup_service import TopupService, public_ledger_entry
 
     try:

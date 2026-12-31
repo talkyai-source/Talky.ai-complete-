@@ -34,6 +34,7 @@ from app.domain.services.audit_logger import AuditEvent, AuditLogger
 from app.domain.services.billing_checkout import CheckoutError
 from app.domain.services.paypal_mode import PAYPAL_UNAVAILABLE, paypal_plan_availability
 from app.domain.services.paypal_subscriptions import PayPalSubscriptionService
+from app.api.v1.workspace_required import require_workspace
 
 logger = logging.getLogger(__name__)
 
@@ -64,6 +65,7 @@ async def create_paypal_plan_checkout(
     current_user: CurrentUser = Depends(get_current_user),
     audit_logger: AuditLogger = Depends(get_audit_logger),
 ):
+    require_workspace(current_user)
     _require_checkout_permitted_in_test_mode(current_user)
 
     open_, reason = paypal_plan_availability(
@@ -146,6 +148,7 @@ async def get_paypal_plan_attempt(
     current_user: CurrentUser = Depends(get_current_user),
 ):
     # No availability check: a customer who already approved must be able to see the result.
+    require_workspace(current_user)
     svc = _service()
     try:
         return await svc.get_attempt(tenant_id=current_user.tenant_id, request_id=str(request_id))

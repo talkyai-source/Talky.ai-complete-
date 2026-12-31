@@ -1136,12 +1136,13 @@ class DialerWorker:
                         job,
                         "call_guard_throttled",
                         rules=rules,
-                        retry_after_seconds=60,
+                        retry_after_seconds=self._guard_throttle_delay,
                     )
                     # Admission has not attempted a call. Keep the original
                     # attempt and durable active owner while waiting.
                     await self._redefer_before_intent_resolution(
-                        job, reason="call_guard_throttled", delay_seconds=60,
+                        job, reason="call_guard_throttled",
+                        delay_seconds=self._guard_throttle_delay,
                     )
                     return
                 elif guard_decision == "queue":
@@ -1721,6 +1722,9 @@ class DialerWorker:
     # Set by `_evaluate_call_guard` just before it returns "defer".
     _guard_defer_reason: str = "call_guard_deferred"
     _guard_defer_delay: int = _GUARD_DEFER_SECONDS
+    # And before "throttle": the guard's own wait, so a daily limit is not asked
+    # about every minute for every queued lead.
+    _guard_throttle_delay: int = 60
 
     # Populated per-job when the explicit TESTING schedule override permitted a
     # dial the calling-window gate would otherwise have blocked. None on every
@@ -1940,6 +1944,7 @@ class DialerWorker:
                             job.phone_number,
                         )
                         from app.workers.retry_policy import (
+                            blocked_only_by_abuse_checks,
                             parse_bridge_error,
                             parse_bridge_retry_after,
                         )
@@ -1952,6 +1957,11 @@ class DialerWorker:
                             "origination_in_progress",
                         }:
                             return self._ORIGINATION_UNCERTAIN
+                        if bridge_code == "call_blocked" and blocked_only_by_abuse_checks(body):
+                            # Another call reached a fraud rule's number between
+                            # our check and the bridge's: wait, keep the contact.
+                            self._last_bridge_defer = ("call_throttled", _GUARD_DEFER_SECONDS)
+                            return self._BRIDGE_TRANSIENT_REJECT
                         hold = self._BRIDGE_DEFER_CODES.get(bridge_code or "")
                         if hold is not None:
                             # Rejected before provider admission and clears on
@@ -2041,6 +2051,9 @@ class DialerWorker:
                    for check in guard_result.check_results):
                 return "metering_unavailable"
             decision = guard_result.decision.value
+            if decision == "throttle":
+                wait = guard_result.retry_after_seconds or 60
+                self._guard_throttle_delay = min(max(int(wait), 60), 900)
             if decision == "block":
                 # A denial that clears on its own must not terminally block the
                 # queued backlog; permanent ones (DNC, geography, invalid

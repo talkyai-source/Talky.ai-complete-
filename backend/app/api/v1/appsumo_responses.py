@@ -70,6 +70,15 @@ class AppSumoMinutes(BaseModel):
     remaining_minutes: NonNegativeInt
 
 
+class AppSumoCounts(BaseModel):
+    """What the workspace uses now, counted as the plan limits count it."""
+
+    users: NonNegativeInt
+    agents: NonNegativeInt
+    campaigns: NonNegativeInt
+    calls: NonNegativeInt
+
+
 class AppSumoAccount(BaseModel):
     enabled: Literal[True]
     tenant_id: UUID
@@ -82,6 +91,7 @@ class AppSumoAccount(BaseModel):
 
 
 class AppSumoBuyer(AppSumoAccount):
+    counts: AppSumoCounts | None
     code_redemption: bool
     intake_open: bool
     prepaid_resumed: bool

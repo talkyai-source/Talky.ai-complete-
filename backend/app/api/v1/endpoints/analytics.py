@@ -26,6 +26,7 @@ from app.domain.services.call_outcomes import (
 from app.domain.services.reporting_time import (
     ReportingTimeUnavailable, calendar_range, resolve_reporting_zone,
 )
+from app.api.v1.workspace_required import require_workspace
 
 logger = logging.getLogger(__name__)
 
@@ -270,6 +271,7 @@ async def get_best_time_to_call(
     requested timezone; we report total/answered/goal and the rates, plus
     the single best hour (highest answer rate among hours with enough
     volume to be trustworthy)."""
+    require_workspace(current_user)
     try:
         zone = resolve_reporting_zone(db_client, current_user.tenant_id, requested=tz)
         start_dt, end_dt_excl = _resolve_range(from_date, to_date, zone=zone)
@@ -336,6 +338,7 @@ async def get_retry_effectiveness(
     attempt, then report the answer + goal rate at each ordinal. A sharp
     drop after attempt 1 tells you the retries aren't converting; a flat
     line says they are."""
+    require_workspace(current_user)
     try:
         zone = resolve_reporting_zone(db_client, current_user.tenant_id, requested=tz)
         start_dt, end_dt_excl = _resolve_range(from_date, to_date, zone=zone)
@@ -415,6 +418,7 @@ async def get_call_analytics(
 ):
     """Aggregate call series classified by outcome. Powers the dashboard's live
     line chart, stacked-area trend, and (hour-grain) the heatmap."""
+    require_workspace(current_user)
     if group_by not in _VALID_GROUP_BY:
         raise HTTPException(
             status_code=400,
@@ -505,6 +509,7 @@ async def get_call_analytics_by_campaign(
 ):
     """Per-campaign call series for the dashboard's campaign-lines chart — REAL
     counts per campaign (replaces the old max_concurrent weight estimate)."""
+    require_workspace(current_user)
     if group_by not in _VALID_GROUP_BY:
         raise HTTPException(
             status_code=400,

@@ -12,6 +12,8 @@ from urllib.parse import urlsplit, urlunsplit
 from pydantic import Field, SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+from app.core.dotenv_compat import env_file_if_readable
+
 _BACKEND_ROOT = Path(__file__).resolve().parents[2]
 _ENV_FILE = _BACKEND_ROOT / ".env"
 
@@ -60,7 +62,7 @@ class Settings(BaseSettings):
     """Application settings loaded from environment"""
     
     model_config = SettingsConfigDict(
-        env_file=str(_ENV_FILE),
+        env_file=env_file_if_readable(_ENV_FILE),
         env_file_encoding="utf-8",
         env_ignore_empty=True,
         extra="allow"

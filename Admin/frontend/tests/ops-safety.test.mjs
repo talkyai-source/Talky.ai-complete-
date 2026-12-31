@@ -30,7 +30,7 @@ const fields = { rule_name: 'Too many calls', rule_type: 'velocity_spike', param
 
 test('abuse alerts list and details; marking a false alarm sends the note after confirming', async () => {
     await draw('SafetyPage', answers(() => response({ ...alert, resolved_at: '2026-12-30T00:00:00+00:00' })));
-    assert.match(text(), /Acme Ltd/); assert.match(text(), /Velocity spike/); assert.match(text(), /Too many calls/);
+    assert.match(text(), /Acme Ltd/); assert.match(text(), /Velocity spike/); assert.match(text(), /Many calls in a short time/); assert.match(text(), /Too many calls/);
     await press('Details');
     assert.match(text(), /Measured90/);
     await press('False alarm');
@@ -44,9 +44,9 @@ test('abuse alerts list and details; marking a false alarm sends the note after 
 
 test('turning a rule off sends the whole rule; delete asks first; a refusal shows the message', async () => {
     await draw('SafetyPage', answers(() => refusal('Platform admin access required')));
-    assert.match(text(), /no call is checked against them yet/);
+    assert.match(text(), /Rules are checked before each outbound call\./);
     await press('Turn off');
-    assert.match(dialog().textContent, /will be saved as off for every workspace\. .*no call is checked/);
+    assert.match(dialog().textContent, /will be saved as off for every workspace\./);
     await confirm('Turn off');
     assert.deepEqual(writes().map((r) => [r.method, path(r), r.body]), [['PUT', `/admin/abuse/rules/${rule.id}`, { ...fields, is_active: false }]]);
     assert.match(dialog().textContent, /Platform admin access required/);
@@ -62,8 +62,9 @@ test('a new rule is posted with the typed values; bad extra settings are not sen
     await draw('SafetyPage', answers(() => response(rule, 201)));
     await press('New rule');
     await type(field('Rule name'), 'Night calls');
-    await type(field('Checks for'), 'after_hours');
-    await type(field('Block at'), '5');
+    await type(field('Checks for'), 'toll_fraud');
+    await type(field('When found'), 'block');
+    await type(field('Stop at'), '5');
     await type(field('Extra settings'), 'not json');
     await press('Save rule');
     assert.match(text(), /Extra settings must look like/); assert.equal(dialog(), null);
@@ -71,7 +72,7 @@ test('a new rule is posted with the typed values; bad extra settings are not sen
     await press('Save rule');
     await confirm('Save rule');
     assert.deepEqual(writes().map((r) => [r.method, path(r), r.body]), [['POST', '/admin/abuse/rules', {
-        rule_name: 'Night calls', rule_type: 'after_hours', action_on_trigger: 'flag', parameters: { from: 22 }, warn_threshold: null,
+        rule_name: 'Night calls', rule_type: 'toll_fraud', action_on_trigger: 'block', parameters: { from: 22 }, warn_threshold: null,
         block_threshold: 5, analysis_window_minutes: 60, priority: 100, is_active: true,
     }]]);
 });

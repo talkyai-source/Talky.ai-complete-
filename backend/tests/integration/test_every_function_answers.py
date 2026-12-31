@@ -120,7 +120,7 @@ async def _staff_writes(staff, own, customer):
     await _call(staff, "POST", emergency + "/deny", {"reason": "Rehearsal only"})
     assert (await _call(staff, "GET", emergency))["status"] == "denied"
     await _call(staff, "POST", emergency + "/review", {"notes": "Reviewed after the rehearsal"})
-    await _call(staff, "DELETE", emergency + "/session")
+    await _call(staff, "DELETE", emergency + "/session", expected=409)  # no session was ever started
     unknown = f"admin/emergency/{uuid4()}"
     await _call(staff, "POST", unknown + "/deny", {"reason": "Nothing here"}, 404)
     await _call(staff, "POST", unknown + "/review", {"notes": "Nothing here"}, 404)
@@ -166,6 +166,9 @@ async def test_every_read_and_the_staff_writes(buyers, monkeypatch):
         await _paying(buyers, owner, first)
         ids = await _campaign(buyers, owner, first)
         service = await _staff(buyers, team)
+        async with buyers.conn.transaction():
+            await buyers.conn.execute("SET LOCAL app.bypass_rls='on'")
+            await buyers.conn.execute("UPDATE tenants SET is_partner=TRUE WHERE id=$1", first.tenant)
         await _reads(buyers, owner, outsider, team, ids)
         await _staff_writes(team, service, first)
         await _numbers(owner, outsider)

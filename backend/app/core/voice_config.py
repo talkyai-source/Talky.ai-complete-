@@ -17,6 +17,8 @@ Usage:
 from functools import lru_cache
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+from app.core.dotenv_compat import env_file_if_readable
+
 
 class VoicePipelineConfig(BaseSettings):
     """
@@ -31,7 +33,7 @@ class VoicePipelineConfig(BaseSettings):
     """
 
     model_config = SettingsConfigDict(
-        env_file=".env",
+        env_file=env_file_if_readable(".env"),
         env_file_encoding="utf-8",
         extra="ignore",
     )

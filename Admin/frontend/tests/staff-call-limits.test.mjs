@@ -42,7 +42,9 @@ test('standard limits are named; only applied limits are shown; nothing is sent 
     const dialog = find('[role="dialog"]').textContent;
     assert.match(dialog, /Standard limits\. The plan allows 2 calls at once\./);
     assert.match(dialog, /Monthly spending limit \(US dollars\)/);
-    assert.doesNotMatch(dialog, /per minute|per hour|per day|queue|interval/i);
+    assert.match(dialog, /Calls per minute.*Calls per hour.*Calls per day/s);
+    assert.match(dialog, /At a limit, calls wait and go out later\. Nothing is lost\./);
+    assert.doesNotMatch(dialog, /queue|interval/i);
     assert.equal(dialog.includes('Use standard limits'), false);
     assert.equal(find('#call-limit-minutes').value, '60');
     assert.equal(button('Save call limits').disabled, true);
@@ -110,4 +112,29 @@ test('standard limits: asks for a reason, sends it once', async () => {
     await settle();
     assert.equal(find('[role="dialog"]') === null, true);
     assert.match(text(), /Acme Ltd now has the standard call limits\./);
+});
+
+test('calls per minute, hour and day: bounds and order are explained, and a save sends them', async () => {
+    current = own;
+    write = () => response(own);
+    await open();
+    assert.deepEqual(['perMinute', 'perHour', 'perDay'].map((name) => find(`#call-limit-${name}`).value), ['7', '70', '700']);
+    await type('#call-limit-perHour', '6');
+    assert.match(text(), /Cannot be below calls per minute\./);
+    assert.equal(find('#call-limit-perHour').getAttribute('aria-invalid'), 'true');
+    assert.equal(button('Save call limits').disabled, true);
+    await type('#call-limit-perHour', '701');
+    assert.match(text(), /Cannot be below calls per hour\./);
+    assert.equal(button('Save call limits').disabled, true);
+    await type('#call-limit-perHour', '70');
+    for (const [name, tooMany] of [['perMinute', '10001'], ['perHour', '100001'], ['perDay', '1000001']]) {
+        const before = find(`#call-limit-${name}`).value;
+        await type(`#call-limit-${name}`, tooMany);
+        assert.equal(button('Save call limits').disabled, true, name);
+        await type(`#call-limit-${name}`, before);
+    }
+    await type('#call-limit-perDay', '900');
+    await click('Save call limits');
+    await settle();
+    assert.deepEqual(writes()[0].body, { ...sent, calls_per_day: 900 });
 });

@@ -3126,7 +3126,8 @@ CREATE INDEX IF NOT EXISTS idx_call_velocity_tenant ON call_velocity_snapshots(t
 -- =============================================================================
 -- DEFAULT ABUSE DETECTION RULES (GLOBAL)
 -- =============================================================================
--- Pre-populate with industry-standard rules based on CTIA/FCA guidance.
+-- Every outbound call is checked against these. They only record: staff decide
+-- in the panel whether a rule slows down or stops calls.
 -- =============================================================================
 
 INSERT INTO abuse_detection_rules (
@@ -3140,30 +3141,12 @@ INSERT INTO abuse_detection_rules (
     analysis_window_minutes,
     priority
 ) VALUES
-(NULL, 'Global Velocity Spike Detection', 'velocity_spike',
- '{"comparison_window_hours": 24, "spike_multiplier": 3.0, "min_baseline_calls": 10}'::jsonb,
- 2, 5, 'throttle', 60, 10),
-(NULL, 'Global Short Duration Pattern', 'short_duration_pattern',
- '{"duration_threshold_seconds": 10, "min_calls_in_window": 10, "window_minutes": 60}'::jsonb,
- 5, 10, 'block', 60, 20),
-(NULL, 'Global Repeat Number Detection', 'repeat_number',
- '{"max_calls_per_number": 3, "window_minutes": 60}'::jsonb,
- 2, 3, 'block', 60, 30),
-(NULL, 'Global Sequential Dialing Detection', 'sequential_dialing',
- '{"sequence_length": 5, "window_minutes": 30, "digit_variance_threshold": 2}'::jsonb,
- 1, 2, 'block', 30, 40),
-(NULL, 'Global Premium Rate Protection', 'premium_rate',
- '{"blocked_prefixes": ["+1900", "+4487", "+339", "+809"], "alert_on_first": true}'::jsonb,
- 1, 3, 'block', 1440, 50),
-(NULL, 'Global International Spike', 'international_spike',
- '{"comparison_window_hours": 24, "spike_multiplier": 5.0, "high_risk_countries": ["PK", "BD", "NG", "VN", "ID"]}'::jsonb,
- 3, 5, 'throttle', 60, 60),
-(NULL, 'Global After Hours Detection', 'after_hours',
- '{"allow_emergency": true}'::jsonb,
- 10, 20, 'warn', 1440, 100),
-(NULL, 'Global Toll Fraud Protection', 'toll_fraud',
- '{"known_fraud_patterns": ["wangiri", "irs_fraud"], "block_high_risk_destinations": true}'::jsonb,
- 1, 2, 'block', 60, 5)
+(NULL, 'Many calls in an hour', 'velocity_spike', '{}'::jsonb, 1000, NULL, 'flag', 60, 10),
+(NULL, 'Many very short calls', 'short_duration_pattern', '{"max_seconds": 10}'::jsonb, 50, NULL, 'flag', 60, 20),
+(NULL, 'Same number again and again', 'repeat_number', '{}'::jsonb, 5, NULL, 'flag', 60, 30),
+(NULL, 'Numbers in a row', 'sequential_dialing', '{}'::jsonb, 5, NULL, 'flag', 30, 40),
+(NULL, 'Many different countries', 'international_spike', '{}'::jsonb, 5, NULL, 'flag', 60, 50),
+(NULL, 'Calls to high-risk countries', 'toll_fraud', '{}'::jsonb, 5, NULL, 'flag', 60, 60)
 ON CONFLICT DO NOTHING;
 
 -- The historical 20260507 RLS repair was applied separately in production,

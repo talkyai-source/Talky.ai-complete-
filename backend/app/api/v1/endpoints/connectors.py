@@ -40,6 +40,7 @@ from app.infrastructure.connectors.email.gmail import GmailConnector  # noqa: F4
 from app.infrastructure.connectors.crm.hubspot import HubSpotConnector  # noqa: F401
 from app.infrastructure.connectors.crm.salesforce import SalesforceConnector  # noqa: F401
 from app.infrastructure.connectors.drive.google_drive import GoogleDriveConnector  # noqa: F401
+from app.api.v1.workspace_required import require_workspace
 
 logger = logging.getLogger(__name__)
 
@@ -693,6 +694,7 @@ async def authorize_connector_by_type(
     response: Response = None,
 ):
     """Start OAuth for the provider behind this dashboard card."""
+    require_workspace(current_user)
     if type not in CARD_PROVIDERS:
         raise HTTPException(status_code=400, detail=f"Unknown connector type: {type}")
 
@@ -812,6 +814,7 @@ async def authorize_connector(
     
     User should be redirected to the authorization URL.
     """
+    require_workspace(current_user)
     # Validate provider
     if not ConnectorFactory.is_registered(request.provider):
         raise HTTPException(

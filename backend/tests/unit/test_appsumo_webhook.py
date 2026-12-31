@@ -159,14 +159,23 @@ def test_explicit_signature_route_keeps_its_neighbors_protected(site):
 
 
 def test_durable_acknowledgement_and_log_privacy(site, monkeypatch, caplog):
+    caplog.set_level("INFO", logger=routes.logger.name)
     private_detail = secrets.token_urlsafe()
     payload = _payload()
+    ref = "ref=" + hook.key_digest(payload["license_key"]).hex()[:8]
     for failure in (RuntimeError(private_detail), UnmappedPlan(private_detail), DealError("missing_predecessor")):
         site.apply.side_effect = failure
         response = _post(site, payload)
         assert response.status_code == 503 and private_detail not in response.text
     assert "commit" not in site.calls
+    assert f"AppSumo event not applied reason=unmapped_plan {ref}" in caplog.text
     site.apply.side_effect = None
+    assert _post(site, payload).status_code == 200
+    assert f"result={site.apply.return_value} {ref}" in caplog.text
+    # A message that cannot be read names no license.
+    caplog.clear()
+    assert _post(site, _payload(license_key="not-a-key")).status_code == 400
+    assert "not applied reason=invalid_reference" in caplog.text and "ref=" not in caplog.text
 
     @asynccontextmanager
     async def commit_failure(*args, **kwargs):

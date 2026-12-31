@@ -18,7 +18,7 @@ from tests.integration.test_admin_users_tenants_crud import (  # noqa: F401
 
 pytestmark = pytest.mark.integration
 RUN_EVIDENCE = []
-VISIBLE_FIELDS = {"id", "name", "status", "suspended_at", "tenant_count", "updated_at"}
+VISIBLE_FIELDS = {"id", "account_id", "name", "status", "suspended_at", "tenant_count", "updated_at"}
 
 
 @pytest_asyncio.fixture
@@ -102,6 +102,7 @@ async def test_platform_directory_returns_all_stored_states_and_only_public_fiel
         for index, partner in enumerate(db.partners):
             item = indexed[str(partner)]
             assert item["name"] == db.partner_names[index]
+            assert item["account_id"] == str(db.partner_owner_tenants[index])
             assert item["status"] == (db.partner_statuses[index] or "unknown")
             assert item["tenant_count"] == (2 if index == 0 else 0)
             assert item["suspended_at"] is None

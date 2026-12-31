@@ -301,7 +301,7 @@ async def get_current_user(
             row = await load_current_principal(conn, user_id,
                 tenant_id=payload.get("tenant_id") if payload else None)
         from app.core.security.platform_admin_mfa import (
-            denial_detail, policy_enabled, requires_verified_mfa,
+            denial_detail, is_exempt, policy_enabled, requires_verified_mfa,
         )
         mfa_required = policy_enabled()
         if mfa_required and normalize_role(row["role"]) == UserRole.PLATFORM_ADMIN:
@@ -314,7 +314,10 @@ async def get_current_user(
                 if not session:
                     raise HTTPException(status_code=401, detail="Your login session has ended. Please sign in again.")
             if requires_verified_mfa(row, session, enabled=mfa_required):
-                raise HTTPException(status_code=403, detail=denial_detail())
+                async with acquire_with_tenant(client.pool, None) as conn:
+                    exempt = await is_exempt(conn, request, user_id)
+                if not exempt:
+                    raise HTTPException(status_code=403, detail=denial_detail())
     except HTTPException:
         raise
     except PrincipalUnavailable as exc:

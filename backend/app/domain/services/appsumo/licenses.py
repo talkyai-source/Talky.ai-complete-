@@ -153,22 +153,36 @@ async def _update(conn, change, current, receipt):
     if (change.event_ms == current["event_ms"] and change.kind in {"upgrade", "downgrade"}
             and change.fingerprint == change.previous):
         raise DealError("ambiguous_order")
-    state = "deactivated" if change.kind == "deactivate" else "active"
+    refunded = await _replacement_already_refunded(conn, change)
+    state = "deactivated" if change.kind == "deactivate" or refunded else "active"
     if change.kind == "activate":
         spec = await conn.fetchrow("SELECT tier,partner_plan_name FROM public.appsumo_read_terms($1)", version)
         if (change.tier != spec["tier"] or
                 (change.partner_plan_name is not None and spec["partner_plan_name"] != change.partner_plan_name)):
             raise DealError("tier_mismatch")
-    if change.previous:
+    if change.previous and not refunded:
         version = (await _terms(conn, change)).version
     if current["tenant_id"]:
         await _project_change(conn, current, state, version, receipt)
     if not await conn.fetchval(
             "SELECT public.appsumo_transition($1,$2,$3,$4,$5,$6,$7,$8)",
-            license_id, current["tenant_id"], change.previous or change.fingerprint, change.fingerprint,
-            current["version"], state, version, change.event_ms):
+            license_id, current["tenant_id"], change.previous or change.fingerprint,
+            change.previous if refunded else change.fingerprint, current["version"], state, version, change.event_ms):
         raise DealError("key_conflict")
     return await _log(conn, receipt, license_id, change.kind, version, change.event_ms, "applied", refund=change.refund)
+
+
+async def _replacement_already_refunded(conn, change) -> bool:
+    """We missed the tier change and the buyer refunded the new key meanwhile.
+
+    The resent change is the only message that links the new key to the old one, so it
+    ends the old license as well. Otherwise a refunded buyer would keep the old plan.
+    """
+    if change.previous in (None, change.fingerprint):
+        return False
+    new = await _find(conn, change.fingerprint)
+    return (new is not None and new["state"] == "deactivated"
+            and new["tenant_id"] is None and new["retired_at"] is None)
 
 
 async def _project_change(conn, current, state, version, receipt):
