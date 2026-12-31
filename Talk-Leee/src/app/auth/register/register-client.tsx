@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { ArrowLeft, ArrowRight, Building2, KeyRound, Loader2, Lock, Mail, PhoneCall, ShieldCheck, User } from "lucide-react";
 import { api } from "@/lib/api";
@@ -29,6 +29,9 @@ const LEGAL_REQUIRED = "Accept the Terms of Service and Privacy Policy to contin
 // The hard navigation is injected (as billing-plan-selector.tsx does) so a test can observe it; jsdom cannot mock location.assign.
 const navigate = (url: string) => window.location.assign(url);
 
+// The sign-in link of a visitor the AppSumo page sent here (a safe next address of /appsumo/).
+const DEAL_SIGN_IN_HREF = signInHref("/appsumo/");
+
 export default function RegisterClientPage({ onNavigate = navigate }: { onNavigate?: (url: string) => void } = {}) {
     const router = useRouter();
     const { applyLoginResult, status, user } = useAuth();
@@ -37,6 +40,11 @@ export default function RegisterClientPage({ onNavigate = navigate }: { onNaviga
     // steps are one page, so the address is the same at every step. It is only
     // followed after postAuthDashboard has checked it (safeInternalPath).
     const next = nextFromAddress(useSearchParams());
+    // A visitor sent here by the AppSumo page already paid there. signInHref
+    // keeps the address only when the shared check accepts it, so the same link
+    // means a safe next address of /appsumo/. The address is the same at every
+    // sign-up step, so this holds through all of them.
+    const fromDealPage = signInHref(next) === DEAL_SIGN_IN_HREF;
     const [step, setStep] = useState<Step>("form");
     const [formData, setFormData] = useState({
         email: "",
@@ -63,6 +71,18 @@ export default function RegisterClientPage({ onNavigate = navigate }: { onNaviga
     const otpHelpId = useId();
     const passwordHelpId = useId();
     const mismatchId = useId();
+
+    // Text typed before the page's scripts started is still in the fields, but
+    // not in this page's memory, and the next update would empty them. Take it
+    // over once, before that update.
+    useLayoutEffect(() => {
+        const form = nameInputRef.current?.form;
+        if (!form) return;
+        const typed = (field: string) => (form.elements.namedItem(field) as HTMLInputElement | null)?.value ?? "";
+        const name = typed("name"), businessName = typed("businessName"), email = typed("email");
+        if (!name && !businessName && !email) return;
+        setFormData((prev) => ({ name: name || prev.name, businessName: businessName || prev.businessName, email: email || prev.email }));
+    }, []);
 
     useEffect(() => {
         const t = window.setTimeout(() => {
@@ -624,7 +644,7 @@ export default function RegisterClientPage({ onNavigate = navigate }: { onNaviga
                             <p id="dashboard-steps-heading" className="text-sm font-medium">Getting started in your dashboard</p>
                         </div>
                         <ul aria-labelledby="dashboard-steps-heading" className="space-y-1.5 text-xs text-muted-foreground leading-relaxed">
-                            <li>Choose a paid plan or buy prepaid AI minutes in Billing.</li>
+                            {fromDealPage ? null : <li>Choose a paid plan or buy prepaid AI minutes in Billing.</li>}
                             <li>Check your phone line and caller ID in Settings.</li>
                             <li>Draft an outbound campaign and add contacts you have permission to call.</li>
                             <li>After a call, review its outcome and available recordings in Call History.</li>

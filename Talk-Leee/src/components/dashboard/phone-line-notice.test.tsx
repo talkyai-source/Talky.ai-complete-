@@ -19,7 +19,8 @@ async function mount(answer: () => Promise<unknown>) {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } });
     clients.push(client);
     render(<QueryClientProvider client={client}><FirstCallSetup /></QueryClientProvider>);
-    await waitFor(() => assert.deepEqual(reads, ["/telephony/sip/trunks/outbound-route"]));
+    // The panel also reads the plan (first-call-setup.plan.test.tsx); here that read gets the same answer and is not what is tested.
+    await waitFor(() => assert.deepEqual([...reads].sort(), ["/billing/subscription", "/telephony/sip/trunks/outbound-route"]));
     await waitFor(() => assert.equal(client.isFetching(), 0));
 }
 
