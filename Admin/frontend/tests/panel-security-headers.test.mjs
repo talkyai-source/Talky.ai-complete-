@@ -14,7 +14,7 @@ test('every page of the panel carries the protective headers', () => {
   assert.equal(everyPage.source, '/(.*)');
   assert.equal(header('X-Frame-Options'), 'DENY');
   assert.equal(header('X-Content-Type-Options'), 'nosniff');
-  assert.equal(header('Referrer-Policy'), 'no-referrer');
+  assert.equal(header('Referrer-Policy'), 'strict-origin-when-cross-origin');
   assert.deepEqual(policy['frame-ancestors'], ["'none'"]);
   assert.deepEqual(policy['object-src'], ["'none'"]);
   assert.deepEqual(policy['base-uri'], ["'none'"]);

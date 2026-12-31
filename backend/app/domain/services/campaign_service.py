@@ -561,6 +561,10 @@ class CampaignService:
             readiness = await self._evaluate_outbound_readiness(campaign, campaign_id, str(tenant_id))
             if not readiness["ready"]:
                 raise CampaignReadinessError(readiness)
+            pool = getattr(self.db_client, "pool", None)
+            if pool is not None and not campaign_was_running:
+                from app.domain.services.appsumo.admission import refuse_full_start
+                await refuse_full_start(pool, tenant_id, campaign_id)
 
             if requested_first_speaker is not None:
                 from app.core.db_utils import acquire_with_tenant
