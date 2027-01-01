@@ -116,7 +116,8 @@ export function mapHeaders(headers: string[]) {
             ["valid", "status", "type", "count"],
         ),
         first: findBy(["firstname", "givenname", "forename", "fname"]),
-        last: findBy(["lastname", "surname", "familyname", "lname"]),
+        // "fullname" contains the letters "lname": a Full Name column is never the last-name column.
+        last: findBy(["lastname", "surname", "familyname", "lname"], ["fullname"]),
         // A bare "Name" / "Customer" column is the most common heading of all.
         // It is matched whole, never as a substring, so "Company Name" and
         // "File name" are not taken for a person.

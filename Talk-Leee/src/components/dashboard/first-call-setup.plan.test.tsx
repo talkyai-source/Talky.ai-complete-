@@ -108,8 +108,9 @@ for (const [name, failure] of [
     });
 }
 
-test("the Billing page's own plan read still reports a failure", async () => {
-    // Guard for the option added to useBillingPlan: only the dashboard's read is silent, and the two never share an entry.
+test("the Billing page's own plan read keeps its own entry and still reports an ended sign-in", async () => {
+    // The dashboard's read is silent for every failure. The Billing page's read shows its failure in place
+    // (B-04: no second pop-up) but an ended sign-in still gets the app's notice. The two never share an entry.
     const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } });
     clients.push(client);
     api.request = (async () => { throw new ApiClientError({ status: 500, code: "server_error", message: "Server error", url: "/billing/subscription", method: "GET" }); }) as typeof api.request;
@@ -117,5 +118,7 @@ test("the Billing page's own plan read still reports a failure", async () => {
     render(<QueryClientProvider client={client}><Reader scope="tenant:user" /><Reader /><FirstCallSetup /></QueryClientProvider>);
     await waitFor(() => assert.equal(screen.queryAllByText("failed").length, 2));
     const reads = client.getQueryCache().getAll().filter((query) => query.queryKey[1] === "plan");
-    assert.deepEqual(reads.map((query) => [query.queryKey[2], typeof query.meta?.inlineError]).sort(), [["legacy", "undefined"], ["quiet", "function"], ["tenant:user", "undefined"]]);
+    const ended = new ApiClientError({ status: 401, code: "unauthorized", message: "Unauthorized", url: "/billing/subscription", method: "GET" });
+    const silentFor = (query: (typeof reads)[number], error: unknown) => (query.meta?.inlineError as (error: unknown) => boolean)(error);
+    assert.deepEqual(reads.map((query) => [query.queryKey[2], silentFor(query, query.state.error), silentFor(query, ended)]).sort(), [["legacy", true, false], ["quiet", true, true], ["tenant:user", true, false]]);
 });

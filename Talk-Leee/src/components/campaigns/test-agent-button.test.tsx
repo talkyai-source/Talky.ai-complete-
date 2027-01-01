@@ -233,3 +233,23 @@ test("each finished turn shows how fast the agent replied", async () => {
     });
     assert.match(screen.getByTestId("test-reply-time").textContent || "", /Last reply: 1\.24 s/);
 });
+
+for (const [name, error, sentence] of [
+    ["the browser refuses the microphone", Object.assign(new DOMException("Permission denied", "NotAllowedError")), "Microphone permission denied. Allow access in your browser settings."],
+    ["the microphone cannot be opened", new Error("Requested device not found"), "Microphone error: Requested device not found"],
+] as Array<[string, Error, string]>) {
+    test(`when ${name}, the test ends and says why instead of looking live`, async () => {
+        getUserMedia = async () => { throw error; };
+        render(<TestAgentButton campaignId="camp-1" />);
+        fireEvent.click(screen.getByRole("button", { name: /Test agent/ }));
+        fireEvent.click(screen.getByRole("button", { name: /Start test/ }));
+        await waitFor(() => assert.equal(FakeWebSocket.instances.length, 1));
+        const socket = FakeWebSocket.instances[0];
+        await act(async () => { socket.serverSends(READY); });
+        await waitFor(() => assert.equal(screen.getByRole("alert").textContent, sentence));
+        // The test is over: the start button is back and the connection is closed.
+        assert.ok(screen.getByRole("button", { name: /Test agent/ }));
+        assert.equal(screen.queryByRole("button", { name: /Listening|Agent speaking|End test/ }), null);
+        assert.equal(socket.closed, true);
+    });
+}

@@ -222,7 +222,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         if (typeof window === "undefined") return;
         const seen = new Set<string>();
         function handleIdentityChange(kind: "changed" | "logout") {
-            if (kind === "logout") emailAuditStore.clearForLogout();
+            if (kind === "logout") { emailAuditStore.clearForLogout(); notificationsStore.clearForLogout(); }
             else emailAuditStore.suspendIdentity();
             invalidateRequestIdentity();
             setUser(null);
@@ -465,6 +465,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         forgetSignIn();
         const expectedIdentity = user ? { userId: user.id, tenantId: user.tenant_id } : undefined;
         emailAuditStore.clearForLogout();
+        notificationsStore.clearForLogout();
         logoutIntent.current = true;
         // Persist before a cross-app hint can retire this operation's epoch.
         // A failed write still leaves the mounted provider fenced in memory.

@@ -17,6 +17,7 @@ import { CallEditPanel } from "@/components/calls/call-edit-panel";
 import { CallDownloadButton, capturedFieldsFromDetails, transcriptForExport } from "@/components/calls/call-download-button";
 import { useWhiteLabelBranding } from "@/components/white-label/white-label-branding-provider";
 import { useCallHistoryWorkflow } from "@/lib/use-call-history-workflow";
+import { isActiveCallStatus } from "@/lib/call-history-workflow";
 import { leadDetailsApi } from "@/lib/lead-details-api";
 import { extendedApi } from "@/lib/extended-api";
 import { callStatusLabel, statusPillClass } from "@/lib/status-colors";
@@ -75,6 +76,7 @@ export default function CallDetailPage() {
     const permissions = useEffectivePermissions();
     const transcriptQuery = useCallTranscript(callId, "json");
     const call = callQuery.data ?? null;
+    const callEnded = call ? !isActiveCallStatus(call.status) : false;
     const recordingId = call?.recording_id;
     // This must be the dedicated inbound-config identifier returned by the
     // server. Never fall back to the base AI campaign id: they address
@@ -434,6 +436,20 @@ export default function CallDetailPage() {
                             )}
                         </div>
                     </motion.div>
+
+                    {/* A call that has ended with nothing saved says so; a missing card reads as "not loaded yet". */}
+                    {!call.summary && callEnded && (
+                        <div className={`content-card ${CARD_SLOT}`}>
+                            <h2 className="text-sm font-semibold text-foreground mb-4">Summary</h2>
+                            <p className="text-sm text-muted-foreground" data-testid="call-summary-missing">No summary available</p>
+                        </div>
+                    )}
+                    {!call.recording_id && callEnded && (
+                        <div className={`content-card ${CARD_SLOT}`}>
+                            <h2 className="text-sm font-semibold text-foreground mb-4">Recording</h2>
+                            <p className="text-sm text-muted-foreground" data-testid="call-recording-missing">No recording for this call.</p>
+                        </div>
+                    )}
 
                     {call.summary && (
                         <motion.div

@@ -40,6 +40,24 @@ import { mapHeaders } from "@/lib/contact-csv";
 import { SAMPLE_CSV_FILENAME, SAMPLE_CSV_HELP, buildSampleCsv } from "@/lib/contact-sample-csv";
 import { PHONE_HELP_TEXT, type CountrySelection } from "@/lib/phone-number";
 
+/** The server cuts its issue list at this many entries. */
+const ISSUE_LIST_LIMIT = 200;
+
+/**
+ * How many contacts the import will add: rows without a problem, each number
+ * counted once (the import keeps the first copy of a repeated number). When the
+ * server sent no per-row numbers, or its issue list is cut, its own valid_rows
+ * figure is used.
+ */
+export function importableContacts(preview: ImportPreview): number {
+    const rows = preview.normalized_rows;
+    if (!Array.isArray(rows) || preview.issues.length >= ISSUE_LIST_LIMIT) return preview.valid_rows;
+    const withProblem = new Set(preview.issues.map((issue) => issue.row));
+    const numbers = new Set<string>();
+    for (const row of rows) if (row.phone_number && !withProblem.has(row.row)) numbers.add(row.phone_number);
+    return Math.min(numbers.size, preview.valid_rows);
+}
+
 export function CsvImportMapper({
     onConfirm,
     busy: importing = false,
@@ -282,12 +300,12 @@ export function CsvImportMapper({
 
                     <div className="flex items-center gap-3 pt-1">
                         <Button
-                            disabled={!hasPhone || !file || preview.valid_rows === 0 || importing}
+                            disabled={!hasPhone || !file || importableContacts(preview) === 0 || importing}
                             onClick={() => file && onConfirm?.(file, country)}
                         >
                             {importing ? <Loader2 className="h-4 w-4 animate-spin" /> : <CheckCircle2 className="h-4 w-4" />}
-                            Import {preview.valid_rows} contact
-                            {preview.valid_rows === 1 ? "" : "s"}
+                            Import {importableContacts(preview)} contact
+                            {importableContacts(preview) === 1 ? "" : "s"}
                         </Button>
                         <span className="text-xs text-muted-foreground">
                             Nothing has been saved yet.

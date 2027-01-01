@@ -171,6 +171,7 @@ function CallRow({
     const audioRef = useRef<HTMLAudioElement | null>(null);
     const audioUrlRef = useRef<string | null>(null);
     const [audioLoading, setAudioLoading] = useState(false);
+    const [playError, setPlayError] = useState<string | null>(null);
     const [playing, setPlaying] = useState(false);
     const mountedRef = useRef(true);
     const canPlayMediaRef = useRef(canPlayMedia);
@@ -203,6 +204,7 @@ function CallRow({
         const el = audioRef.current;
         if (!el || !call.recording_id || !canPlayMedia) return;
         if (playing) { el.pause(); return; }
+        setPlayError(null);
         try {
             if (!audioUrlRef.current) {
                 setAudioLoading(true);
@@ -217,7 +219,8 @@ function CallRow({
             }
             await el.play();
         } catch {
-            // Playback failed (e.g. recording gone) — leave the button idle.
+            // Playback failed (e.g. recording gone): the button goes back to idle and the row says so.
+            if (mountedRef.current) setPlayError("Couldn't play this recording.");
         } finally {
             if (mountedRef.current) setAudioLoading(false);
         }
@@ -463,6 +466,7 @@ function CallRow({
                 </div>
                 <CallerGave call={call} variant="row" />
             </div>
+            {playError && <p role="alert" data-testid="call-play-error" className="px-4 pb-2 text-xs text-destructive">{playError}</p>}
             <audio
                 ref={audioRef}
                 hidden

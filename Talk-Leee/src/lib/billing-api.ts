@@ -21,6 +21,16 @@ import { dailyUsageSchema, invoiceListSchema, invoiceSchema, ledgerListSchema, o
 // `useQuery` a real `isError`, the same contract every other module in
 // `src/lib` already uses (see `topup-api.ts` and `extended-api.ts`).
 
+/**
+ * Every Billing screen shows a failed read in place, with its own message and a
+ * way to retry ("Billing data did not load", "Billing is not part of your role",
+ * each section's own line), so the app raises no pop-up for the same failure.
+ * An ended sign-in still gets the app's own notice.
+ */
+export const billingInlineError = (error: unknown): boolean =>
+  !(error instanceof ApiClientError && (error.code === "unauthorized" || error.status === 401));
+const SHOWN_IN_PLACE = { inlineError: billingInlineError };
+
 type BillingFetchInit = {
   method?: "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
   body?: string;
@@ -91,7 +101,7 @@ export function useBillingPlan(scope?: string, quiet = false) {
   return useQuery({
     // A quiet read never shares an entry with the Billing page's read of the same scope.
     queryKey: scope && quiet ? [...billingKeys.plan(), scope, "quiet"] : [...billingKeys.plan(), scope ?? (quiet ? "quiet" : "legacy")],
-    meta: quiet ? { inlineError: () => true } : undefined,
+    meta: quiet ? { inlineError: () => true } : SHOWN_IN_PLACE,
     queryFn: async () => {
       // Backend exposes /billing/subscription (plan + status + period).
       const data = await billingFetch("/billing/subscription");
@@ -106,6 +116,7 @@ export function useBillingPlan(scope?: string, quiet = false) {
 export function useBillingUsage() {
   return useQuery({
     queryKey: billingKeys.usage(),
+    meta: SHOWN_IN_PLACE,
     queryFn: async () => {
       // Backend exposes /billing/usage (summary for current period).
       const data = await billingFetch("/billing/usage");
@@ -117,6 +128,7 @@ export function useBillingUsage() {
 export function useDailyUsage() {
   return useQuery({
     queryKey: billingKeys.dailyUsage(),
+    meta: SHOWN_IN_PLACE,
     queryFn: async () => {
       const data = await billingFetch("/billing/usage/daily");
       return dailyUsageSchema.parse(data);
@@ -127,6 +139,7 @@ export function useDailyUsage() {
 export function useBillingInvoices() {
   return useQuery({
     queryKey: billingKeys.invoices(),
+    meta: SHOWN_IN_PLACE,
     queryFn: async () => {
       const data = await billingFetch("/billing/invoices");
       return invoiceListSchema.parse(data);
@@ -137,6 +150,7 @@ export function useBillingInvoices() {
 export function useBillingInvoice(id: string) {
   return useQuery({
     queryKey: billingKeys.invoice(id),
+    meta: SHOWN_IN_PLACE,
     queryFn: async () => {
       // 404 here means the invoice does not exist — an answer, not an
       // outage — so it comes back as null and the page says so.
@@ -149,6 +163,7 @@ export function useBillingInvoice(id: string) {
 export function useBillingPlans(scope?: string) {
   return useQuery({
     queryKey: [...billingKeys.plans(), scope ?? "legacy"],
+    meta: SHOWN_IN_PLACE,
     queryFn: async () => {
       const data = await billingFetch("/billing/plans");
       return billingCatalogSchema.parse(data);
@@ -159,6 +174,7 @@ export function useBillingPlans(scope?: string) {
 export function useBillingAdjustments() {
   return useQuery({
     queryKey: billingKeys.adjustments(),
+    meta: SHOWN_IN_PLACE,
     queryFn: async () => {
       const data = await billingFetch("/billing/adjustments");
       return ledgerListSchema.parse(data);
@@ -169,6 +185,7 @@ export function useBillingAdjustments() {
 export function useOverageAlerts() {
   return useQuery({
     queryKey: billingKeys.overageAlerts(),
+    meta: SHOWN_IN_PLACE,
     queryFn: async () => {
       const data = await billingFetch("/billing/overage-alerts");
       return overageAlertsSchema.parse(data);

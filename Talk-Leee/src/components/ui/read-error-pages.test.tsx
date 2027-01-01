@@ -67,6 +67,8 @@ loader._load = function (id, ...args) {
         useNotificationMutation: () => ({ mutateAsync: async () => { mutationCalls += 1; throw new Error("Read retry must never replay a mutation"); } }),
     };
     if (id.endsWith("lib/notifications-client")) return { useNotificationsActions: () => ({ create() {} }) };
+    // The list's "Not dialing" note reads each running campaign's stats; no such read is part of these cases.
+    if (id.endsWith("components/campaigns/campaign-hold-note")) return { CampaignHoldNote: Nothing };
     // The table's start control and the page's shared Start dialog (useCampaignReadiness) need no readiness read here.
     if (id.endsWith("components/campaigns/campaign-readiness")) return {
         CampaignStartControl: Nothing, CampaignReadinessNotice: Nothing,

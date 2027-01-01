@@ -6,6 +6,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { ArrowRight, CheckCircle2, Loader2, LockKeyhole, RefreshCw } from "lucide-react";
 import { useAuth } from "@/lib/auth-context";
 import { isApiClientError } from "@/lib/http-client";
+import { takeSignInEnded } from "@/lib/sign-in-ended";
 import { confirmDeal, dealDate, dealError, dealRefused, requestCodeReview, type Confirmation, type DealAccount } from "@/lib/appsumo";
 import { DealBalance, DealLimits, useDealAccount } from "@/components/billing/appsumo-card";
 import { Button } from "@/components/ui/button";
@@ -88,6 +89,14 @@ export function Activation({ result }: { result: string }) {
   const { user, status, profileReadError, refreshUser } = useAuth();
   const settled = status !== "loading" && status !== "uninitialized";
   const offer = useDealOffer(!user && settled && !result);
+  // An ended sign-in leaves a marker in this tab (the sign-in page reads the same one). It is
+  // written when the profile read is refused, so it is looked for once that read has settled.
+  const signedOut = settled && !user;
+  const [signInEnded, setSignInEnded] = useState(false);
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- the marker lives in sessionStorage, readable only after the profile read.
+    if (signedOut && takeSignInEnded()) setSignInEnded(true);
+  }, [signedOut]);
   const notice = Object.prototype.hasOwnProperty.call(results, result) ? results[result] : undefined;
   if (notice) return <>
     <Heading title={notice[0]}>{notice[1]}</Heading>
@@ -112,7 +121,12 @@ export function Activation({ result }: { result: string }) {
         <Button asChild variant="ghost"><Link href="/contact">Contact support</Link></Button>
       </div>
     </>;
-    return <SignIn />;
+    return <>
+      {signInEnded && <p id="sign-in-ended-line" className="text-sm text-amber-700 dark:text-amber-300">
+        Your sign-in has ended. Please sign in again to continue.
+      </p>}
+      <SignIn />
+    </>;
   }
   if (!user.tenant_id || !user.id || user.role !== "tenant_admin") return <>
     <Heading title="A workspace administrator is needed">Sign in as the verified admin for the workspace where you want to use this license.</Heading>

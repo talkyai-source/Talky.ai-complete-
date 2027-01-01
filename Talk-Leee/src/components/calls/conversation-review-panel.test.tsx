@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import React from "react";
 
@@ -356,4 +356,30 @@ test("an existing review can be edited without any wording about awards", async 
 
     await screen.findByRole("button", { name: /update review/i });
     assertNoRewardPromise(container.textContent ?? "");
+});
+
+test("two presses on Submit review in the same instant send one request", async () => {
+    stubReads();
+    extendedApi.getMyReview = async () => null;
+    let sent = 0;
+    let finish!: (review: ConversationReview) => void;
+    extendedApi.submitReview = (async () => { sent += 1; return new Promise<ConversationReview>((resolve) => { finish = resolve; }); }) as typeof extendedApi.submitReview;
+    extendedApi.rateReview = (async () => { sent += 1; return new Promise<ConversationReview>((resolve) => { finish = resolve; }); }) as typeof extendedApi.rateReview;
+    renderPanel(["calls:read", "calls:create"]);
+    const user = userEvent.setup({ document });
+    await user.click(await screen.findByRole("radio", { name: "4 out of 5" }));
+    const button = screen.getByRole("button", { name: /submit review/i });
+    // The second press arrives before React has shown the button as disabled.
+    fireEvent.click(button);
+    fireEvent.click(button);
+    await waitFor(() => assert.equal(sent >= 1, true));
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    assert.equal(sent, 1);
+    finish({ ...writtenReview, rating: 4, tags: [], comment: null });
+    // Once the first save has finished, a later press is a new save.
+    await screen.findByRole("button", { name: /update review/i });
+    await user.click(screen.getByRole("radio", { name: "5 out of 5" }));
+    fireEvent.click(screen.getByRole("button", { name: /update review/i }));
+    await waitFor(() => assert.equal(sent, 2));
+    finish({ ...writtenReview, rating: 5, tags: [], comment: null });
 });

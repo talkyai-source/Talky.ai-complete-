@@ -372,3 +372,27 @@ test("notifications remain unscoped when neither storage nor BroadcastChannel ca
     assert.equal(notificationsStore.getSnapshot().scopeKey, null);
     assert.equal(actions.create({ type: "info", title: "No unsafe polling scope" }), null);
 });
+
+test("D-04: logout removes the account's notification history, cleared marker and seen lists, and keeps its settings and the privacy-notice marker", async () => {
+    api.logout = async () => undefined;
+    await verifiedA();
+    const scope = notificationScopeKey({ tenantId: "tenant-a", userId: "user-a" });
+    act(() => { assert.ok(actions.create({ type: "error", title: "A failed call" })); });
+    act(() => { notificationsStore.markSeen("failedcall", ["call-1", "call-2", "call-3"]); notificationsStore.markSeen("privacy-policy-notice", ["policy-1"]); notificationsStore.clearAll(); });
+    act(() => { notificationsStore.setSettings({ soundsEnabled: false }); });
+    window.localStorage.setItem(`talklee.campaign-alerts.seen.v1:${scope}`, JSON.stringify(["alert-1"]));
+    // Another account on the same browser, and an entry that is not a notification entry, stay.
+    const otherScope = notificationScopeKey({ tenantId: "tenant-b", userId: "user-b" });
+    window.localStorage.setItem(`talklee.failedcall.seen.v2:${otherScope}`, JSON.stringify(["call-9"]));
+    window.localStorage.setItem(`talklee.call-history.pending.v1:${scope}`, "unsaved note");
+    const named = () => Object.keys(window.localStorage).filter((key) => key.includes("tenant-a") || key.includes("user-a")).sort();
+    assert.ok(named().some((key) => key.startsWith("talklee.notifications.settings.v2:")), "settings entry exists before logout");
+    assert.ok(named().some((key) => key.startsWith("talklee.failedcall.seen.v2:")), "seen entry exists before logout");
+    await act(async () => { await auth.logout(); });
+    const settingsKey = named().find((key) => key.startsWith("talklee.notifications.settings.v2:"));
+    assert.deepEqual(named(), [`talklee.call-history.pending.v1:${scope}`, settingsKey, `talklee.privacy-policy-notice.seen.v2:${scope}`]);
+    assert.equal(JSON.parse(window.localStorage.getItem(settingsKey!)!).soundsEnabled, false);
+    assert.equal(window.localStorage.getItem(`talklee.privacy-policy-notice.seen.v2:${scope}`), JSON.stringify(["policy-1"]));
+    assert.equal(window.localStorage.getItem(`talklee.failedcall.seen.v2:${otherScope}`), JSON.stringify(["call-9"]));
+    assert.equal(notificationsStore.getSnapshot().scopeKey, null);
+});

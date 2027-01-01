@@ -32,6 +32,7 @@ import type { CampaignActions } from "@/lib/permissions";
 import { CampaignDuplicateStatus, useCampaignDuplicate } from "@/components/campaigns/campaign-duplicate";
 import type { CampaignDuplicateResult } from "@/lib/campaign-duplicate";
 import { CampaignControlNoticeBox } from "@/components/campaigns/campaign-control-notice";
+import { CampaignHoldNote } from "@/components/campaigns/campaign-hold-note";
 import { CampaignEndCallsDialog, useEndCallsQuestion } from "@/components/campaigns/campaign-end-calls-dialog";
 import { campaignStartLabel, canStartCampaign, useCampaignsInFlight, type CampaignControlNotice } from "@/lib/campaign-control";
 import { campaignDisplayStatus, campaignStatusFilterOptions, campaignStatusLabel, migrateStatusFilterLabels } from "@/lib/campaign-status";
@@ -1271,6 +1272,7 @@ export function CampaignPerformanceTable({
                                                     <span className={cn("inline-flex items-center rounded-full px-2 py-0.5 text-xs font-semibold", statusBadgeClass(st))}>
                                                         {st}
                                                     </span>
+                                                    <CampaignHoldNote campaignId={campaign.id} status={campaign.status} />
                                                 </div>
                                                 <div className="px-2">
                                                     <div className="flex items-center justify-end gap-2">
@@ -1480,6 +1482,7 @@ export function CampaignPerformanceTable({
             >
                 {detailsCampaign ? (
                     <div className="space-y-4">
+                        <CampaignHoldNote campaignId={detailsCampaign.id} status={detailsCampaign.status} full />
                         <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
                             <div className="rounded-xl border border-border bg-muted/30 p-4">
                                 <div className="text-xs font-semibold text-muted-foreground">Completion</div>

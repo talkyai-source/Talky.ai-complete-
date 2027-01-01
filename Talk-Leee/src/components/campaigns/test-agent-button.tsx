@@ -333,7 +333,15 @@ export function TestAgentButton({
                 // Start capturing the moment the agent is ready (also lets the
                 // user barge-in through an agent-first greeting).
                 setPhase(firstSpeaker === "agent" ? "speaking" : "listening");
-                void startMicrophone(inRate, sessionRef.current);
+                {
+                    // Without a microphone the agent cannot hear the person, and the
+                    // reason is only shown once no test is running: end this one so the
+                    // sentence set by startMicrophone is on screen with the button to retry.
+                    const session = sessionRef.current;
+                    void startMicrophone(inRate, session).then((started) => {
+                        if (!started && sessionRef.current === session) endSession();
+                    });
+                }
                 break;
             }
             case "transcript":

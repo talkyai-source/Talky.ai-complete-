@@ -71,6 +71,8 @@ type ParsedRow = {
 /** A row the browser refused to send, listed in the result card with its
  *  original row number so the user can find it in their own file. */
 type RejectedRow = { row: number; phone: string; error: string };
+/** The reason given to a row whose number already appeared higher up in the same file. */
+const REPEATED_IN_FILE = "duplicate phone number in this file";
 
 type ParseSummary = {
     headers: string[];
@@ -187,7 +189,7 @@ function parseCsvText(text: string, country: CountrySelection): ParseSummary {
         let error: string | undefined;
         if (!numbers.ok) error = numbers.error;
         else if (!isLikelyValidEmail(email)) error = "email looks invalid";
-        else if (seen.has(e164)) error = "duplicate phone number in this file";
+        else if (seen.has(e164)) error = REPEATED_IN_FILE;
 
         if (!error) seen.add(e164);
         const ok = !error;
@@ -938,6 +940,8 @@ export default function ContactsPage() {
         ...(result?.errors ?? []).map((err) => ({ row: originalRow(err.row), phone: err.phone || "", error: err.error })),
     ];
 
+    // A number repeated inside the file is a duplicate, not a failure: the first copy is imported.
+    const repeatedInFile = rejectedRows.filter((r) => r.error === REPEATED_IN_FILE).length;
     const resultCard = result || rejectedRows.length > 0 ? (
                         <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} className="content-card" data-testid="contacts-import-results">
                             <h3 className="mb-4 text-sm font-semibold text-foreground">Import Results</h3>
@@ -952,11 +956,11 @@ export default function ContactsPage() {
                                     <p className="text-xs font-semibold uppercase tracking-wide text-emerald-700/80 dark:text-emerald-300/80">Imported</p>
                                 </div>
                                 <div className="rounded-2xl border border-yellow-500/30 bg-yellow-500/10 p-3 text-center shadow-sm">
-                                    <p className="text-2xl font-black tabular-nums text-yellow-700 dark:text-yellow-300">{result.duplicates_skipped}</p>
+                                    <p className="text-2xl font-black tabular-nums text-yellow-700 dark:text-yellow-300">{result.duplicates_skipped + repeatedInFile}</p>
                                     <p className="text-xs font-semibold uppercase tracking-wide text-yellow-700/80 dark:text-yellow-300/80">Duplicates</p>
                                 </div>
                                 <div className="rounded-2xl border border-red-500/30 bg-red-500/10 p-3 text-center shadow-sm">
-                                    <p className="text-2xl font-black tabular-nums text-red-700 dark:text-red-300">{result.failed + rejectedRows.length}</p>
+                                    <p className="text-2xl font-black tabular-nums text-red-700 dark:text-red-300">{result.failed + rejectedRows.length - repeatedInFile}</p>
                                     <p className="text-xs font-semibold uppercase tracking-wide text-red-700/80 dark:text-red-300/80">Failed</p>
                                 </div>
                             </div>

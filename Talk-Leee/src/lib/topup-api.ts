@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { isApiClientError } from "@/lib/http-client";
 import { classifyBillingRefusal } from "@/lib/billing-refusal";
+import { billingInlineError } from "@/lib/billing-api";
 
 import { z } from "zod";
 import { currencyCode, currencyExponent, formatMinorMoney, ledgerListSchema, type BillingLedgerEntry } from "@/lib/billing-read";
@@ -48,6 +49,8 @@ export const topupKeys = {
 export function useTopupPackages() {
   return useQuery({
     queryKey: topupKeys.packages(),
+    // Shown in place by the top-up card; no pop-up repeats it.
+    meta: { inlineError: billingInlineError },
     queryFn: async () => z.array(topupPackageSchema).parse(await api.request({ path: "/billing/topups/packages" })),
     // The catalogue changes about as often as the pricing page does.
     staleTime: 5 * 60 * 1000,
@@ -91,6 +94,8 @@ export function useBillingConfig() {
 export function useTopupBalance(pollMs?: number) {
   return useQuery({
     queryKey: topupKeys.balance(),
+    // Shown in place by the top-up card; no pop-up repeats it.
+    meta: { inlineError: billingInlineError },
     queryFn: async () => topupBalanceSchema.parse(await api.request({ path: "/billing/topups/balance" })),
     refetchInterval: pollMs,
   });
@@ -100,6 +105,8 @@ export function useTopupBalance(pollMs?: number) {
 export function useTopupOrders(pollMs?: number | ((orders: TopupOrder[] | undefined) => number | false)) {
   return useQuery({
     queryKey: topupKeys.orders(),
+    // Shown in place by the top-up card; no pop-up repeats it.
+    meta: { inlineError: billingInlineError },
     queryFn: async () => {
       const r = await api.request<{ orders: TopupOrder[] }>({
         path: "/billing/topups/orders",
@@ -119,6 +126,8 @@ type ReturnedOrder = z.infer<typeof returnedOrderSchema>;
 export function useReturnedTopupOrder(id: string | null, pollMs?: number) {
   return useQuery({
     queryKey: topupKeys.order(id),
+    // Shown in place by the top-up card; no pop-up repeats it.
+    meta: { inlineError: billingInlineError },
     enabled: id !== null,
     refetchOnMount: "always",
     queryFn: async () => {

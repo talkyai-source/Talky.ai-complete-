@@ -113,6 +113,8 @@ export interface ImportPreview {
     sample: Record<string, string>[];
     /** The column the import will dial (phone, else mobile), as the server reads it. */
     dial_column?: string | null;
+    /** Every row's dial number as the server normalised it (null when it could not); not cut at 200. */
+    normalized_rows?: { row: number; phone_number: string | null }[];
 }
 
 export const leadDetailsApi = {

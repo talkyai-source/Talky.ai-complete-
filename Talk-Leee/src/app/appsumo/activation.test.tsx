@@ -614,3 +614,24 @@ test("a signed-in buyer and a returned result do not get the visitor sections", 
   await screen.findByText("New activations are paused");
   assert.equal(screen.queryByText("How to activate"), null);
 });
+
+const refused = () => { throw new ApiClientError({ status: 401, code: "unauthorized", message: "sign in", method: "GET", url: "/auth/me" }); };
+const ENDED_LINE = "Your sign-in has ended. Please sign in again to continue.";
+
+test("B-12: a buyer whose sign-in ended is told so above the sign-in choice", async () => {
+  sessionStorage.setItem("talky.signin.tab", "signed-in");
+  client.getMe = (async () => refused()) as typeof client.getMe;
+  mount("");
+  await screen.findByRole("link", { name: "Sign in" });
+  await waitFor(() => assert.ok(screen.getByText(ENDED_LINE)));
+  assert.ok(screen.getByRole("link", { name: "Create an account" }));
+  assert.equal(writes.length, 0);
+});
+
+test("B-12: a first-time visitor, who never signed in on this tab, is not told a sign-in ended", async () => {
+  client.getMe = (async () => refused()) as typeof client.getMe;
+  mount("");
+  await screen.findByRole("link", { name: "Sign in" });
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  assert.equal(screen.queryByText(ENDED_LINE), null);
+});

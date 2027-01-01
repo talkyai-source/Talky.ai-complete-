@@ -289,6 +289,31 @@ export class NotificationsStore {
     exportHistoryJson() {
         return JSON.stringify({ exportedAt: new Date().toISOString(), scopeKey: this.state.scopeKey, settings: this.state.settings, notifications: this.state.notifications }, null, 2);
     }
+    /**
+     * Logout: no record of this account stays in browser storage. Removes this
+     * account's history and clear marker, and every alert source's list of ids
+     * already seen. The person's own choices stay for the next sign-in: the
+     * notification settings and the marker that the privacy notice was read.
+     * Other accounts' entries on the same browser are left alone.
+     */
+    clearForLogout() {
+        const storage = this.identity ? this.storage() : null;
+        if (this.identity && storage) {
+            const scope = notificationScopeKey(this.identity);
+            const tails = [`:${scope}`, `:${encodeURIComponent(scope)}`];
+            const owned = /^talklee\.(notifications(\.clear)?|(?!privacy-policy-notice\.)[a-z-]+\.seen)\.v\d+:/;
+            try {
+                const keys: string[] = [];
+                for (let i = 0; i < storage.length; i++) {
+                    const key = storage.key(i);
+                    if (key && owned.test(key) && tails.some((tail) => key.endsWith(tail))) keys.push(key);
+                }
+                for (const key of keys) storage.removeItem(key);
+            } catch { /* Storage blocked: memory is still retired below. */ }
+        }
+        this.memorySeen.clear();
+        this.setIdentity(null);
+    }
     dispose() { this.setIdentity(null); this.listeningWindow?.removeEventListener("storage", this.onStorage); this.listeningWindow = null; }
 }
 export const notificationsStore = new NotificationsStore();

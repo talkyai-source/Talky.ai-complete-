@@ -10,6 +10,7 @@ import React from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import { api } from "@/lib/api";
+import { ApiClientError } from "@/lib/http-client";
 
 type Person = { id: string; email: string; role: string; tenant_id?: string | null };
 let signedIn: Person | null = null;
@@ -100,8 +101,10 @@ test("the dashboard's read and the Billing page's read of one workspace are sepa
     render(<QueryClientProvider client={client}><BillingRead /><FirstCallSetup /></QueryClientProvider>);
     await waitFor(() => assert.equal(stepTitles().length, 6));
     const entries = client.getQueryCache().getAll().filter((query) => query.queryKey[1] === "plan");
-    assert.deepEqual(entries.map((query) => [query.queryKey.slice(2).join("|"), typeof query.meta?.inlineError]).sort(), [
-        ["workspace-one:person-one", "undefined"],
-        ["workspace-one:person-one|quiet", "function"],
+    // Two entries with different rules: the dashboard's read is silent even for an ended sign-in, the Billing page's is not.
+    const ended = new ApiClientError({ status: 401, code: "unauthorized", message: "Unauthorized", url: "/billing/subscription", method: "GET" });
+    assert.deepEqual(entries.map((query) => [query.queryKey.slice(2).join("|"), (query.meta?.inlineError as (error: unknown) => boolean)(ended)]).sort(), [
+        ["workspace-one:person-one", false],
+        ["workspace-one:person-one|quiet", true],
     ]);
 });

@@ -174,7 +174,7 @@ export default function SettingsPage() {
                                 </span>
                             </div>
                             <div className="mt-1 text-sm text-muted-foreground">
-                                Configure assistant action plans, scheduled runs, and saved tool presets. The chat assistant in the bottom-left of every dashboard page already works today; the dedicated configuration screen ships with v2.
+                                Configure assistant action plans, scheduled runs, and saved tool presets. The chat assistant in the bottom-right of every dashboard page already works today; the dedicated configuration screen ships with v2.
                             </div>
                         </div>
                         <button

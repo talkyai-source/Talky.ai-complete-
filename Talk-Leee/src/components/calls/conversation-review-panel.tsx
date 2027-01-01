@@ -150,6 +150,16 @@ export function ConversationReviewPanel({ callId }: { callId: string }) {
             }),
     });
 
+    // The button is disabled while a save runs, but that state arrives one render
+    // late: the second press of a double click lands before it. This lock is set
+    // in the same tick as the first press, so one press sends one request.
+    const saving = useRef(false);
+    const submit = useCallback(() => {
+        if (saving.current) return;
+        saving.current = true;
+        save.mutate(undefined, { onSettled: () => { saving.current = false; } });
+    }, [save]);
+
     const toggleTag = useCallback((tag: string) => {
         setJustSaved(null);
         setTags((prev) => (prev.includes(tag) ? prev.filter((t) => t !== tag) : [...prev, tag]));
@@ -332,7 +342,7 @@ export function ConversationReviewPanel({ callId }: { callId: string }) {
                 <Button
                     size="sm"
                     disabled={rating === 0 || save.isPending}
-                    onClick={() => save.mutate()}
+                    onClick={submit}
                 >
                     {save.isPending ? (
                         <><Loader2 className="h-3.5 w-3.5 animate-spin" /> Saving…</>
@@ -386,7 +396,7 @@ export function ConversationReviewPanel({ callId }: { callId: string }) {
                         {isRetryableSubmitStatus(error.status) ? (
                             <button
                                 type="button"
-                                onClick={() => { setError(null); save.mutate(); }}
+                                onClick={() => { setError(null); submit(); }}
                                 disabled={save.isPending}
                                 className="inline-flex items-center gap-1.5 rounded-md border border-destructive/40 px-2 py-1 font-medium text-destructive transition-colors hover:bg-destructive/10 disabled:opacity-50"
                             >
