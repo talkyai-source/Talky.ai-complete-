@@ -329,16 +329,24 @@ function CampaignDetailScope({ campaignId }: { campaignId: string }) {
                     router.replace(inboundCampaignHrefForBase(campaignId, inboundCampaigns));
                     return;
                 }
-                const s = await dashboardApi.getCampaignStats(campaignId).catch(() => null);
+                let statsFailure: unknown = null;
+                const s = await dashboardApi.getCampaignStats(campaignId).catch((err) => { statsFailure = err ?? true; return null; });
                 if (cancelled) return;
                 setCampaign(c.campaign);
                 setEffectiveSchedule(c.effective_schedule ?? null);
                 setProgress(c.progress ?? null);
                 if (s) setStats(s);
-                // A successful tick proves the backend is reachable again.
-                setError("");
-            } catch {
-                /* transient network hiccup — the next tick retries */
+                // A successful tick proves the backend is reachable again. A failed
+                // one leaves the last figures on screen, so the page says so
+                // ("Could not refresh this campaign"); the next tick retries.
+                if (statsFailure) {
+                    setError(failedReadMessage(statsFailure, "Failed to load campaign"));
+                    setErrorRequestId(failedReadRequestId(statsFailure));
+                } else setError("");
+            } catch (err) {
+                if (cancelled) return;
+                setError(failedReadMessage(err, "Failed to load campaign"));
+                setErrorRequestId(failedReadRequestId(err));
             }
         };
         const id = window.setInterval(tick, 7000);

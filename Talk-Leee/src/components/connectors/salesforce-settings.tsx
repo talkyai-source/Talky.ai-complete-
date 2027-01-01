@@ -21,7 +21,7 @@ import {
     useTestSalesforceConnection,
     useUpdateSalesforceSettings,
 } from "@/lib/api-hooks";
-import { isApiClientError } from "@/lib/http-client";
+import { failedReadMessage } from "@/components/states/page-states";
 import type { SalesforceImportResult, SalesforceProbe, SalesforceSettings, SalesforceSettingsResponse } from "@/lib/models";
 import { cn } from "@/lib/utils";
 
@@ -41,8 +41,8 @@ export type SalesforceSettingsViewProps = {
 };
 
 function formatError(err: unknown) {
-    if (isApiClientError(err)) return err.message;
-    return err instanceof Error ? err.message : "Request failed";
+    // An answer the app could not read is never printed; a server message is.
+    return failedReadMessage(err, "Request failed");
 }
 
 async function copyText(value: string): Promise<boolean> {

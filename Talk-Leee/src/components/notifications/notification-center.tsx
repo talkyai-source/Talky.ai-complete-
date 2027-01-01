@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo } from "react";
+import { useRouter } from "next/navigation";
 import { Bell, CheckCheck, Circle, Trash2 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import type { AppNotification, NotificationType } from "@/lib/notifications";
@@ -59,6 +60,17 @@ function NotificationRow({
             </div>
         </button>
     );
+}
+
+/** A notice that carries an address inside the app: pressing it also opens that address. */
+function LinkedNotificationRow({ n, href, onMarkRead }: { n: AppNotification; href: string; onMarkRead: () => void }) {
+    const router = useRouter();
+    return <NotificationRow n={n} onMarkRead={() => { onMarkRead(); router.push(href); }} />;
+}
+
+function appHref(n: AppNotification): string | null {
+    const href = n.data?.href;
+    return typeof href === "string" && href.startsWith("/") && !href.startsWith("//") ? href : null;
 }
 
 export function NotificationCenter({
@@ -139,7 +151,9 @@ export function NotificationCenter({
                     >
                         <div className="space-y-2">
                             {ordered.map((n) => (
-                                <NotificationRow key={n.id} n={n} onMarkRead={() => markRead(n.id)} />
+                                appHref(n)
+                                    ? <LinkedNotificationRow key={n.id} n={n} href={appHref(n)!} onMarkRead={() => markRead(n.id)} />
+                                    : <NotificationRow key={n.id} n={n} onMarkRead={() => markRead(n.id)} />
                             ))}
                         </div>
                     </div>

@@ -510,3 +510,20 @@ test("polling a terminal call clears Ending and uses the server's final status",
     assert.equal(screen.queryByText("Ending"), null);
     assert.ok(polls >= 2);
 });
+
+test("T2-10: a live-calls read that fails from the start shows the error and never 'No calls in flight'", async () => {
+    api.listLiveCalls = async () => { throw new Error("Live calls are unavailable."); };
+    renderPanel([], { campaignId: "outbound-campaign", direction: "outbound" });
+    await waitFor(() => assert.ok(screen.getByText("Live calls are unavailable.")));
+    assert.equal(screen.queryByText(/No calls in flight/), null);
+    assert.equal(screen.queryByText(/in flight/) === null || screen.getByText(/in flight/).hidden, true);
+});
+
+test("T2-10: the error that stands alone is shown whole, not cut to one short line", async () => {
+    api.listLiveCalls = async () => { throw new Error("Live calls are unavailable."); };
+    renderPanel([], { campaignId: "outbound-campaign", direction: "outbound" });
+    await waitFor(() => assert.ok(screen.getByText("Live calls are unavailable.")));
+    const classes = Array.from(screen.getByText("Live calls are unavailable.").classList);
+    assert.equal(classes.includes("truncate"), false, classes.join(" "));
+    assert.equal(classes.some((c) => c.startsWith("max-w-")), false, classes.join(" "));
+});

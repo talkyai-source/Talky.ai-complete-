@@ -21,12 +21,14 @@ function CloseButton({ onClose }: { onClose: () => void }) {
     );
 }
 
-function getFocusableElements(container: HTMLElement) {
+export function getFocusableElements(container: HTMLElement) {
     const selector =
         'a[href],button:not([disabled]),input:not([disabled]),select:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex="-1"])';
     const all = Array.from(container.querySelectorAll<HTMLElement>(selector));
     return all.filter((el) => {
         if (el.hasAttribute("disabled")) return false;
+        // Taken out of the Tab order on purpose (a hidden file field behind its own button).
+        if (el.getAttribute("tabindex") === "-1") return false;
         const style = window.getComputedStyle(el);
         if (style.visibility === "hidden" || style.display === "none") return false;
         if (el.getAttribute("aria-hidden") === "true") return false;

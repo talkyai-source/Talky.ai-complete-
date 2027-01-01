@@ -94,3 +94,10 @@ test("a press outside the panel closes it without moving focus to the button", a
     assert.equal(launcher() !== null, true);
     assert.equal(focusIsOnLauncher(), false);
 });
+
+test("P-16: opening the assistant moves keyboard focus into its panel", async () => {
+    await openAssistant();
+    const opened = panel()!;
+    assert.equal(opened.contains(document.activeElement), true);
+    assert.equal(opened.getAttribute("tabindex"), "-1");
+});

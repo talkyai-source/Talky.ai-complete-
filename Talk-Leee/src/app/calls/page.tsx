@@ -231,8 +231,9 @@ function CallRow({
             {/* Stacked card — below 768px. Own full bordered card, all fields
                 inline, no grid, no horizontal scroll. */}
             <div className="space-y-3 rounded-xl border border-border bg-background p-4 md:hidden">
-                <div className="flex items-start justify-between gap-3">
-                    <div className="flex min-w-0 items-start gap-2">
+                {/* On a narrow phone the lead-type list moves under the number, so the number is shown in full. */}
+                <div data-call-card-head className="flex flex-wrap items-start justify-between gap-3">
+                    <div className="flex min-w-[11rem] flex-1 items-start gap-2">
                         <LeadAccentIcon leadType={workflow.leadType}>{getStatusIcon(call.status)}</LeadAccentIcon>
                         <div className="flex min-w-0 flex-col gap-1.5">
                             <CallParties call={call} />

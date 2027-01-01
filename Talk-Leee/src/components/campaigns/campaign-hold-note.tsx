@@ -3,7 +3,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { queryKeys } from "@/lib/api-hooks";
 import { dialBlockFor } from "@/lib/campaign-dial-block";
-import { dashboardApi } from "@/lib/dashboard-api";
+import { dashboardApi, isMinutesExhausted } from "@/lib/dashboard-api";
 
 /**
  * Says when a running campaign is not placing calls, and why, in the Campaigns
@@ -23,8 +23,21 @@ export function CampaignHoldNote({ campaignId, status, full = false }: { campaig
         retry: false,
         meta: { inlineError: () => true },
     });
+    // "Out of minutes" can be left over from before a top-up: the minutes status is
+    // fresher, and the campaign page trusts it the same way. Read only for that reason.
+    const saysOutOfMinutes = (stats.data?.blocking_reason?.code ?? stats.data?.activity?.reason_code) === "out_of_minutes";
+    const minutes = useQuery({
+        // The same cache entry as inboundQueryKeys.minutesStatus.
+        queryKey: ["billing", "minutes-status"] as const,
+        queryFn: () => dashboardApi.getMinutesStatus(),
+        enabled: running && saysOutOfMinutes,
+        retry: false,
+        meta: { inlineError: () => true },
+    });
     if (!running) return null;
-    const block = dialBlockFor(status, stats.data?.blocking_reason, stats.data?.activity);
+    // Until the minutes status has answered, nothing is claimed about minutes.
+    if (saysOutOfMinutes && minutes.isLoading) return null;
+    const block = dialBlockFor(status, stats.data?.blocking_reason, stats.data?.activity, minutes.data ? isMinutesExhausted(minutes.data) : undefined);
     // Testing mode is dialing, not held.
     if (!block || block.testing) return null;
     const tone = block.error ? "text-red-600 dark:text-red-400" : "text-amber-700 dark:text-amber-400";

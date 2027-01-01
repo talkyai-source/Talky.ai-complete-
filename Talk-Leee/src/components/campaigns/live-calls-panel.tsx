@@ -578,19 +578,20 @@ function LiveCallsPanelScope({ campaignId, direction, title = "Live calls" }: Li
                         <span className={`relative inline-flex rounded-full h-2.5 w-2.5 ${live.length > 0 ? "bg-emerald-500" : "bg-zinc-400"}`} />
                     </span>
                     <h3 className="text-sm font-semibold text-gray-900 dark:text-zinc-100">{title}</h3>
-                    <span className="text-xs text-muted-foreground">
+                    <span className="text-xs text-muted-foreground" hidden={Boolean(error) && items.length === 0}>
                         {live.length} in flight
                         {recentlyEnded.length > 0 ? ` · ${recentlyEnded.length} just ended` : ""}
                     </span>
                 </div>
                 {error && (
-                    <span className="text-xs text-red-600 dark:text-red-400 truncate max-w-[40%]" title={error}>
+                    <span className={`text-xs text-red-600 dark:text-red-400 ${items.length === 0 ? "text-right" : "truncate max-w-[40%]"}`} title={error}>
                         {error}
                     </span>
                 )}
             </div>
 
-            {items.length === 0 ? (
+            {/* A failed read is not "no calls": the message above stands alone. */}
+            {items.length === 0 && error ? null : items.length === 0 ? (
                 <div className="px-4 py-6 text-sm text-muted-foreground">
                     {direction === "inbound"
                         ? "No inbound calls in flight. Call the active inbound number from a separate phone to see live status here."

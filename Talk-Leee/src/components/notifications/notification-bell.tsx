@@ -1,12 +1,13 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import { Bell } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useNotificationsState } from "@/lib/notifications-client";
 import { NotificationCenter } from "@/components/notifications/notification-center";
 import { createPortal } from "react-dom";
 import { AnimatePresence, motion } from "framer-motion";
+import { getFocusableElements } from "@/components/ui/modal";
 
 // Desktop (>=1024px) popup size — unchanged from the original fixed layout.
 const DESKTOP_WIDTH = 460;
@@ -122,6 +123,34 @@ export function NotificationBell({ className }: { className?: string }) {
         };
     }, [open]);
 
+    // The panel is a modal window: focus moves into it when it opens and goes
+    // back to the bell when it closes from inside (Escape, or a control in it).
+    const dialogRef = useRef<HTMLDivElement | null>(null);
+    useEffect(() => {
+        if (!open) return;
+        const dialog = dialogRef.current;
+        const bell = btnRef.current;
+        dialog?.focus();
+        return () => {
+            const active = document.activeElement;
+            if (!active || active === document.body || dialog?.contains(active)) bell?.focus();
+        };
+    }, [open]);
+    const keepTabInside = (e: ReactKeyboardEvent<HTMLDivElement>) => {
+        if (e.key !== "Tab") return;
+        const dialog = dialogRef.current;
+        if (!dialog) return;
+        const focusable = getFocusableElements(dialog);
+        const active = document.activeElement;
+        if (focusable.length === 0) { e.preventDefault(); dialog.focus(); return; }
+        const first = focusable[0]!;
+        const last = focusable[focusable.length - 1]!;
+        if (e.shiftKey ? (active === first || active === dialog) : active === last) {
+            e.preventDefault();
+            (e.shiftKey ? last : first).focus();
+        }
+    };
+
     useEffect(() => {
         if (!open) return;
         const onKeyDown = (e: KeyboardEvent) => {
@@ -163,7 +192,10 @@ export function NotificationBell({ className }: { className?: string }) {
                                       role="dialog"
                                       aria-modal="true"
                                       aria-label="Notifications"
-                                      className="absolute overflow-hidden rounded-2xl border border-border bg-background/90 backdrop-blur-xl shadow-2xl"
+                                      ref={dialogRef}
+                                      tabIndex={-1}
+                                      onKeyDown={keepTabInside}
+                                      className="absolute overflow-hidden outline-none rounded-2xl border border-border bg-background/90 backdrop-blur-xl shadow-2xl"
                                       style={{ left: pos.left, top: pos.top, width: size.w, height: size.h }}
                                       initial={{ opacity: 0, y: -6, scale: 0.99 }}
                                       animate={{ opacity: 1, y: 0, scale: 1 }}

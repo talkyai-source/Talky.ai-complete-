@@ -145,3 +145,18 @@ test("a resolve whose response is lost: the re-read ticket shows Resolved, and R
     assert.ok(sent.every((request) => request.path.endsWith(`/support/tickets/${TICKET}/resolve`)), "never a different request");
     assert.equal(document.querySelector("[role='alert']"), null, "the failure is cleared");
 });
+
+// S-01: the address of a ticket this workspace does not own (the server answers 404).
+test("a ticket the server does not know says 'Ticket not found', not that Support is unavailable", async () => {
+    const known = globalThis.fetch;
+    globalThis.fetch = (async (url: RequestInfo | URL, init?: RequestInit) => {
+        if (String(url).endsWith(`/support/tickets/${TICKET}`)) return json({ error: { code: "not_found", message: "Not found.", details: null, request_id: "r" } }, 404);
+        return known(url, init);
+    }) as typeof fetch;
+    renderWithQueryClient(<SupportTicketPage />);
+    await settle();
+    const text = document.body.textContent ?? "";
+    assert.equal(text.includes("Ticket not found"), true, text);
+    assert.equal(text.includes("Support isn't available yet"), false, text);
+    assert.equal(text.includes("SUP-000077"), false);
+});

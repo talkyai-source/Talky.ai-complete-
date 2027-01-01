@@ -19,7 +19,6 @@ import {
     type ConnectorOAuthReturn,
     type ConnectorProviderType,
 } from "@/lib/connectors-utils";
-import { isApiClientError } from "@/lib/http-client";
 import type { ConnectorConnectionStatus } from "@/lib/models";
 import { cn } from "@/lib/utils";
 
@@ -42,8 +41,8 @@ function openOAuthWindow(url: string) {
 }
 
 function formatError(err: unknown) {
-    if (isApiClientError(err)) return failedReadMessage(err, err.message);
-    return err instanceof Error ? err.message : "Request failed";
+    // An answer the app could not read is never printed; a server message is.
+    return failedReadMessage(err, "Request failed");
 }
 
 export function ConnectorCard({
@@ -214,8 +213,8 @@ export function ConnectorCard({
             await disconnectFn({ type });
             await qc.invalidateQueries({ queryKey: queryKeys.connectorStatuses() });
         } catch (err) {
+            // One message, on the card: the window closes and raises nothing of its own.
             setInlineError(formatError(err));
-            throw err;
         } finally {
             setPendingAction(null);
         }

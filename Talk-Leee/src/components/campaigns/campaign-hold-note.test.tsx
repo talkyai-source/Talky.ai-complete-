@@ -77,3 +77,30 @@ test("a failed read shows nothing, is not repeated, and asks for no pop-up", asy
     const query = client.getQueryCache().getAll()[0];
     assert.equal((query.meta?.inlineError as (error: unknown) => boolean)(query.state.error), true);
 });
+
+const OUT = { code: "out_of_minutes", message: "This account has no AI minutes left.", severity: "error" };
+const minutesStatus = (exhausted: boolean) => ({ allocated: 100, used_minutes: exhausted ? 100 : 20, remaining_minutes: exhausted ? 0 : 80, unlimited: false, exhausted });
+
+test("'out of minutes' left over from before a top-up is not shown when the minutes status says there are minutes", async () => {
+    mock.method(dashboardApi, "getCampaignStats", async () => stats(OUT));
+    const minutes = mock.method(dashboardApi, "getMinutesStatus", async () => minutesStatus(false));
+    const client = mount(<CampaignHoldNote campaignId="camp-1" status="running" />);
+    await waitFor(() => assert.equal(minutes.mock.callCount(), 1));
+    await settled(client);
+    assert.equal(screen.queryByTestId("campaign-hold-note"), null);
+});
+
+test("'out of minutes' is shown when the minutes status agrees, and the minutes status is read for no other reason", async () => {
+    mock.method(dashboardApi, "getCampaignStats", async () => stats(OUT));
+    const minutes = mock.method(dashboardApi, "getMinutesStatus", async () => minutesStatus(true));
+    mount(<CampaignHoldNote campaignId="camp-1" status="running" />);
+    const note = await screen.findByTestId("campaign-hold-note");
+    assert.equal(note.textContent, "Not dialing: This account has no AI minutes left.");
+    assert.equal(minutes.mock.callCount(), 1);
+    cleanup(); mock.restoreAll();
+    mock.method(dashboardApi, "getCampaignStats", async () => stats({ code: "plan_limit", message: PLAN, severity: "error" }));
+    const unused = mock.method(dashboardApi, "getMinutesStatus", async () => minutesStatus(true));
+    mount(<CampaignHoldNote campaignId="camp-1" status="running" />);
+    await screen.findByTestId("campaign-hold-note");
+    assert.equal(unused.mock.callCount(), 0);
+});

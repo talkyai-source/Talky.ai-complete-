@@ -135,6 +135,10 @@ export function FloatingAssistant() {
         returnFocusRef.current = false;
         launcherRef.current?.focus();
     }, [open]);
+    // Opening takes the launcher off the page, so focus moves into the panel.
+    useEffect(() => {
+        if (open) panelRef.current?.focus();
+    }, [open]);
     const wsRef = useRef<WebSocket | null>(null);
     // The ref is authoritative for the async paths (connect, socket handlers);
     // `conversationId` mirrors it for the two child components that need the
@@ -786,7 +790,8 @@ export function FloatingAssistant() {
                     ref={panelRef}
                     role="dialog"
                     aria-label="AI Assistant"
-                    className="fixed bottom-5 right-4 sm:bottom-6 sm:right-6 z-50 flex h-[min(42rem,calc(100vh-5rem))] w-[30rem] max-w-[calc(100vw-1.5rem)] flex-col overflow-hidden rounded-2xl border border-border bg-background text-foreground shadow-2xl"
+                    tabIndex={-1}
+                    className="outline-none fixed bottom-5 right-4 sm:bottom-6 sm:right-6 z-50 flex h-[min(42rem,calc(100vh-5rem))] w-[30rem] max-w-[calc(100vw-1.5rem)] flex-col overflow-hidden rounded-2xl border border-border bg-background text-foreground shadow-2xl"
                 >
                     {/* Header. Below sm it wraps to two rows — title + X on the
                         first, model picker + history/new/mic on the second —

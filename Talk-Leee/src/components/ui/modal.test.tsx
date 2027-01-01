@@ -106,3 +106,32 @@ test("focus returns to an opener that disabled itself while the dialog was openi
     assert.equal(dialogOpen("Who speaks first?"), false);
     assert.equal(focusedId(), "start");
 });
+
+function WithHiddenFileField() {
+    const [open, setOpen] = useState(false);
+    return (
+        <>
+            <button id="open-upload" type="button" onClick={() => setOpen(true)}>Open upload</button>
+            <Modal open={open} onOpenChange={setOpen} title="Upload">
+                <input id="hidden-file" type="file" tabIndex={-1} className="sr-only" />
+                <button id="choose" type="button">Choose a file</button>
+                <button id="submit" type="button">Submit</button>
+            </Modal>
+        </>
+    );
+}
+
+test("P-14: Shift+Tab from the first control stays in the dialog when a field before it is out of the Tab order", async () => {
+    render(<WithHiddenFileField />);
+    open("open-upload");
+    await settle();
+    const choose = document.getElementById("choose") as HTMLButtonElement;
+    choose.focus();
+    // Not prevented means the browser moves focus itself: to the control before the dialog.
+    const handled = !fireEvent.keyDown(choose, { key: "Tab", shiftKey: true });
+    assert.equal(handled, true);
+    assert.equal(focusedId(), "submit");
+    const submit = document.getElementById("submit") as HTMLButtonElement;
+    assert.equal(!fireEvent.keyDown(submit, { key: "Tab" }), true);
+    assert.equal(focusedId(), "choose");
+});

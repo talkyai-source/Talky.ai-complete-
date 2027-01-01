@@ -286,14 +286,14 @@ export default function CallDetailPage() {
             <motion.div
                 initial={{ opacity: 0, x: -10 }}
                 animate={{ opacity: 1, x: 0 }}
-                className="mb-6 flex items-center justify-between gap-2 print:hidden"
+                className="mb-6 flex flex-wrap items-center justify-between gap-2 print:hidden"
             >
                 <Button variant="ghost" size="sm" onClick={() => router.back()} className="gap-2 px-2">
                     <ArrowLeft className="h-4 w-4" />
                     Back to Call History
                 </Button>
                 {/* QA F1-24: print this call's details. */}
-                {call ? <div className="flex items-start gap-2">
+                {call ? <div data-call-detail-actions className="flex flex-wrap items-start gap-2">
                     <CallDownloadButton
                         call={call}
                         entry={workflowSync.workflow[call.id]}

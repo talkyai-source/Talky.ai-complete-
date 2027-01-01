@@ -101,3 +101,19 @@ test("pressing Play again clears the line while the recording is fetched again",
     release();
     await screen.findByTestId("call-play-error", undefined, { timeout: SLOW });
 });
+
+test("M-01: on a phone card the lead-type list may move under the number, so the number keeps room to be read in full", async () => {
+    mock.method(extendedApi, "fetchRecordingPlaybackBlob", async () => { throw new Error("unused"); });
+    await mount();
+    const heads = Array.from(document.querySelectorAll<HTMLElement>("[data-call-card-head]"));
+    assert.equal(heads.length, 2);
+    for (const head of heads) {
+        assert.equal(head.className.split(/\s+/).includes("flex-wrap"), true);
+        const numberSide = head.firstElementChild as HTMLElement;
+        const classes = numberSide.className.split(/\s+/);
+        // 11rem holds the icon and a full international number; min-w-0 let the list squeeze it to "+4420…".
+        assert.equal(classes.includes("min-w-[11rem]"), true);
+        assert.equal(classes.includes("min-w-0"), false);
+        assert.equal((numberSide.textContent ?? "").includes("+44740000000"), true);
+    }
+});

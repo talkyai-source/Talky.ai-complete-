@@ -151,3 +151,15 @@ test("describeCallHistoryFilters writes plain sentences, none when nothing is se
         ["Direction: incoming", "Showing: leads only", "Search: 0207", "Phone number: +44", "Campaign: Sales"],
     );
 });
+
+test("M-02, M-03: the menu opens from the button's left edge on a phone, from its right edge from 640 px, above the table header", () => {
+    view((async () => ({ fileName: "f", calls: 0 })) as typeof exportCallHistory);
+    fireEvent.click(trigger());
+    const classes = screen.getByRole("menu").className.split(/\s+/);
+    // Below 640 px the button sits at the left of the toolbar: a menu hung from its right edge runs off the screen.
+    assert.equal(classes.includes("left-0"), true);
+    assert.equal(classes.includes("right-0"), false);
+    assert.deepEqual(["sm:left-auto", "sm:right-0"].filter((name) => !classes.includes(name)), []);
+    // The table view's first header cell is sticky at z-30 and comes later on the page.
+    assert.equal(classes.includes("z-40"), true);
+});

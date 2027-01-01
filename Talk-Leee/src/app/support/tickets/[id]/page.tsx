@@ -14,7 +14,7 @@ import { formatTicketDate, TicketPriorityBadge, TicketStatusBadge } from "@/comp
 import { TEXTAREA_CLASS } from "@/components/support/ticket-form";
 import { TicketThread } from "@/components/support/ticket-thread";
 import { hasUploadInFlight, uploadedAttachmentIds, type PickedAttachment } from "@/lib/support-attachments";
-import { describeSupportError, isSupportUnavailable, newRequestId, supportApi, type SupportConfig, type Ticket } from "@/lib/support-api";
+import { describeSupportError, isSupportUnavailable, newRequestId, supportApi, supportErrorStatus, type SupportConfig, type Ticket } from "@/lib/support-api";
 import { useCommitTicket, useTicket } from "@/lib/support-ticket-queries";
 import { cn } from "@/lib/utils";
 
@@ -150,7 +150,7 @@ function TicketLoader({ ticketId, config }: { ticketId: string; config: SupportC
     const query = useTicket(ticketId, true);
     if (query.isPending) return <LoadingState title="Loading ticket" />;
     if (query.error || !query.data) {
-        return <ErrorState requestId={failedReadRequestId(query.error)} title="This ticket could not be loaded" message={query.error ? (failedReadMessage(query.error) === ERROR_STATE_DEFAULT_MESSAGE ? ERROR_STATE_DEFAULT_MESSAGE : describeSupportError(query.error)) : "Retry in a moment."} onRetry={() => void query.refetch()} actionHref="/support/tickets" actionLabel="Back to tickets" />;
+        return <ErrorState requestId={failedReadRequestId(query.error)} title={supportErrorStatus(query.error) === 404 ? "Ticket not found" : "This ticket could not be loaded"} message={supportErrorStatus(query.error) === 404 ? "Retry in a moment." : query.error ? (failedReadMessage(query.error) === ERROR_STATE_DEFAULT_MESSAGE ? ERROR_STATE_DEFAULT_MESSAGE : describeSupportError(query.error)) : "Retry in a moment."} onRetry={() => void query.refetch()} actionHref="/support/tickets" actionLabel="Back to tickets" />;
     }
     return <TicketView ticket={query.data} config={config} refetch={query.refetch} />;
 }

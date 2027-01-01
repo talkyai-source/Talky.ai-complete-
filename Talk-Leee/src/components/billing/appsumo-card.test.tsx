@@ -153,3 +153,18 @@ test("without counts the limits look as before, and an older server's answer is 
   assert.deepEqual(parseDealView({ ...active, counts }, tenant), { ...active, counts });
   assert.throws(() => parseDealView({ ...active, counts: { ...counts, users: -1 } }, tenant));
 });
+
+test("T7-02: the purchase offer of a license is marked Optional; a license without the offer shows no such mark", async () => {
+  answer(active);
+  show(<DealBillingCard scope={scope} topupSlot={slot} />);
+  const offer = await screen.findByRole("button", { name: "Purchase more minutes" });
+  const mark = document.querySelector("[data-topup-optional]");
+  assert.equal(mark?.textContent, "Optional");
+  assert.equal(mark?.parentElement?.contains(offer), true);
+  cleanup();
+  answer({ ...active, current: { ...active.current!, allow_topups: false } });
+  show(<DealBillingCard scope={scope} topupSlot={slot} />);
+  await screen.findByText("AppSumo license");
+  assert.equal(document.querySelector("[data-topup-optional]") === null, true);
+  assert.equal(screen.queryByRole("button", { name: "Purchase more minutes" }) === null, true);
+});

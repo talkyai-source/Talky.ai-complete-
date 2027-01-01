@@ -203,7 +203,7 @@ export function CallHistoryDownload({
                     tabIndex={-1}
                     aria-label="Download call history"
                     onKeyDown={onMenuKeyDown}
-                    className="absolute right-0 top-full z-30 mt-1 min-w-[11rem] rounded-lg border border-border bg-background p-1 shadow-lg"
+                    className="absolute left-0 top-full z-40 mt-1 min-w-[11rem] sm:left-auto sm:right-0 rounded-lg border border-border bg-background p-1 shadow-lg"
                 >
                     {FORMATS.map((item, index) => (
                         <button

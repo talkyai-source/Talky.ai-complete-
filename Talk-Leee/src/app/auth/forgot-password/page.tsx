@@ -149,7 +149,7 @@ function ForgotPasswordInner() {
                         <p className="text-3xl font-bold tracking-tight text-foreground">
                             Talk-Lee
                         </p>
-                        <p className="text-sm text-[#D2B48C] dark:text-cyan-400 mt-1">
+                        <p className="text-sm text-muted-foreground dark:text-cyan-400 mt-1">
                             AI Voice Dialer
                         </p>
                     </Link>

@@ -131,7 +131,10 @@ export function DealBillingPanel({ account, topupSlot }: { account: DealAccount;
         </p>
         {paused && account.owner && <Button asChild><Link href="/appsumo/">Review prepaid calling <ArrowRight aria-hidden /></Link></Button>}
       </section>
-      {current?.allow_topups && topupSlot}
+      {current?.allow_topups && topupSlot ? <div className="space-y-1.5">
+        <p data-topup-optional className="text-xs font-semibold text-muted-foreground">Optional</p>
+        {topupSlot}
+      </div> : null}
     </>
   );
 }

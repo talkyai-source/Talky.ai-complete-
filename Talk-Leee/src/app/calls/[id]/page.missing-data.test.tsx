@@ -93,3 +93,12 @@ test("a call still in progress does not say anything is missing yet", () => {
         cleanup();
     }
 });
+
+test("M-04: the Download and Print row wraps under Back on a narrow screen instead of running off it", () => {
+    const { container } = mount({ status: "completed", recording_id: "rec-1", summary: "Wants a quote" });
+    const actions = container.querySelector<HTMLElement>("[data-call-detail-actions]");
+    assert.equal(actions !== null, true);
+    assert.equal(actions!.className.split(/\s+/).includes("flex-wrap"), true);
+    assert.equal(actions!.parentElement!.className.split(/\s+/).includes("flex-wrap"), true);
+    assert.equal((actions!.textContent ?? "").includes("Print"), true);
+});

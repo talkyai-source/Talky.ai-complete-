@@ -240,9 +240,7 @@ export function useDisconnectConnector() {
     const qc = useQueryClient();
     return useNotificationMutation({
         mutationFn: backendApi.connectors.disconnect,
-        onError: () => {
-            notificationsStore.create({ type: "error", title: "Disconnect failed", message: "Could not disconnect. Please try again." });
-        },
+        // A refused disconnect is shown once, on the connector's card.
         onSuccess: () => {
             notificationsStore.create({ type: "success", title: "Disconnected", message: "Connector disconnected successfully." });
         },
